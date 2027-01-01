@@ -38,7 +38,7 @@ export default function SickDay({ businessId }: { businessId: string }) {
       <p style={{ margin: '6px 0 0', color: SUBTEXT }}>Nothing is sent until you press Send. It does not say why you are away, and it has no pay or bank details in it.</p>
       {bad && <div role="alert"><p>{bad}</p><button type="button" style={btn} onClick={() => void load()}>Try again</button></div>}
       {!d && !bad && <p role="status" style={{ color: SUBTEXT }}>Putting it together…</p>}
-      {d && sent && <p role="status" style={{ fontWeight: 600 }}>{sent}</p>}
+      {d && sent && <p role="status" style={{ fontWeight: 600, marginTop: 18 }}>{sent}</p>}
       {d && !sent && <>
         <label style={{ display: 'block', marginTop: 18, fontWeight: 600 }}>Who looks after it?
           <select value={to} onChange={e => { setTo(e.target.value); setSaid(null) }} style={field}><option value="">Choose a person</option>{d.people.map(p => <option key={p.id} value={p.id}>{p.name}{p.position ? `, ${p.position}` : ''}{p.app ? '' : ' (no staff app)'}</option>)}</select>

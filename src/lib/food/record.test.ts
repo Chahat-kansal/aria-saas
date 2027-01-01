@@ -7,7 +7,7 @@ vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h
 vi.mock('@/lib/staff/team-actor', () => ({ resolveTeamActor: async () => h.actor }))
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
 import { GET, POST, PUT } from '@/app/api/food-record/route'
-import { buildRecord, coolingDue, judge, missing, openCooling, type Check, type Entry, type ListVersion } from './record'
+import { atSite, buildRecord, coolingDue, judge, missing, openCooling, type Check, type Entry, type ListVersion } from './record'
 import { keepCheck, loadVersions, readEntries } from './record-server'
 import { kept, readToday, sendKept, writeCheck } from './keep'
 
@@ -58,20 +58,30 @@ describe('kept', () => {
     h.actor = { kind: 'manager', userId: WHO.userId, staffId: WHO.staffId, businessId: 'b1', name: WHO.name, permissions: [] }
   })
   it('a fridge reading is one reading in the stock app\'s own table and one line in the log, however often it is sent', async () => {
-    for (let i = 0; i < 2; i++) expect(await keepCheck('b1', WHO, c({ name: 'Anything', limit: 99 }), false, NOW)).toBeNull()
+    for (let i = 0; i < 2; i++) expect(await keepCheck('b1', WHO, c({ name: 'Anything', limit: 99 }), false, null, NOW)).toBeNull()
     expect(h.db.tables.pos_temperature_logs).toHaveLength(1); expect(h.db.tables.pos_temperature_logs[0]).toMatchObject({ id: u(50), location: 'Fridge 1', threshold_c: 5, passed: true, logged_by_name: 'Sam Lee' })
     expect(h.db.tables.pos_audit_log).toHaveLength(1); expect((await readEntries('b1', '2027-03-10', '2027-03-10', TZ)).map(x => [x.name, x.by, x.source])).toEqual([['Fridge 1', 'Sam Lee', 'record']])
   })
-  it('hot food never goes in the fridge table, where Close the day would call it too warm', async () => { await keepCheck('b1', WHO, c({ on: u(2), reading: 65 }), false, NOW); expect(h.db.tables.pos_temperature_logs).toEqual([]); expect(h.db.tables.pos_audit_log).toHaveLength(1) })
+  it('hot food never goes in the fridge table, where Close the day would call it too warm', async () => { await keepCheck('b1', WHO, c({ on: u(2), reading: 65 }), false, null, NOW); expect(h.db.tables.pos_temperature_logs).toEqual([]); expect(h.db.tables.pos_audit_log).toHaveLength(1) })
   it('the limit is the shop\'s, not the phone\'s: out of range is asked about, or shown as not answered when it came later', async () => {
-    expect(await keepCheck('b1', WHO, c({ reading: 9, limit: 20 }), false, NOW)).toContain('Write what was done'); expect(h.db.tables.pos_audit_log).toEqual([])
-    expect(await keepCheck('b1', WHO, c({ reading: 9, limit: 20 }), true, NOW)).toBeNull()
+    expect(await keepCheck('b1', WHO, c({ reading: 9, limit: 20 }), false, null, NOW)).toContain('Write what was done'); expect(h.db.tables.pos_audit_log).toEqual([])
+    expect(await keepCheck('b1', WHO, c({ reading: 9, limit: 20 }), true, null, NOW)).toBeNull()
     expect(buildRecord(await readEntries('b1', '2027-03-10', '2027-03-10', TZ), [LIST], '2027-03-10', '2027-03-10', '2027-03-10', TZ)[0].gaps[0]).toContain('nothing written about what was done')
   })
   it('the name and the time it arrived come from the server; a time in the future is not believed', async () => {
-    await keepCheck('b1', WHO, c({ at: at('18:00'), made_at: at('18:00') }), false, NOW); const [x] = await readEntries('b1', '2027-03-10', '2027-03-10', TZ); expect([x.at, x.made_at, x.got_at]).toEqual([NOW.toISOString(), NOW.toISOString(), NOW.toISOString()])
+    await keepCheck('b1', WHO, c({ at: at('18:00'), made_at: at('18:00') }), false, null, NOW); const [x] = await readEntries('b1', '2027-03-10', '2027-03-10', TZ); expect([x.at, x.made_at, x.got_at]).toEqual([NOW.toISOString(), NOW.toISOString(), NOW.toISOString()])
   })
   const post = (b: unknown, m = POST, method = 'POST') => m(new Request('http://x/api/food-record', { method, body: JSON.stringify(b) }))
+  it('two shops: each has its own list, and its own fridge readings in the stock app', async () => {
+    h.db.tables.pos_outlets = [{ id: u(20), business_id: 'b1', name: 'Main', is_active: true, is_default: true }, { id: u(21), business_id: 'b1', name: 'Stall', is_active: true, is_default: false }]
+    const t = new Date().toISOString(), stall = { ...c({ id: u(60), on: u(61), site: u(21) }), at: t, made_at: t }
+    expect((await post({ me: WHO.userId, check: { ...stall, site: u(22) } })).status).toBe(400); expect((await post({ me: WHO.userId, check: stall })).status).toBe(400) // the stall has no such fridge
+    h.actor = { kind: 'owner', userId: u(80), staffId: null, businessId: 'b1', name: 'Owner', permissions: [] }
+    expect((await post({ site: u(21), places: [{ ...LIST.places[0], id: u(61), name: 'Esky' }], tasks: [] }, PUT, 'PUT')).status).toBe(200)
+    expect((await post({ me: u(80), check: stall })).status).toBe(201); expect(h.db.tables.pos_temperature_logs[0]).toMatchObject({ location: 'Esky', outlet_id: u(21) })
+    const d = await (await GET(new Request('http://x/api/food-record'))).json(); expect(d.sites.map((s: { name: string }) => s.name)).toEqual(['Main', 'Stall'])
+    expect(atSite(d.entries, u(20), u(20))).toEqual([]); expect(atSite(d.entries, u(21), u(20))).toHaveLength(1); expect(atSite(d.versions as ListVersion[], u(20), u(20))).toHaveLength(1)
+  })
   it('only for the login it was written under; only the owner changes the list; the shared till login signs nothing', async () => {
     const check = { ...c({}), at: new Date().toISOString(), made_at: new Date().toISOString() }
     expect((await post({ me: u(77), check })).status).toBe(409); expect((await post({ me: WHO.userId, check })).status).toBe(201)

@@ -6,7 +6,7 @@ import type { Check, Entry, ListVersion } from './record'
 
 const KEPT = 'aria_food_kept:', LAST = 'aria_food_last', URL_ = '/api/food-record'
 export interface Kept { me: string; by: string; check: Check; /** Said no: a person has to look. */ refused?: string }
-export interface FoodAnswer { me: { id: string; name: string; owner: boolean }; shop: { name: string; address: string | null }; tz: string; today: string; from: string; to: string; versions: ListVersion[]; entries: Entry[] }
+export interface FoodAnswer { me: { id: string; name: string; owner: boolean }; shop: { name: string; address: string | null }; /** Only with more than one shop, the main one first. */ sites?: Array<{ id: string; name: string }>; home?: string | null; tz: string; today: string; from: string; to: string; versions: ListVersion[]; entries: Entry[] }
 
 export function kept(): Kept[] {
   const out: Kept[] = []

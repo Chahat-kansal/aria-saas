@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { kept as allKept, forgetCheck, readToday, sendKept, waitingEntries, writeCheck, type FoodAnswer, type Kept } from '@/lib/food/keep'
-import { buildRecord, judge, limitWords, listOn, live, missing, NOT_A_GUARANTEE, openCooling, type Check, type Entry, type RecordRow } from '@/lib/food/record'
+import { atSite, buildRecord, judge, limitWords, listOn, live, missing, NOT_A_GUARANTEE, openCooling, type Check, type Entry, type RecordRow } from '@/lib/food/record'
 import { runRead } from '@/lib/query/client'
 import { fromTypedTime, toTypedTime, venueTime, venueYmd } from '@/lib/ui/venue-time'
 import { newId } from '@/lib/staff/offline-clock'
@@ -23,7 +23,7 @@ function CheckForm({ draft, tz, batch, onSave, onClose }: { draft: Draft; tz: st
   const [minutes, setMinutes] = useState(''), [done, setDone] = useState(''), [note, setNote] = useState(''), [why, setWhy] = useState(''), [said, setSaid] = useState<string | null>(null), [busy, setBusy] = useState(false)
   const k = draft.kind, typed = reading.trim().replace(',', '.'), number = typed === '' || Number.isNaN(Number(typed)) ? null : Number(typed)
   const check = (): Check => ({
-    id: newId(), made_at: new Date().toISOString(), at: timed ? fromTypedTime(at, tz) ?? '' : new Date().toISOString(), kind: k, on: draft.on ?? null, name: name.trim(), side: side || null, limit: k === 'delivery' ? (side === 'cold' ? 5 : side === 'hot' ? 60 : null) : draft.limit ?? null,
+    id: newId(), made_at: new Date().toISOString(), at: timed ? (draft.at && at === toTypedTime(draft.at, tz) ? draft.at : fromTypedTime(at, tz) ?? '') : new Date().toISOString(), kind: k, on: draft.on ?? null, name: name.trim(), side: side || null, limit: k === 'delivery' ? (side === 'cold' ? 5 : side === 'hot' ? 60 : null) : draft.limit ?? null,
     reading: k === 'clean' || k === 'note' || draft.step === 'start' ? null : number, minutes: k === 'reheat' && minutes ? Math.round(Number(minutes)) || 0 : null, step: draft.step ?? null, batch: k === 'cooling' ? draft.batch ?? newId() : null, supplier: supplier.trim() || null, done: done.trim() || null, note: note.trim() || null, fixes: draft.fixes ?? null, why: why.trim() || null, about: draft.about ?? null,
   })
   const j = number === null && draft.step !== 'to21' && draft.step !== 'to5' ? null : number === null ? null : judge(check(), batch), out = j?.ok === false
@@ -65,7 +65,7 @@ function Row({ r, edit }: { r: RecordRow; edit?: (k: 'fix' | 'note', r: RecordRo
         {r.done && <p>What was done: {r.done}</p>}
         {[...r.late, ...r.notes, r.replaced ?? ''].filter(Boolean).map(t => <p key={t} className={s.soft}>{t}</p>)}
       </div>
-      {edit && !r.waiting && !r.replaced && <div className={s.noprint}><button type="button" className={s.link} onClick={() => edit('note', r)}>Add a note</button>{r.source === 'record' && <button type="button" className={s.link} onClick={() => edit('fix', r)}>Change</button>}</div>}
+      {edit && !r.waiting && !r.replaced && <div className={`${s.noprint} ${s.under}`}><button type="button" className={s.link} onClick={() => edit('note', r)}>Add a note</button>{r.source === 'record' && <button type="button" className={s.link} onClick={() => edit('fix', r)}>Change</button>}</div>}
     </div>
   )
 }
@@ -73,6 +73,8 @@ function Row({ r, edit }: { r: RecordRow; edit?: (k: 'fix' | 'note', r: RecordRo
 export default function FoodSafety({ light }: { light?: boolean }) {
   const [d, setD] = useState<FoodAnswer | null>(null), [old, setOld] = useState(false), [no, setNo] = useState<string | null>(null), [loading, setLoading] = useState(true), [tab, setTab] = useState<'today' | 'record' | 'list'>('today')
   const [open, setOpen] = useState<{ key: string; draft: Draft } | null>(null), [msg, setMsg] = useState<string | null>(null), [mine, setMine] = useState<Kept[]>([])
+  const [picked, setPicked] = useState<string | null>(() => { try { return localStorage.getItem('aria_food_site') } catch { return null } })
+  const pick = (id: string) => { setPicked(id); setOpen(null); setMsg(null); try { localStorage.setItem('aria_food_site', id) } catch { /* picked again next time */ } }
   const load = useCallback(async () => {
     const r = await readToday(); setNo(r.said); setOld(r.old); setD(r.data); setMine(allKept()); setLoading(false)
     if (r.data && !r.old && await sendKept(r.data.me.id) > 0) { const again = await readToday(); if (again.data) setD(again.data) }
@@ -86,17 +88,18 @@ export default function FoodSafety({ light }: { light?: boolean }) {
   }, [load])
 
   // The phone may still hold yesterday's answer: today is today's date at the shop.
-  const today = d ? venueYmd(new Date().toISOString(), d.tz) : '', list = d ? listOn(d.versions, today) : null
-  const entries = useMemo(() => { if (!d) return []; const have = new Set(d.entries.map(e => e.id)); return [...d.entries, ...mine.filter(k => k.me === d.me.id && !k.refused).flatMap(k => waitingEntries(d.me.id).filter(e => e.id === k.check.id && !have.has(e.id)))] }, [d, mine])
+  const today = d ? venueYmd(new Date().toISOString(), d.tz) : '', sites = d?.sites ?? [], main = sites[0]?.id ?? null, site = sites.find(x => x.id === picked)?.id ?? sites.find(x => x.id === d?.home)?.id ?? main, versions = d ? atSite(d.versions, site, main) : [], list = d ? listOn(versions, today) : null
+  const entries = useMemo(() => { if (!d) return []; const all = (() => { const have = new Set(d.entries.map(e => e.id)); return [...d.entries, ...mine.filter(k => k.me === d.me.id && !k.refused).flatMap(k => waitingEntries(d.me.id).filter(e => e.id === k.check.id && !have.has(e.id)))] })(); return atSite(all, site, main).sort((a, b) => a.at.localeCompare(b.at)) /* the last one is the latest, whatever order they came in */ }, [d, mine, site, main])
   const shell = (c: React.ReactNode) => <main className={`${s.page} ${light ? s.light : ''}`} id="food-record">{c}</main>
   if (loading) return shell(<p role="status" className={s.soft}>Loading…</p>)
   if (!d) return shell(<><h1>Food safety checks</h1><p role="alert">{no ?? 'This cannot be opened with no connection until it has been opened once on this phone.'}</p><button type="button" onClick={() => { setLoading(true); void load() }}>Try again</button></>)
 
-  const now = live(entries).filter(e => venueYmd(e.at, d.tz) === today), cooling = openCooling(entries), day = buildRecord(entries, d.versions, today, today, today, d.tz)[0], refused = mine.filter(k => k.refused && k.me === d.me.id), waiting = mine.filter(k => k.me === d.me.id && !k.refused).length, others = mine.filter(k => k.me !== d.me.id).length
-  const save = async (c: Check): Promise<string | null> => {
+  const now = live(entries).filter(e => venueYmd(e.at, d.tz) === today), cooling = openCooling(entries), day = buildRecord(entries, versions, today, today, today, d.tz)[0], refused = mine.filter(k => k.refused && k.me === d.me.id), waiting = mine.filter(k => k.me === d.me.id && !k.refused).length, others = mine.filter(k => k.me !== d.me.id).length
+  const save = async (x: Check): Promise<string | null> => {
+    const c: Check = { ...x, site }
     const r = await writeCheck({ me: d.me.id, by: d.me.name, check: c })
     if (r !== 'ok' && r !== 'kept') return r
-    if (r === 'ok') setD(x => (x ? { ...x, entries: [...x.entries, { ...c, by: x.me.name, got_at: new Date().toISOString(), source: 'record' }] } : x))
+    if (r === 'ok') setD(v => (v ? { ...v, entries: [...v.entries, { ...c, by: v.me.name, got_at: new Date().toISOString(), source: 'record' }] } : v))
     setMine(allKept()); setOpen(null); setMsg(r === 'ok' ? 'Saved.' : 'Kept on this phone. It is sent when there is a connection.')
     return null
   }
@@ -114,10 +117,11 @@ export default function FoodSafety({ light }: { light?: boolean }) {
         {others > 0 && <p className={s.warn}>{others} on this phone {others === 1 ? 'was' : 'were'} written by somebody else and {others === 1 ? 'is' : 'are'} sent when they sign in here.</p>}
         {refused.map(k => <div key={k.check.id} className={s.form} role="alert"><p><b>{k.check.name || 'A note'} at {venueTime(k.check.at, d.tz)} was not accepted.</b> {k.refused}</p><button type="button" onClick={() => { forgetCheck(k.check.id); setMine(allKept()) }}>I have seen this, take it away</button></div>)}
         <div className={s.tabs} role="group" aria-label="Show">{([['today', 'Today'], ['record', 'The record'], ...(d.me.owner ? [['list', 'What we check']] : [])] as Array<[typeof tab, string]>).map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+        {sites.length > 1 && <label style={{ margin: '0 0 12px' }}>Which shop<select value={site ?? ''} onChange={e => pick(e.target.value)}>{sites.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
         {msg && <p role="status">{msg}</p>}
       </div>
-      {tab === 'list' && d.me.owner && <FoodList current={list} onSaved={versions => { setD({ ...d, versions }); setTab('today'); setMsg('Saved. Today is checked against this list.') }} />}
-      {tab === 'record' && <TheRecord first={d} waiting={mine.filter(k => !k.refused).length} />}
+      {tab === 'list' && d.me.owner && <FoodList key={site} site={site} siteName={sites.find(x => x.id === site)?.name ?? null} current={list} onSaved={versions => { setD({ ...d, versions }); setTab('today'); setMsg('Saved. Today is checked against this list.') }} />}
+      {tab === 'record' && <TheRecord first={d} site={site} siteName={sites.find(x => x.id === site)?.name ?? null} waiting={atSite(mine.filter(k => !k.refused).map(k => k.check), site, main).length} />}
       {tab === 'today' && <>
         {!list && <p>{d.me.owner ? 'Nothing is on the list yet. Add your fridges, hot food and cleaning jobs under “What we check”. Cooling, reheating and deliveries can be written down now.' : 'The owner has not set up the list of fridges and cleaning jobs yet. Cooling, reheating and deliveries can be written down now.'}</p>}
         {!!list?.places.length && <><h2>Temperatures</h2>{list.places.map(p => { const had = saw(p.id, p.name, 'temp'), last = had[had.length - 1]; return (
@@ -139,20 +143,20 @@ export default function FoodSafety({ light }: { light?: boolean }) {
 
 const longDay = (ymd: string) => new Date(ymd + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 /** Any dates, one page to hand over or print. A day with nothing is a day with nothing. */
-function TheRecord({ first, waiting }: { first: FoodAnswer; waiting: number }) {
+function TheRecord({ first, site, siteName, waiting }: { first: FoodAnswer; site: string | null; siteName: string | null; waiting: number }) {
   const [span, setSpan] = useState({ from: first.from, to: first.today }), [d, setD] = useState<FoodAnswer | null>(null), [bad, setBad] = useState<string | null>(null)
   useEffect(() => {
     let on = true; setBad(null); setD(null)
     runRead<FoodAnswer>(`/api/food-record?from=${span.from}&to=${span.to}`, { what: 'the record', timeoutMs: 30_000 }).then(j => { if (on) setD(j) }).catch(e => { if (on) setBad((e as Error).message) })
     return () => { on = false }
   }, [span])
-  // Only the record prints; the menu around it stays off the paper.
+  // Only the record prints, and all of it: the page sits in a box that scrolls, which would print its first page and cut the rest.
   useEffect(() => {
     const st = document.createElement('style')
-    st.textContent = '@media print{body *{visibility:hidden}#food-record,#food-record *{visibility:visible}#food-record{position:absolute;inset:0 auto auto 0;width:100%}}'
+    st.textContent = '@media print{:has(>#food-record),:has(#food-record){display:block!important;position:static!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;margin:0!important;padding:0!important;transform:none!important;background:#fff!important}:has(#food-record)>:not(:has(#food-record)):not(#food-record){display:none!important}}'
     document.head.appendChild(st); return () => st.remove()
   }, [])
-  const days = d ? buildRecord(d.entries, d.versions, d.from, d.to, d.today, d.tz) : [], gaps = days.reduce((n, x) => n + x.gaps.length, 0), empty = days.filter(x => !x.rows.length && x.date < (d?.today ?? '')).length
+  const main = d?.sites?.[0]?.id ?? null, days = d ? buildRecord(atSite(d.entries, site, main), atSite(d.versions, site, main), d.from, d.to, d.today, d.tz) : [], gaps = days.reduce((n, x) => n + x.gaps.length, 0), empty = days.filter(x => !x.rows.length && x.date < (d?.today ?? '')).length
   return (
     <section aria-label="The record">
       <div className={`${s.bar} ${s.noprint}`}><label>From<input type="date" value={span.from} max={span.to} onChange={e => e.target.value && setSpan(x => ({ ...x, from: e.target.value }))} /></label><label>To<input type="date" value={span.to} min={span.from} max={first.today} onChange={e => e.target.value && setSpan(x => ({ ...x, to: e.target.value }))} /></label><button type="button" className={s.main} disabled={!d} onClick={() => window.print()}>Print</button></div>
@@ -160,7 +164,7 @@ function TheRecord({ first, waiting }: { first: FoodAnswer; waiting: number }) {
       {!d && !bad && <p role="status" className={s.soft}>Loading…</p>}
       {d && <>
         <h1 className={s.only}>Food safety record</h1>
-        <p><b>{d.shop.name}</b>{d.shop.address ? `, ${d.shop.address}` : ''}</p>
+        <p><b>{d.shop.name}{siteName ? `, ${siteName}` : ''}</b>{d.shop.address && !siteName ? `, ${d.shop.address}` : ''}</p>
         <p>{longDay(d.from)} to {longDay(d.to)}. {gaps === 0 ? 'Nothing on the list is missing.' : gaps === 1 ? '1 thing is missing.' : `${gaps} things are missing.`}{empty ? ` Nothing at all was written down on ${empty} ${empty === 1 ? 'day' : 'days'}.` : ''}</p>
         <p className={s.soft}>{NOT_A_GUARANTEE} Printed or shown on {new Date().toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short', timeZone: d.tz })}.</p>
         {waiting > 0 && <p className={s.warn}>{waiting} written on this phone {waiting === 1 ? 'has' : 'have'} not been sent yet and {waiting === 1 ? 'is' : 'are'} not in this record.</p>}

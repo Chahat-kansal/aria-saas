@@ -14,13 +14,15 @@ export type Side = 'cold' | 'hot' | 'frozen'
 export interface Place { id: string; name: string; side: Side; limit: number; times: 1 | 2 }
 export interface Task { id: string; name: string; every: 'day' | 'week' }
 /** The list is never changed in place: each save is a new one from that moment, so an old day is measured against the list it had. */
-export interface ListVersion { from: string; at: string; by: string; places: Place[]; tasks: Task[] }
+export interface ListVersion { /** The shop it is for, when the business has more than one. null = the main one. */ site?: string | null; from: string; at: string; by: string; places: Place[]; tasks: Task[] }
 
 export const KINDS = ['temp', 'cooling', 'reheat', 'delivery', 'clean', 'note'] as const
 export type Kind = (typeof KINDS)[number]
 export type Step = 'start' | 'to21' | 'to5'
 export interface Check {
   id: string; kind: Kind
+  /** Which shop. null = the main one. */
+  site?: string | null
   /** When it was done, and when it was written down on the device. Both are kept. */
   at: string; made_at: string
   /** A place or a task on the list, and its name that day. */
@@ -35,6 +37,9 @@ export interface Check {
   about?: string | null
 }
 export interface Entry extends Check { by: string; /** When it reached Aria. null = still on this device. */ got_at: string | null; source: 'record' | 'stock' }
+
+/** With more than one shop, each has its own list and its own record. What has no shop on it is the main one's. */
+export const atSite = <T extends { site?: string | null }>(all: T[], site: string | null, main: string | null): T[] => (site ? all.filter(x => (x.site ?? main) === site) : all)
 
 export const LIMITS: Record<Side, number | null> = { cold: 5, hot: 60, frozen: null }
 export const limitWords = (side: Side, limit: number) => (side === 'hot' ? `${limit}°C or hotter` : `${limit}°C or colder`)

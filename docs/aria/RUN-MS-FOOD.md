@@ -27,17 +27,28 @@ Read first: FSANZ Standard 3.2.2A PDF and its evidence tool page (what category 
 stock unit not divided; setting always on; another shop's item accepted; ids in every run; hot judged as cold; late hidden; out of range not asked; hot written in the fridge table; a check accepted for another login; another person's checks sent; permission text not checked; hand-over open to non-owners; bank details let through; reason for absence included.
 
 ## Not done
-- A void or refund does not put ingredients back. Options and add-ons (oat milk, extra shot) take nothing.
-- Food checks are per shop, not per site.
+- Options and add-ons (oat milk, extra shot) take nothing.
 - With no signal it opens on a phone where it was opened before, in the staff app. The owner's dashboard page keeps checks with no signal only while it is already open.
 - The food page is in English only.
 - The one-item till login cannot sign a check: a person's own login is needed.
 
 ## A person must check
 1. On a phone: open Food safety checks, flight mode, write a fridge at 9°C, signal back: it arrives once, with both times.
-2. Print the record from a real browser with the menu around it.
-3. Send a hand-over to a test person and read it in their Inbox.
-4. Edit a recipe's ingredients and open it again.
+2. Send a hand-over to a test person and read it in their Inbox.
+
+## Second pass: the real app on the pretend shop, 384 wide (`scripts/phone-pass/food-flow.mjs`, 24 steps)
+Walked: list set up by the owner; staff reading in range, out of range, with no signal and sent once, late, changed with its trace, the other shop; a week's record on paper with an empty day; hand-over from Today to the staff Inbox (pretend send); recipe edited, saved, reopened; the void step.
+
+Wrong and fixed:
+- The printed record stopped after its first page, because the dashboard scrolls inside a box. All days print now. `/dashboard/compliance/refused` prints the same old way and very likely has the same fault: not touched.
+- A fridge could show an older reading as its latest one.
+- A change was listed before the entry it replaces.
+- Text squeezed beside the row buttons, clipped choices in the list and recipe forms, no space above "Sent to".
+
+**Void and refund:** ingredients are not put back (decided). The void pages, the sale panel and the return windows say so, only when `ARIA_FRACTIONAL_STOCK` is on and the shop has a recipe linked to stock.
+
+**More than one shop:** each has its own list, checks and record. `pos_temperature_logs.outlet_id` holds it for fridges, the check's own details hold it for the rest. Entries with no shop on them count as the main one's. A person's usual shop opens first.
+
 
 ## Gates
-Type check 0. Canon rail clean before each commit. Full suite once: 10,044 passed, 3 repo rules failed (query schema, direct log writer, raw fetch). All three fixed, and those rules with the food and hand-over tests run again: 170 passed. The full suite was not run a second time. Screens were drawn with made-up answers at 384 and 1280, not in the running app.
+Type check 0. Canon rail clean. Whole suite after the last change: 10,048 passed, 0 failed. No production build.

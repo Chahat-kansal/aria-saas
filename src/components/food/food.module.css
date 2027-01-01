@@ -22,6 +22,7 @@
 .day{break-inside:avoid-page}
 .struck{text-decoration:line-through}
 .only{display:none}
+.row>.under{flex:1 1 100%;display:flex;gap:16px;margin-left:-4px}
 @media print{
   .noprint{display:none!important}.only{display:block}
   .page,.page h1,.page h2,.page h3,.soft,.warn{color:#000!important}
