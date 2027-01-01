@@ -4,12 +4,13 @@
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { publicOrigin } from '@/lib/public/site-url'
+import { mayBeShown } from '@/lib/loyalty/challenge-items'
 import { evaluateChallenges, generateChallengesForMember } from '@/lib/loyalty/challenges'
 import { getOrCreateReferralCode, readReferralConfig, referralUrl } from '@/lib/loyalty/referrals'
 import { nearTo, type NearbyShop, type Place, type WeekChallenge } from './extras'
 
 const WEEK = 7 * 86400000
-interface Row { id: string; title: string; description: string | null; target_count: number; progress: number; reward_points: number; status: string; starts_at: string | null; expires_at: string | null }
+interface Row { id: string; title: string; description: string | null; target_item: string | null; target_count: number; progress: number; reward_points: number; status: string; starts_at: string | null; expires_at: string | null }
 
 async function challengeRule(bid: string): Promise<{ on: boolean; reward: number }> {
   const { data, error } = await supabaseAdmin.from('pos_loyalty_config').select('program_enabled, challenges_enabled, challenge_reward_points').eq('business_id', bid).maybeSingle()
@@ -17,10 +18,10 @@ async function challengeRule(bid: string): Promise<{ on: boolean; reward: number
   return { on: !error && data?.challenges_enabled === true && data.program_enabled !== false, reward: Number(data?.challenge_reward_points ?? 50) || 50 }
 }
 async function rowsOf(bid: string, customerId: string): Promise<Row[] | null> {
-  const { data, error } = await supabaseAdmin.from('loyalty_challenges').select('id, title, description, target_count, progress, reward_points, status, starts_at, expires_at')
+  const { data, error } = await supabaseAdmin.from('loyalty_challenges').select('id, title, description, target_item, target_count, progress, reward_points, status, starts_at, expires_at')
     .eq('business_id', bid).eq('customer_id', customerId).order('created_at', { ascending: false }).limit(12)
   if (error) { console.error('[cx-extras] challenges unread:', error.message); return null }
-  return (data ?? []) as Row[]
+  return mayBeShown(bid, (data ?? []) as Row[])
 }
 /** Still running: a finished week keeps its 'active' mark until the next sale, so the date decides. */
 const running = (rows: Row[], now: number): WeekChallenge[] => rows.filter(r => r.status === 'active' && (!r.expires_at || Date.parse(r.expires_at) > now))

@@ -15,8 +15,8 @@
 
 ## Found on the way
 - **Fixed:** Rewards said 0 points when a person had two records here, while Home said the real number.
-- **Not touched:** on the Social page, picking a picture from search for a draft also approves it (`api/social/approve` always approves). Who may approve is not mine to change.
-- **Not touched:** a challenge can be "buy 2 more" of a drink with alcohol (`lib/loyalty/challenges.ts`). Worth a decision.
+- **Fixed (second pass):** on the Social page, picking a picture from search for a draft also approved it. It now sets the picture only, through `api/social/posts`. The approve route is unchanged; its two other callers, Approve and Skip, work as before.
+- **Fixed (second pass):** loyalty challenges never ask for, show or count an 18+ item, by the till's own rule (`licence/alcohol.ts`). One that cannot be checked is hidden too. A name or category with both kinds counts the others only; a spending challenge leaves 18+ items out. A running one on alcohol is hidden, earns nothing and runs out; Loyalty settings names it and says why. "Visit twice" still counts any visit. Breaks: 4 of 4 red. Not opened in a browser.
 
 ## Not done
 - Removing a thank-you is the owner's only. There is no permission for a manager to do it, and adding one is an owner decision.

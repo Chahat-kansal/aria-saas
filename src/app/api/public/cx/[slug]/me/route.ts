@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { mayBeShown } from '@/lib/loyalty/challenge-items'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getCxSession } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
@@ -57,7 +58,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
       .maybeSingle(),
     supabaseAdmin
       .from('loyalty_challenges')
-      .select('id, title, description, target_count, progress, reward_points, status, expires_at')
+      .select('id, title, description, target_item, target_count, progress, reward_points, status, expires_at')
       .eq('business_id', bid)
       .eq('customer_id', cx.id)
       .not('status', 'eq', 'expired')
@@ -130,7 +131,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     short_code: shortCode,
     wallet_balance: Number(walletData?.balance ?? 0),
     wallet_currency: walletData?.currency ?? 'AUD',
-    challenges: (challengesRes.data ?? []) as unknown[],
+    challenges: await mayBeShown(bid, challengesRes.data ?? []) as unknown[],
     recent_txns: (txnsRes.data ?? []) as unknown[],
     preload_txns: (preloadRes.data ?? []) as unknown[],
     usual_product: usualProduct,
