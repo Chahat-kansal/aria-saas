@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { wholesalePrice } from '@/lib/wholesale/price'
 import { z } from 'zod'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -21,20 +22,6 @@ async function verifyOrderOwnership(orderId: string, userId: string) {
     .in('business_id', bizIds)
     .maybeSingle()
   return order
-}
-
-function calcWholesalePrice(product: Record<string, unknown>, customer: Record<string, unknown> | null): number {
-  // 1. Use cost_price if present
-  if (product.cost_price != null && Number(product.cost_price) > 0) {
-    return Number(product.cost_price)
-  }
-  // 2. Apply wholesale tier discount on retail price
-  const retail = Number(product.price) || 0
-  const tier = Number(customer?.wholesale_tier) || 0
-  if (tier === 1) return Math.round(retail * 0.85 * 100) / 100
-  if (tier === 2) return Math.round(retail * 0.78 * 100) / 100
-  if (tier === 3) return Math.round(retail * 0.70 * 100) / 100
-  return retail
 }
 
 const AddItemSchema = z.object({
@@ -67,7 +54,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   // tax_code_id to check.
   let product: Record<string, unknown> | null = null
   if (product_id) {
-    const { data: p } = await supabaseAdmin.from('pos_products').select('id, name, sku, price, cost_price, tax_code_id').eq('id', product_id).maybeSingle()
+    const { data: p } = await supabaseAdmin.from('pos_products').select('id, name, sku, price, tax_code_id').eq('id', product_id).maybeSingle()
     product = p
   }
   let gstRatePct = 10 // default GST if no tax_code_id resolvable (matches prior behaviour)
@@ -83,11 +70,10 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     customer = c
   }
 
-  const unit_price = unit_price_override != null
-    ? unit_price_override
-    : (product ? calcWholesalePrice(product, customer) : 0)
-
-  const retail_price = product ? (Number(product.price) || 0) : unit_price
+  // No typed price, no tier and no list price: saved as waiting for one (lib/wholesale/price.ts), and the order cannot be sent.
+  const charged = unit_price_override ?? wholesalePrice(product?.price, customer?.wholesale_tier)
+  const unit_price = charged ?? 0
+  const retail_price = charged === null ? null : product ? (Number(product.price) || 0) : unit_price
   const line_total = Math.round(unit_price * quantity * 100) / 100
   // INTEL-COMPUTE-3 — resolved gstRatePct (real per-product tax code) replaces the hardcoded 0.10.
   // wholesale prices are GST-exclusive (totals/route.ts adds GST on top of subtotal), so the correct
@@ -119,7 +105,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  return NextResponse.json({ item }, { status: 201 })
+  return NextResponse.json({ item, needs_price: charged === null }, { status: 201 })
 }
 
 const RemoveItemSchema = z.object({

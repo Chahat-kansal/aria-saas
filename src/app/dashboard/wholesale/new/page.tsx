@@ -1,4 +1,5 @@
 'use client'
+import { wholesalePrice } from '@/lib/wholesale/price'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
@@ -20,7 +21,6 @@ interface Product {
   name: string
   sku: string | null
   price: number
-  cost_price: number | null
   stock_quantity: number | null
   category: string | null
   is_active: boolean
@@ -31,13 +31,16 @@ interface CartItem {
   name: string
   sku: string | null
   quantity: number
-  unit_price: number
+  /** null = nobody has set a price: a person types one. */
+  unit_price: number | null
+  /** It came with no price, so the box to type one stays. */
+  ask_price?: boolean
   retail_price: number
   line_total: number
 }
 
 interface AriaSuggestion {
-  items: Array<{ product_id: string; name: string; sku: string | null; quantity: number; unit_price: number }>
+  items: Array<{ product_id: string; name: string; sku: string | null; quantity: number; unit_price: number | null }>
   summary: string
 }
 
@@ -59,16 +62,6 @@ const C = {
 const INP: React.CSSProperties = {
   background: C.raised, border: '1px solid ' + C.border, borderRadius: 8,
   padding: '8px 12px', color: C.text, fontSize: 13, width: '100%', outline: 'none',
-}
-
-function calcWholesalePrice(product: Product, customer: Customer | null): number {
-  if (product.cost_price != null && Number(product.cost_price) > 0) return Number(product.cost_price)
-  const retail = Number(product.price) || 0
-  const tier = Number(customer?.wholesale_tier) || 0
-  if (tier === 1) return Math.round(retail * 0.85 * 100) / 100
-  if (tier === 2) return Math.round(retail * 0.78 * 100) / 100
-  if (tier === 3) return Math.round(retail * 0.70 * 100) / 100
-  return retail
 }
 
 const STEPS = ['Customer', 'Products', 'Review'] as const
@@ -167,12 +160,12 @@ export default function WholesaleNewPage() {
   }, [bid, selectedCustomer, suggestionDismissed])
 
   function addToCart(product: Product) {
-    const unitPrice = calcWholesalePrice(product, selectedCustomer)
+    const unitPrice = wholesalePrice(product.price, selectedCustomer?.wholesale_tier)
     setCart(prev => {
       const existing = prev.findIndex(i => i.product_id === product.id)
       if (existing >= 0) {
         return prev.map((i, idx) => idx === existing
-          ? { ...i, quantity: i.quantity + 1, line_total: Math.round((i.unit_price * (i.quantity + 1)) * 100) / 100 }
+          ? { ...i, quantity: i.quantity + 1, line_total: Math.round(((i.unit_price ?? 0) * (i.quantity + 1)) * 100) / 100 }
           : i
         )
       }
@@ -183,7 +176,8 @@ export default function WholesaleNewPage() {
         quantity: 1,
         unit_price: unitPrice,
         retail_price: Number(product.price) || 0,
-        line_total: unitPrice,
+        ask_price: unitPrice === null,
+        line_total: unitPrice ?? 0,
       }]
     })
   }
@@ -195,10 +189,15 @@ export default function WholesaleNewPage() {
       const newQty = item.quantity + delta
       if (newQty <= 0) return prev.filter((_, i) => i !== idx)
       return prev.map((i, j) => j === idx
-        ? { ...i, quantity: newQty, line_total: Math.round(i.unit_price * newQty * 100) / 100 }
+        ? { ...i, quantity: newQty, line_total: Math.round((i.unit_price ?? 0) * newQty * 100) / 100 }
         : i
       )
     })
+  }
+
+  function typePrice(idx: number, text: string) {
+    const n = Number(text), unit = text.trim() !== '' && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null
+    setCart(prev => prev.map((i, j) => j === idx ? { ...i, unit_price: unit, line_total: Math.round((unit ?? 0) * i.quantity * 100) / 100 } : i))
   }
 
   function applySuggestion() {
@@ -209,8 +208,9 @@ export default function WholesaleNewPage() {
       sku: item.sku,
       quantity: item.quantity,
       unit_price: item.unit_price,
-      retail_price: item.unit_price,
-      line_total: Math.round(item.unit_price * item.quantity * 100) / 100,
+      retail_price: item.unit_price ?? 0,
+      ask_price: item.unit_price === null,
+      line_total: Math.round((item.unit_price ?? 0) * item.quantity * 100) / 100,
     }))
     setCart(newItems)
     setSuggestion(null)
@@ -290,8 +290,8 @@ export default function WholesaleNewPage() {
       ) : (
         <div style={{ marginBottom: 12, maxHeight: 240, overflowY: 'auto' }}>
           {cart.map((item, idx) => (
-            <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', borderBottom: '1px solid ' + C.border }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
+            <div key={idx} style={{ display: 'flex', flexWrap: item.ask_price ? 'wrap' : undefined, alignItems: 'center', gap: 8, padding: '6px 0', borderBottom: '1px solid ' + C.border }}>
+              <div style={{ flex: item.ask_price ? '1 1 100%' : 1, minWidth: 0 }}>
                 <div style={{ fontSize: 12, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</div>
                 {item.sku && <div style={{ fontSize: 10, color: C.tertiary, fontFamily: 'JetBrains Mono, monospace' }}>{item.sku}</div>}
               </div>
@@ -305,8 +305,12 @@ export default function WholesaleNewPage() {
                 </button>
               </div>
               <div style={{ fontSize: 12, fontWeight: 600, color: C.text, minWidth: 60, textAlign: 'right' }}>
-                ${item.line_total.toFixed(2)}
+                {item.unit_price === null ? '' : '$' + item.line_total.toFixed(2)}
               </div>
+              {item.ask_price && (
+                <input aria-label={'Price for each ' + item.name} placeholder="Type a price" inputMode="decimal" defaultValue={item.unit_price ?? ''} onChange={e => typePrice(idx, e.target.value)}
+                  style={{ ...INP, width: 110, minHeight: 44, fontSize: 16, borderColor: item.unit_price === null ? C.warning : C.border }} />
+              )}
             </div>
           ))}
         </div>
@@ -325,6 +329,7 @@ export default function WholesaleNewPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted, marginBottom: 8 }}>
             <span>GST (10%)</span><span>${gst.toFixed(2)}</span>
           </div>
+          {cart.some(i => i.unit_price === null) && <p style={{ fontSize: 13, color: C.warning, margin: '0 0 8px' }}>{cart.filter(i => i.unit_price === null).length === 1 ? 'One line has' : 'Some lines have'} no price, so it is not in the total. You can save the order, but not send it until every line has a price.</p>}
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, fontWeight: 700, color: C.text }}>
             <span>Total</span><span>${cartTotal.toFixed(2)} AUD</span>
           </div>
@@ -476,7 +481,7 @@ export default function WholesaleNewPage() {
                 {suggestion.items.slice(0, 4).map((item, i) => (
                   <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.text, padding: '3px 0' }}>
                     <span>{item.name} × {item.quantity}</span>
-                    <span style={{ color: C.muted }}>${(item.unit_price * item.quantity).toFixed(2)}</span>
+                    <span style={{ color: C.muted }}>{item.unit_price === null ? 'Type a price' : '$' + (item.unit_price * item.quantity).toFixed(2)}</span>
                   </div>
                 ))}
               </div>
@@ -535,7 +540,7 @@ export default function WholesaleNewPage() {
               <div style={{ maxHeight: 480, overflowY: 'auto' }}>
                 {filteredProducts.map(product => {
                   const inCart = cart.find(i => i.product_id === product.id)
-                  const wsPrice = calcWholesalePrice(product, selectedCustomer)
+                  const wsPrice = wholesalePrice(product.price, selectedCustomer?.wholesale_tier)
                   return (
                     <div
                       key={product.id}
@@ -562,7 +567,7 @@ export default function WholesaleNewPage() {
                         </div>
                       </div>
                       <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: C.accent }}>${wsPrice.toFixed(2)}</div>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: C.accent }}>{wsPrice === null ? 'No price set' : '$' + wsPrice.toFixed(2)}</div>
                         <div style={{ fontSize: 10, color: C.tertiary }}>RRP ${(Number(product.price) || 0).toFixed(2)}</div>
                       </div>
                       <button

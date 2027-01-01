@@ -898,7 +898,7 @@ Return ONLY valid JSON with no markdown.`;
 
     const discountMultiplier = 1 - Number(choice.discount_pct) / 100;
     const originalPrices: Record<string, number> = {};
-    const noCost: string[] = [];
+    const noCost: string[] = [], atCost: string[] = [];
     let updated = 0;
 
     for (const product of targetProducts) {
@@ -906,6 +906,7 @@ Return ONLY valid JSON with no markdown.`;
       if (product.cost == null) { noCost.push(product.name); continue; }
       originalPrices[product.id] = product.price;
       const newPrice = Math.max(product.cost, product.price * discountMultiplier);
+      if (newPrice > product.price * discountMultiplier) atCost.push(product.name); // said on the record: the discount stopped at cost
       const { error } = await supabaseAdmin
         .from('pos_products')
         .update({ price: Math.round(newPrice * 100) / 100 })
@@ -916,6 +917,7 @@ Return ONLY valid JSON with no markdown.`;
 
     interventionData.marked_down_products = targetProducts.filter(p => p.id in originalPrices).map(p => p.name);
     if (noCost.length) interventionData.no_cost_on_file = noCost;
+    if (atCost.length) interventionData.stopped_at_cost = atCost;
     interventionData.original_prices = originalPrices;
     interventionData.revert_at = expiresAt.toISOString();
     interventionData.discount_pct = choice.discount_pct;

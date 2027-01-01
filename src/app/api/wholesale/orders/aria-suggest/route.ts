@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { wholesalePrice } from '@/lib/wholesale/price'
 import { z } from 'zod'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -100,7 +101,16 @@ async function _POST(req: Request) {
     }
   )
 
-  return NextResponse.json({ suggestion })
+  // Which items and how many is a suggestion. What they cost the customer is not: prices on old orders could be the shop's own cost, and a price never comes from a model.
+  const ids = repeatItems.map(i => i.product_id)
+  const [{ data: priced, error: pricedErr }, { data: cust, error: custErr }] = await Promise.all([
+    supabaseAdmin.from('pos_products').select('id, price').eq('business_id', business_id).in('id', ids).limit(ids.length),
+    supabaseAdmin.from('customers').select('wholesale_tier').eq('id', customer_id).eq('business_id', business_id).maybeSingle(),
+  ])
+  if (pricedErr || custErr) { console.error('[aria-suggest] prices not read:', (pricedErr ?? custErr)!.message); return NextResponse.json({ suggestion: null, reason: 'prices_not_read' }) }
+  const list = new Map((priced ?? []).map(r => [r.id as string, r.price]))
+  const items = (Array.isArray(suggestion?.items) ? suggestion.items as Array<{ product_id: string }> : []).filter(i => list.has(i.product_id)).map(i => ({ ...i, unit_price: wholesalePrice(list.get(i.product_id), cust?.wholesale_tier) }))
+  return NextResponse.json({ suggestion: { ...suggestion, items } })
 }
 
 export const POST = withErrorCapture('wholesale/orders/aria-suggest', _POST)

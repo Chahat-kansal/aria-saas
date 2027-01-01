@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
+import { costWords } from '@/lib/pricing/cost-words'
 import { resolveCostFor } from '@/lib/inventory/resolve-cost'
 import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
@@ -29,7 +30,8 @@ async function _POST(req: Request) {
   if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 })
 
   const currentPrice = Number(product.price)
-  const costPrice = (await resolveCostFor(supabase, business_id, product_id, null)).cost ?? 0
+  const cost = await resolveCostFor(supabase, business_id, product_id, null)
+  const costPrice = cost.cost ?? 0
   const newMargin = costPrice > 0 ? ((suggested_price - costPrice) / suggested_price * 100).toFixed(1) : null
   const pctChange = ((suggested_price - currentPrice) / Math.max(currentPrice, 0.01) * 100).toFixed(1)
 
@@ -42,7 +44,7 @@ async function _POST(req: Request) {
     category: 'pricing',
     priority: Math.abs(suggested_price - currentPrice) / Math.max(currentPrice, 0.01) > 0.10 ? 'important' : 'routine',
     title: 'Price adjustment: ' + String(product.name),
-    subtitle: reason || ('Competitor pricing suggests changing ' + String(product.name) + ' from A$' + currentPrice.toFixed(2) + ' to A$' + suggested_price.toFixed(2) + (newMargin ? ' — new margin: ' + newMargin + '%' : '')),
+    subtitle: (reason || ('Competitor pricing suggests changing ' + String(product.name) + ' from A$' + currentPrice.toFixed(2) + ' to A$' + suggested_price.toFixed(2) + (newMargin ? ' — new margin: ' + newMargin + '%' : ''))) + (costWords(suggested_price, cost) ? '\n' + costWords(suggested_price, cost) : ''),
     payload: { product_id, product_name: product.name, current_price: currentPrice, suggested_price, new_margin_pct: newMargin },
     estimated_impact: 'A$' + Math.abs(suggested_price - currentPrice).toFixed(2) + ' price change (' + (suggested_price > currentPrice ? '+' : '') + pctChange + '%)',
   })

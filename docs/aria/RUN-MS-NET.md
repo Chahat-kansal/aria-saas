@@ -41,3 +41,10 @@ Branch ms-net, not pushed. No database change, no model call, nothing sent, char
 **Proof:** the real app on the pretend shop at 384 wide (`scripts/phone-pass/net-flow.mjs`), pictures looked at. Eight deliberate breaks each turned a test red. Not proved: a real text or email arriving, a real Xero or Kounta sign-in, a real dispute.
 
 **A person must check:** that ARIA_MASTER_ENCRYPTION_KEY is set in Vercel as 64 or more hex characters. If it is not, no new service can be connected, and the page will say so.
+
+**After the founder's answers (2 January)**
+- **Wholesale.** A line with no typed price uses the customer's tier, or the list price, and never the cost. With neither, it says "Type a price", and the order cannot be sent, invoiced, confirmed or marked paid until somebody does. One rule in `src/lib/wholesale/price.ts` where there were three copies. Saved orders are not touched. Repeating an old order keeps its agreed prices, except a line at exactly the cost on file, which gets the customer's price. Aria's suggested order takes its prices from the same rule and not from the model.
+- **Below cost.** The approval says so before the press: by how much, and what will be set. What is pressed is what is set. No real cost on file is said too. On Dynamic pricing (and "Apply all"), the pricing agent, the 30% expiry markdown, competitor price cards, the surcharge proposal and Ask Aria's price plans. Nothing can be set to zero or less.
+- **Correction to the M112 note above:** the lift to cost was in the code that carries out an approved bulk price change, but that change is held back for review today, so no live approval reached it. It is gone either way.
+- The expiry agent's own automatic markdown still stops at cost, and now records that it did.
+- The order page was squashed to a strip on a phone; it now fits.

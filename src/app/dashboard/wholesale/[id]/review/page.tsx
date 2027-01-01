@@ -1,4 +1,6 @@
 'use client'
+import { needsPrice } from '@/lib/wholesale/price'
+import { PriceTheLines } from '@/components/wholesale/LinePrice'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
@@ -11,7 +13,7 @@ interface OrderItem {
   sku: string | null
   quantity: number
   unit_price: number
-  retail_price: number
+  retail_price: number | null
   discount_pct: number
   discount_amount: number
   line_total: number
@@ -152,8 +154,8 @@ export default function WholesaleReviewPage() {
           {item.description && <><br /><span style={{ fontSize: 11, color: '#888' }}>{item.description}</span></>}
         </td>
         <td style={{ padding: '8px 12px', fontSize: 13, textAlign: 'center' }}>{item.quantity}</td>
-        <td style={{ padding: '8px 12px', fontSize: 13, textAlign: 'right' }}>${(Number(item.retail_price) || 0).toFixed(2)}</td>
-        <td style={{ padding: '8px 12px', fontSize: 13, textAlign: 'right' }}>${(Number(item.unit_price) || 0).toFixed(2)}</td>
+        <td style={{ padding: '8px 12px', fontSize: 13, textAlign: 'right' }}>{needsPrice(item) ? '' : '$' + (Number(item.retail_price) || 0).toFixed(2)}</td>
+        <td style={{ padding: '8px 12px', fontSize: 13, textAlign: 'right' }}>{needsPrice(item) ? 'No price yet' : '$' + (Number(item.unit_price) || 0).toFixed(2)}</td>
         <td style={{ padding: '8px 12px', fontSize: 13, textAlign: 'center' }}>{discPct > 0 ? discPct + '%' : '—'}</td>
         <td style={{ padding: '8px 12px', fontSize: 13, textAlign: 'right', fontWeight: 600 }}>${(Number(item.line_total) || 0).toFixed(2)}</td>
       </tr>
@@ -174,6 +176,8 @@ export default function WholesaleReviewPage() {
           Review order {order.order_number}
         </h1>
       </div>
+
+      <PriceTheLines orderId={String(orderId)} items={order.items} onSaved={() => window.location.reload()} />
 
       {/* Invoice preview */}
       <div style={{
