@@ -839,10 +839,10 @@ export default function RecipesPage() {
                         <UnitSelect value={ing.unit} onChange={u => updateIng(i, 'unit', u)} className={inputCls} />
                         <button onClick={() => setForm(f => ({ ...f, ingredients: f.ingredients.filter((_, j) => j !== i) }))} className="text-red-400 hover:text-red-300 text-lg px-1">×</button>
                       </div>
-                      <div className="grid grid-cols-3 gap-1.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                         <input type="number" step="0.001" min={0} value={ing.cost_per_unit ?? ''} onChange={e => updateIng(i, 'cost_per_unit', e.target.value ? Number(e.target.value) : null)} className={inputCls} placeholder="Cost/unit A$" />
                         <input type="number" step="1" min={0} max={100} value={ing.wastage_pct ?? 0} onChange={e => updateIng(i, 'wastage_pct', Number(e.target.value))} className={inputCls} placeholder="Wastage %" />
-                        <select value={ing.supplier_id ?? ''} onChange={e => updateIng(i, 'supplier_id', e.target.value || null)} className={inputCls}>
+                        <select value={ing.supplier_id ?? ''} onChange={e => updateIng(i, 'supplier_id', e.target.value || null)} className={inputCls + ' col-span-2 sm:col-span-1'}>
                           <option value="" style={{ background: '#1a1a2e' }}>No supplier</option>
                           {suppliers.map(s => <option key={s.id} value={s.id} style={{ background: '#1a1a2e' }}>{s.name}</option>)}
                         </select>

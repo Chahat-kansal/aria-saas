@@ -1,4 +1,5 @@
 'use client'
+import MadeFoodNote from '@/components/recipes/MadeFoodNote'
 import { DAY_SKU } from '@/lib/pos/sale-lines'
 import { useState, useRef } from 'react'
 import { addUp } from '@/lib/pos/sale-lines'
@@ -225,6 +226,8 @@ export default function ReturnModal({ saleId, saleItems, paymentMethod: _payment
             </div>
           </div>
         )}
+
+        <MadeFoodNote color="rgba(255,255,255,0.75)" />
 
         {error && <p style={{ color:'#ef4444', fontSize:12, marginBottom:12 }}>{error}</p>}
 
