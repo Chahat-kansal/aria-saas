@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/api/client';
 import RecipeImportTab from '@/components/dashboard/RecipeImportTab';
 import ScaleModal from '@/components/dashboard/RecipeScaleModal';
 import WasteModal from '@/components/dashboard/RecipeWasteModal';
+import { RecipeGaps, StockSelect, UnitSelect, useCoverage } from '@/components/recipes/RecipeStock';
 import ProductionTab from '@/components/dashboard/RecipeProductionTab';
 import InsightsTab from '@/components/dashboard/RecipeInsightsTab';
 
@@ -52,7 +53,6 @@ interface Recipe {
   last_cost_updated_at?: string | null;
 }
 
-const UNITS = ['g', 'kg', 'ml', 'L', 'each', 'tsp', 'tbsp', 'cup', 'slice'];
 const CATEGORIES = ['coffee', 'food', 'drink', 'cocktail', 'juice', 'other'];
 const ALLERGENS = ['Gluten','Dairy','Eggs','Nuts','Peanuts','Sesame','Soy','Fish','Shellfish','Lupin','Sulphites'];
 const ALLERGEN_ICON: Record<string, string> = { Gluten:'🌾', Dairy:'🥛', Eggs:'🥚', Nuts:'🌰', Peanuts:'🥜', Sesame:'🌱', Soy:'🫘', Fish:'🐟', Shellfish:'🦐', Lupin:'🌼', Sulphites:'🧪' };
@@ -77,6 +77,7 @@ function StatCard({ label, value, color }: { label: string; value: string | numb
 
 export default function RecipesPage() {
   const { business } = useBusinessContext();
+  const coverage = useCoverage();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -205,7 +206,7 @@ export default function RecipesPage() {
       allergens: recipe.allergens ?? [],
       linked_product_id: recipe.linked_product_id ?? '',
       ingredients: recipe.recipe_ingredients.length > 0
-        ? recipe.recipe_ingredients.map(i => ({ ingredient_name: i.ingredient_name, quantity: i.quantity, unit: i.unit, cost_cents: i.cost_cents, cost_per_unit: i.cost_per_unit ?? null, wastage_pct: i.wastage_pct ?? 0, supplier_id: i.supplier_id ?? null, allergens: i.allergens ?? [] }))
+        ? recipe.recipe_ingredients.map(i => ({ ingredient_name: i.ingredient_name, quantity: i.quantity, unit: i.unit, cost_cents: i.cost_cents, cost_per_unit: i.cost_per_unit ?? null, wastage_pct: i.wastage_pct ?? 0, supplier_id: i.supplier_id ?? null, allergens: i.allergens ?? [], product_id: i.product_id ?? null, notes: i.notes ?? null }))
         : [{ ...BLANK_ING }],
     });
     setEditId(recipe.id);
@@ -252,18 +253,23 @@ export default function RecipesPage() {
         wastage_pct: i.wastage_pct ?? 0,
         supplier_id: i.supplier_id ?? null,
         allergens: i.allergens ?? [],
+        product_id: i.product_id ?? null,
+        notes: i.notes ?? null,
       })),
     };
+    let saved: Response;
     if (editId) {
-      await saveFetch('/api/pos/recipes/' + editId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      saved = await saveFetch('/api/pos/recipes/' + editId, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     } else {
-      await saveFetch('/api/pos/recipes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      saved = await saveFetch('/api/pos/recipes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     }
     setSaving(false);
+    if (!saved.ok) return; // what was typed stays on screen
     setShowForm(false);
     setEditId(null);
     setForm({ ...BLANK_RECIPE });
     load();
+    void coverage.reload();
   }
 
   async function deleteRecipe(id: string) {
@@ -428,6 +434,7 @@ export default function RecipesPage() {
 
       {activeTab === 'recipes' && (
         <>
+          <RecipeGaps data={coverage.data} error={coverage.error} onAdd={item => { setForm({ ...BLANK_RECIPE, name: item.name, linked_product_id: item.id, ingredients: [{ ...BLANK_ING }] }); setEditId(null); setShowForm(true); }} />
           {/* Filter bar */}
           {recipes.length > 0 && (
             <div className="flex gap-2 mb-4 flex-wrap items-center">
@@ -829,19 +836,19 @@ export default function RecipesPage() {
                       <div className="grid grid-cols-[1fr_70px_70px_auto] gap-1.5">
                         <input value={ing.ingredient_name} onChange={e => updateIng(i, 'ingredient_name', e.target.value)} className={inputCls} placeholder="Ingredient" />
                         <input type="number" step="0.1" min={0} value={ing.quantity} onChange={e => updateIng(i, 'quantity', e.target.value)} className={inputCls} placeholder="Qty" />
-                        <select value={ing.unit} onChange={e => updateIng(i, 'unit', e.target.value)} className={inputCls}>
-                          {UNITS.map(u => <option key={u} value={u} style={{ background: '#1a1a2e' }}>{u}</option>)}
-                        </select>
+                        <UnitSelect value={ing.unit} onChange={u => updateIng(i, 'unit', u)} className={inputCls} />
                         <button onClick={() => setForm(f => ({ ...f, ingredients: f.ingredients.filter((_, j) => j !== i) }))} className="text-red-400 hover:text-red-300 text-lg px-1">×</button>
                       </div>
-                      <div className="grid grid-cols-3 gap-1.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                         <input type="number" step="0.001" min={0} value={ing.cost_per_unit ?? ''} onChange={e => updateIng(i, 'cost_per_unit', e.target.value ? Number(e.target.value) : null)} className={inputCls} placeholder="Cost/unit A$" />
                         <input type="number" step="1" min={0} max={100} value={ing.wastage_pct ?? 0} onChange={e => updateIng(i, 'wastage_pct', Number(e.target.value))} className={inputCls} placeholder="Wastage %" />
-                        <select value={ing.supplier_id ?? ''} onChange={e => updateIng(i, 'supplier_id', e.target.value || null)} className={inputCls}>
+                        <select value={ing.supplier_id ?? ''} onChange={e => updateIng(i, 'supplier_id', e.target.value || null)} className={inputCls + ' col-span-2 sm:col-span-1'}>
                           <option value="" style={{ background: '#1a1a2e' }}>No supplier</option>
                           {suppliers.map(s => <option key={s.id} value={s.id} style={{ background: '#1a1a2e' }}>{s.name}</option>)}
                         </select>
                       </div>
+                      <StockSelect items={coverage.data?.stock_items ?? []} productId={ing.product_id} quantity={Number(ing.quantity)} unit={ing.unit} className={inputCls}
+                        onChange={(id, name) => setForm(f => ({ ...f, ingredients: f.ingredients.map((x, j) => j === i ? { ...x, product_id: id, ingredient_name: x.ingredient_name || name || '' } : x) }))} />
                       <p className="text-xs" style={{ color: '#9CA3AF' }}>
                         Line cost: A${(Number(ing.quantity ?? 0) * Number(ing.cost_per_unit ?? 0) * (1 + (ing.wastage_pct ?? 0) / 100)).toFixed(2)}
                         {(ing.wastage_pct ?? 0) > 0 && <span style={{ color: '#f59e0b' }}> (incl {ing.wastage_pct}% wastage)</span>}

@@ -27,6 +27,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'shop_stripe'
   // MS-BOOK — who may buy on account and up to how much; booking deposits; the waitlist.
   | 'house_accounts' | 'booking_deposits' | 'booking_waitlist'
+  // M33 — what the shop checks for food safety, as dated lists (lib/food/record-server.ts).
+  | 'food_safety'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

@@ -149,15 +149,23 @@ async function returnedToStock(businessId: string, sold: MoneySaleRow[]): Promis
   return out
 }
 
+type InvoiceRow = { supplier_name: string | null; total: number | null; amount: number | null; due_date: string | null; status: string | null }
+const readInvoices = (businessId: string) => allRows(supabaseAdmin.from('supplier_invoices').select('id, supplier_name, total, amount, due_date, status').eq('business_id', businessId).order('id')).then(q => rows<InvoiceRow>('supplier_invoices', q))
+function invoicesToBills(invoices: InvoiceRow[], today: string): Bill[] {
+  return invoices.filter(i => !['paid', 'cancelled', 'void', 'voided', 'rejected'].includes(String(i.status ?? '').toLowerCase())).map(i => ({ supplier: i.supplier_name || 'Supplier', amount: Number(i.total) || Number(i.amount) || 0, due: i.due_date?.slice(0, 10) ?? null, late: !!i.due_date && i.due_date.slice(0, 10) < today })).filter(b => b.amount > 0)
+}
+/** Supplier bills still to pay, late or due on or before `until`. Also read by the hand-over (owner-app/hand-over.ts). */
+export const billsDueBy = async (businessId: string, today: string, until: string): Promise<Bill[]> => invoicesToBills(await readInvoices(businessId), today).filter(b => b.due && b.due <= until).sort((p, q) => p.due!.localeCompare(q.due!))
+
 /** The phone's Money page: the same view, and what is already spoken for. */
 export async function loadPhoneMoney(businessId: string, now = new Date()): Promise<PhoneMoney> {
   const view = await loadMoney(businessId, now), until = addDaysYmd(view.day, BILL_DAYS)
   const [invoices, sup, runs] = await Promise.all([
-    allRows(supabaseAdmin.from('supplier_invoices').select('id, supplier_name, total, amount, due_date, status').eq('business_id', businessId).order('id')).then(q => rows<{ supplier_name: string | null; total: number | null; amount: number | null; due_date: string | null; status: string | null }>('supplier_invoices', q)),
+    readInvoices(businessId),
     loadSuper(businessId, now),
     supabaseAdmin.from('payroll_runs').select('notes, total_gross_cents').eq('business_id', businessId).eq('status', 'approved').gte('approved_at', new Date(now.getTime() - 14 * 86_400_000).toISOString()).then(q => rows<{ notes: string | null; total_gross_cents: number }>('payroll_runs', q)),
   ])
-  const open = invoices.filter(i => !['paid', 'cancelled', 'void', 'voided', 'rejected'].includes(String(i.status ?? '').toLowerCase())).map(i => ({ supplier: i.supplier_name || 'Supplier', amount: Number(i.total) || Number(i.amount) || 0, due: i.due_date?.slice(0, 10) ?? null, late: !!i.due_date && i.due_date.slice(0, 10) < view.day })).filter(b => b.amount > 0)
+  const open = invoicesToBills(invoices, view.day)
   const bills = open.filter(b => b.due && b.due <= until).sort((p, q) => p.due!.localeCompare(q.due!)), cents = (n: number) => Math.round(n) / 100
   let owed = 0, unpaidPay = 0
   for (const r of runs) if (!paidOn(r.notes)) unpaidPay += Number(r.total_gross_cents)
