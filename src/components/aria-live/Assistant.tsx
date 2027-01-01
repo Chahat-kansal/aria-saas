@@ -13,7 +13,7 @@ import type { OwnerDecision } from '@/lib/owner-app/decisions'
 import type { OwnerJob } from '@/lib/owner-app/jobs'
 import { useReader } from '@/lib/query/use-read'
 
-const AnswerMarkdown = dynamic(() => import('@/components/ask-aria-ax/AnswerMarkdown'), { ssr: false }), StagedActionCard = dynamic(() => import('@/components/aria/StagedActionCard'), { ssr: false })
+const DayBox = dynamic(() => import('./DayBox'), { ssr: false }), AnswerMarkdown = dynamic(() => import('@/components/ask-aria-ax/AnswerMarkdown'), { ssr: false }), StagedActionCard = dynamic(() => import('@/components/aria/StagedActionCard'), { ssr: false })
 interface Turn { role: 'user' | 'assistant'; content: string; actions?: ChatAction[]; proposal?: ActionProposal | null; failed?: boolean }
 interface Jobs { running: OwnerJob[]; done_today: OwnerJob[]; standing: OwnerJob[] }
 export interface AssistantProps {
@@ -46,6 +46,8 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
   const [turns, setTurns] = useState<Turn[]>([]), [q, setQ] = useState(''), [thinking, setThinking] = useState(false), [conversation, setConversation] = useState<string | null>(null)
   const [wait, setWait] = useState<OwnerDecision[] | null>(null), [skip, setSkip] = useState(0), [jobs, setJobs] = useState<Jobs | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [unread, setUnread] = useState(false), [source, setSource] = useState<string | null>(null)
   const stage = useRef<HTMLDivElement>(null), ground = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null), box = useRef<HTMLInputElement>(null), end = useRef<HTMLDivElement>(null), aria = useRef<Aria | null>(null), read = useReader()
+  /** What opens first is the day itself: her three jobs, memory and switches. Asking is one tab over. */
+  const [tab, setTab] = useState<'day' | 'ask'>('day'), day = open && tab === 'day'
   const setOpen = useCallback((v: boolean) => { setOwn(v); onOpenChange?.(v) }, [onOpenChange])
   const now = useRef({ open, setOpen, ledges, wait }); now.current = { open, setOpen, ledges, wait }
 
@@ -60,7 +62,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
 
   // ── Drawing her waits until the page itself is done ──
   useEffect(() => {
-    if (!here || quiet) return
+    if (!here || quiet || day) return // in the day she is already there, bigger
     let off = false, a: Aria | null = null, seen = 0
     const begin = () => void import('@/lib/aria-live/character').then(c => {
       if (off || !stage.current || !c.can3D()) return
@@ -73,7 +75,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     }).catch(() => { /* she stays off the screen; everything still works from the button */ })
     const idle = window.requestIdleCallback ? window.requestIdleCallback(begin, { timeout: 4000 }) : window.setTimeout(begin, 1800)
     return () => { off = true; clearInterval(seen); if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else clearTimeout(idle); a?.destroy(); if (aria.current === a) aria.current = null; setDrawn(false) }
-  }, [here, where, quiet])
+  }, [here, where, quiet, day])
   const play = useCallback((f: (a: Aria) => Promise<void>) => { const a = aria.current; if (a) a.act(() => f(a)) }, [])
   /** Walk up, hands high, one line. */
   const announce = useCallback((line: string, kind: 'coin' | 'heart' | null, ms = 5200) => play(async a => { a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'happy'); if (kind) a.burst(kind, a.A.x, a.A.y - 80, 5); const h = now.current.open && panel.current ? panel.current : ground.current!; a.say(line, ms); await a.jump(h, h === ground.current ? .82 : .86, { flip: true }); a.hold(kind ? 'parcel' : 'clipboard'); a.pose({}, kind ? 'happy' : 'keen'); await a.wait(5200); a.hold(rest()); a.pose({}, 'open') }), [play])
@@ -99,7 +101,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     return () => { clearTimeout(first); clearInterval(every); document.removeEventListener('visibilitychange', back) }
   }, [active, open, running, check])
 
-  useEffect(() => { if (!open) return; setSaid(''); setSkip(0); box.current?.focus({ preventScroll: true }); play(async a => { a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'happy'); await a.jump(panel.current ?? ground.current!, .86, { flip: true }); a.pose({}, 'open') }) }, [open, play])
+  useEffect(() => { if (!open || day) return; setSaid(''); setSkip(0); box.current?.focus({ preventScroll: true }); play(async a => { a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'happy'); await a.jump(panel.current ?? ground.current!, .86, { flip: true }); a.pose({}, 'open') }) }, [open, day, play])
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [turns, thinking])
 
   // ── Asking ──
@@ -151,7 +153,8 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
   if (!here && !open) return null
   const last = turns.length - 1, doneToday = jobs?.done_today ?? []
   return <div className={'al-desk al-' + where} data-drawn={drawn || undefined}>
-    {open && <section ref={panel} className="al-panel" data-p="panel" role="dialog" aria-label="Aria" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}>
+    {day && <DayBox onClose={() => setOpen(false)} onAsk={() => setTab('ask')} onOpen={(r, n) => { setOpen(false); onOpen(r, n) }} onPlain={() => setTab('ask')} />}
+    {open && !day && <section ref={panel} className="al-panel" data-p="panel" role="dialog" aria-label="Aria" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}>
       <header><h2>{thinking ? 'Having a look' : running ? `Working on ${running === 1 ? 'one thing' : running + ' things'}` : 'What can I take off your hands?'}</h2><button aria-label="Close" onClick={() => setOpen(false)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.500 5.500l-9 9" /></svg></button></header>
       <div className="al-scroll">
         {top && <article className="al-card al-ask"><p className="t">{top.title ?? 'Something needs your say'}</p>{(top.aria_reason || top.subtitle) && <p>{top.aria_reason ?? top.subtitle}</p>}
@@ -170,11 +173,11 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
         <input ref={box} value={q} onChange={e => setQ(e.target.value)} placeholder={findApp ? 'Ask, or say “open stock”' : 'Ask Aria anything'} aria-label="Ask or tell Aria anything" maxLength={600} />
         <div className="row"><button type="submit" className="hot" disabled={!q.trim() || thinking}>Ask</button><button type="button" disabled={!q.trim() || busy} onClick={() => void hand(q)}>Do it in the background</button></div>
       </form>
-      <footer><button className="link" onClick={() => onOpen(q.trim() ? '/dashboard/ask-aria?q=' + encodeURIComponent(q.trim()) : '/dashboard/ask-aria', 'Ask Aria')}>Open the full chat</button>
+      <footer><button className="link" onClick={() => setTab('day')}>Today with Aria</button><button className="link" onClick={() => onOpen(q.trim() ? '/dashboard/ask-aria?q=' + encodeURIComponent(q.trim()) : '/dashboard/ask-aria', 'Ask Aria')}>Open the full chat</button>
         {here ? <button className="link" onClick={() => { setOpen(false); const go = () => setCompanion(false); if (aria.current) { window.setTimeout(go, 1700); play(async a => { a.pose({ aR: 2.4, mouth: 1 }, 'happy'); a.say('Call me if you need me.', 1500); await a.wait(1500) }) } else go() }}>Step off my screen</button> : !away && <button className="link" onClick={() => setCompanion(true)}>Come out on my screen</button>}</footer>
     </section>}
     <div ref={ground} className="al-ground" data-p="floor-line" aria-hidden="true" />
-    {here && !drawn && <button className="al-still" aria-label="Aria" onClick={() => setOpen(!open)}><AriaFace size={96} /></button>}
+    {here && !drawn && !day && <button className="al-still" aria-label="Aria" onClick={() => setOpen(!open)}><AriaFace size={96} /></button>}
     <div ref={stage} className="al-stage" />
   </div>
 }

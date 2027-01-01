@@ -29,3 +29,10 @@ staff, on the lock screen, on a slow computer, and whenever the Till is in front
 screen or over the Till. Now: phones too (dashboard, Canopy, the phone app's first page), the first and locked screens, and the Aria button in
 the dock wears her face, so she is there even while the Till is in front. Where 3D cannot run, her picture stands in her place.
 Checked by `scripts/phone-pass/aria-everywhere.mjs`.
+
+**After his second look:** "practice view was perfect, need all that for real". The real screen only acted when something was urgent, and his shop
+(4 staff, 74 products, 2 suppliers, no empty shifts, few sales) had nothing urgent. Now every card always opens: order any stocked item, put anyone on
+any stretch of the next seven days, mark anything down (`/api/aria-live/pick`). Where no sales speed is known she asks instead of suggesting. Tapping
+her on the dashboard, in Canopy or on a phone opens that same screen (`DayBox`), with Ask as a tab. A new shift goes on the roster through the same
+two steps as the roster page; if the week is not published the card says so. Not carried over from practice: a supplier "saying yes", because nothing
+in Aria records a supplier's answer.

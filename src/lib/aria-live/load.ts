@@ -12,9 +12,12 @@ import { resolveCostFor } from '@/lib/inventory/resolve-cost'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { addDaysYmd, businessToday, hourOfDayAEST, toAESTEnd, toAESTStart } from '@/lib/date-au'
 import { loadTile } from '@/lib/owner-app/phone-data'
-import { loadPicture } from '@/lib/staff/shift-requests-store'
-import { whoCanCover } from '@/lib/staff/cover'
-import { crateOf, DAYS, type Day, type Pack, type PriceJob, type ShiftJob, type StockJob, type Supplier } from './pack'
+import { fillOpenShift, loadPicture, openShiftRows } from '@/lib/staff/shift-requests-store'
+import { syncNotices } from '@/lib/staff/notices-store'
+import { shiftInstant } from '@/lib/staff/roster-shape'
+import { mondayOf } from '@/lib/staff/schedule-week'
+import { candidatesFor, whoCanCover, type Candidate, type Gap } from '@/lib/staff/cover'
+import { crateOf, DAYS, type Day, type Pack, type PickItem, type PickShift, type PriceJob, type ShiftJob, type StockJob, type Supplier } from './pack'
 
 const read = <T>(what: string, r: { data: T | null; error: { message: string } | null }): T => { if (r.error) throw new Error(what + ' read failed: ' + r.error.message); return (r.data ?? []) as T }
 
@@ -29,26 +32,37 @@ async function onTheWay(bid: string): Promise<Set<string>> {
   return new Set(rows.map(r => String(r.product_id)))
 }
 
+/** A flat white is made, not bought: its ingredients are what runs out. */
+async function madeHere(bid: string): Promise<Set<string>> {
+  const made = await allRows(supabaseAdmin.from('recipes').select('product_id, linked_product_id').eq('business_id', bid).is('deleted_at', null).order('id'))
+  return new Set(read('recipes', made).flatMap(r => [r.product_id, r.linked_product_id]).filter(Boolean).map(String))
+}
+
 type Par = Awaited<ReturnType<typeof computeParReadonly>>
 async function stockJob(bid: string, par: Par): Promise<StockJob | null> {
   const low = par.rows.filter(r => r.below_reorder && !r.no_history && r.units_per_day > 0)
   if (!low.length) return null
-  const [coming, made, suppliers] = await Promise.all([onTheWay(bid),
-    // A flat white is made, not bought: its ingredients are what runs out.
-    allRows(supabaseAdmin.from('recipes').select('product_id, linked_product_id').eq('business_id', bid).is('deleted_at', null).order('id')), loadSuppliers(bid)])
-  const recipe = new Set(read('recipes', made).flatMap(r => [r.product_id, r.linked_product_id]).filter(Boolean).map(String))
+  const [coming, recipe, suppliers] = await Promise.all([onTheWay(bid), madeHere(bid), loadSuppliers(bid)])
   const can = low.filter(r => !coming.has(r.product_id) && !recipe.has(r.product_id)).slice(0, 40)
   if (!can.length) return null
   const from = await productSupplierMap(supabaseAdmin, bid, can.map(r => r.product_id), new Map(suppliers.map(s => [s.id, s.name])))
-  const r = can.find(x => from.has(x.product_id)) ?? can[0], supplier = suppliers.find(s => s.id === from.get(r.product_id)?.id) ?? null
+  const r = can.find(x => from.has(x.product_id)) ?? can[0]
+  return stockFor(bid, r, suppliers, from)
+}
+async function stockFor(bid: string, r: Par['rows'][number], suppliers: Supplier[], from: Awaited<ReturnType<typeof productSupplierMap>>): Promise<StockJob> {
+  const supplier = suppliers.find(s => s.id === from.get(r.product_id)?.id) ?? null
   const { data: p, error } = await supabaseAdmin.from('pos_products').select('name, unit, purchase_uom, purchase_uom_qty').eq('id', r.product_id).eq('business_id', bid).maybeSingle()
   if (error) throw new Error('pos_products read failed: ' + error.message)
   let unit_cost = await supplierCost(supabaseAdmin, bid, supplier?.id ?? null, r.product_id)
   if (unit_cost == null) unit_cost = (await resolveCostFor(supabaseAdmin, bid, r.product_id, null).catch(() => null))?.cost ?? null
-  const pack = packConversion((p ?? {}) as Parameters<typeof packConversion>[0]), step = crateOf(r.suggested_qty, pack.ok ? pack.factor : null)
-  return { product_id: r.product_id, name: r.name, on_hand: r.on_hand, per_day: r.units_per_day, suggested: r.suggested_qty, step, unit_cost, supplier, suppliers: supplier ? [] : suppliers, note: r.cover_confidence === 'ok' ? null : r.confidence_note }
+  // With no suggestion from the engine: a week of what really sells, or, when that is unknown too, one case to start the slider on and no advice.
+  const pack = packConversion((p ?? {}) as Parameters<typeof packConversion>[0]), week = Math.ceil(r.units_per_day * 7 - Math.max(0, r.on_hand))
+  const basis = r.suggested_qty > 0 ? 'reorder' as const : week > 0 && !r.no_history ? 'week' as const : 'none' as const
+  const suggested = basis === 'reorder' ? r.suggested_qty : basis === 'week' ? week : pack.ok ? pack.factor : 6, step = crateOf(suggested, pack.ok ? pack.factor : null)
+  return { product_id: r.product_id, name: r.name, on_hand: r.on_hand, per_day: r.units_per_day, suggested, step, basis, unit_cost, supplier, suppliers: supplier ? [] : suppliers, note: r.cover_confidence === 'ok' ? null : r.confidence_note }
 }
 
+const faces = (l: Candidate[], long: number) => l.slice(0, 6).map(p => ({ id: p.id, first: p.first, busy: p.busy, over: p.over_38 ? +(p.hours_week + long).toFixed(1) : null, note: p.busy ? 'Not free' : p.over_38 ? `On ${p.hours_week} hours` : p.has_skill === false ? 'Free, other role' : 'Free' }))
 const clock = (hm: string) => { const [h, m] = hm.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}` }
 async function shiftJob(bid: string): Promise<ShiftJob | null> {
   const now = new Date(), pic = await loadPicture(bid, undefined, addDaysYmd(businessToday(await resolveBusinessTimezone(bid)), 7), now)
@@ -63,7 +77,7 @@ async function shiftJob(bid: string): Promise<ShiftJob | null> {
     const long = (Date.parse(g.end.slice(0, 16) + 'Z') - Date.parse(g.start.slice(0, 16) + 'Z')) / 3600_000 - g.break_minutes / 60
     const role = g.role ? g.role + ' ' : ''
     return { id: g.id, title: g.from ? `${g.from.name.split(' ')[0]} can’t work ${day}` : `A ${role.toLowerCase()}shift ${day} is empty`, when: `${DAYS[new Date(ymd + 'T12:00:00Z').getUTCDay()]}, ${clock(g.start.slice(11, 16))} to ${clock(g.end.slice(11, 16))}`,
-      people: c.people.slice(0, 3).map(p => ({ id: p.id, first: p.first, busy: p.busy, over: p.over_38 ? +(p.hours_week + long).toFixed(1) : null, note: p.busy ? 'Not free' : p.over_38 ? `On ${p.hours_week} hours` : p.has_skill === false ? 'Free, other role' : 'Free' })) }
+      people: faces(c.people, long) }
   }
   return null
 }
@@ -87,6 +101,63 @@ async function priceJob(bid: string, par: Par, tz: string): Promise<PriceJob | n
   if (!found) return null
   const { p, r, date } = found, { cost } = await resolveCostFor(supabaseAdmin, bid, r.product_id, null) // null when nobody really knows it
   return { product_id: r.product_id, name: r.name, on_hand: r.on_hand, per_day: r.units_per_day, price: Number(p.price), cost, ends_at: toAESTEnd(today, tz), why: date === today ? 'Use by today' : date ? 'Use by tomorrow' : 'Best on the day' }
+}
+/* ---------- nothing urgent: the owner picks, and the same scene runs on it ---------- */
+const promoted = async (bid: string) => new Set(read('pos_promotions', await allRows(supabaseAdmin.from('pos_promotions').select('product_id, product_ids, ends_at').eq('business_id', bid).eq('active', true).order('id')))
+  .filter(p => !p.ends_at || new Date(p.ends_at) > new Date()).flatMap(p => [p.product_id, ...(Array.isArray(p.product_ids) ? p.product_ids : [])]).filter(Boolean).map(String))
+export async function pickStock(bid: string): Promise<PickItem[]> {
+  const [par, coming, recipe] = await Promise.all([computeParReadonly(supabaseAdmin, bid), onTheWay(bid), madeHere(bid)])
+  return par.rows.filter(r => !coming.has(r.product_id) && !recipe.has(r.product_id)).sort((a, b) => Number(b.below_reorder) - Number(a.below_reorder) || b.units_per_day - a.units_per_day || a.name.localeCompare(b.name)).map(r => ({ id: r.product_id, name: r.name, on_hand: r.on_hand, per_day: r.units_per_day }))
+}
+export async function chosenStock(bid: string, id: string): Promise<StockJob | null> {
+  const [par, suppliers] = await Promise.all([computeParReadonly(supabaseAdmin, bid), loadSuppliers(bid)]), r = par.rows.find(x => x.product_id === id)
+  return r ? stockFor(bid, r, suppliers, await productSupplierMap(supabaseAdmin, bid, [id], new Map(suppliers.map(s => [s.id, s.name])))) : null
+}
+export async function pickPrice(bid: string): Promise<PickItem[]> {
+  const [all, on, par] = await Promise.all([allRows(supabaseAdmin.from('pos_products').select('id, name, price').eq('business_id', bid).eq('is_active', true).gt('price', 0).order('id')), promoted(bid), computeParReadonly(supabaseAdmin, bid)])
+  const by = new Map(par.rows.map(r => [r.product_id, r]))
+  return read('pos_products', all).filter(p => !on.has(String(p.id))).map(p => { const r = by.get(String(p.id)); return { id: String(p.id), name: String(p.name), price: Number(p.price), on_hand: r?.on_hand ?? null, per_day: r?.units_per_day ?? 0 } }).sort((a, b) => b.per_day - a.per_day || a.name.localeCompare(b.name))
+}
+export async function chosenPrice(bid: string, id: string): Promise<PriceJob | null> {
+  const tz = await resolveBusinessTimezone(bid), p = (await pickPrice(bid)).find(x => x.id === id); if (!p) return null
+  const { cost } = await resolveCostFor(supabaseAdmin, bid, id, null)
+  return { product_id: id, name: p.name, on_hand: p.on_hand ?? 0, per_day: p.per_day, price: p.price!, cost, ends_at: toAESTEnd(businessToday(tz), tz), why: '' }
+}
+/** The next seven days, and the hours this shop's shifts usually run. */
+export async function pickShift(bid: string): Promise<PickShift> {
+  const today = businessToday(await resolveBusinessTimezone(bid)), pic = await loadPicture(bid, addDaysYmd(today, -14), addDaysYmd(today, 7)), seen = new Map<string, number>()
+  for (const s of pic.days.shifts) { const k = s.start_time.slice(11, 16) + ' ' + s.end_time.slice(11, 16); seen.set(k, (seen.get(k) ?? 0) + 1) }
+  const [start, end] = ([...seen].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '09:00 15:00').split(' ')
+  const { count, error } = await supabaseAdmin.from('staff_members').select('id', { count: 'exact', head: true }).eq('business_id', bid).eq('status', 'active'); if (error) throw new Error('staff_members read failed: ' + error.message)
+  return { start, end, team: count ?? 0, days: Array.from({ length: 7 }, (_, i) => { const ymd = addDaysYmd(today, i), d = new Date(ymd + 'T12:00:00Z'); return { ymd, label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : DAYS[d.getUTCDay()].slice(0, 3) + ' ' + d.getUTCDate() } }) }
+}
+export interface NewShift { date: string; start: string; end: string }
+/** Over five hours carries a 30 minute unpaid meal break, and the screen says so. */
+const newGap = (s: NewShift): Gap & { long: number } => {
+  const end = `${s.end <= s.start ? addDaysYmd(s.date, 1) : s.date}T${s.end}:00`, start = `${s.date}T${s.start}:00`, h = (Date.parse(end + 'Z') - Date.parse(start + 'Z')) / 3600_000, br = h > 5 ? 30 : 0
+  return { id: 'new', kind: 'open', week_start: mondayOf(s.date), start, end, break_minutes: br, role: null, from: null, long: h - br / 60 }
+}
+export async function chosenShift(bid: string, s: NewShift): Promise<ShiftJob | { error: string }> {
+  const tz = await resolveBusinessTimezone(bid), g = newGap(s)
+  if (shiftInstant(g.start, tz).getTime() <= Date.now()) return { error: 'That time has already started. Pick a later one.' }
+  if (g.long > 12) return { error: 'That is over 12 hours. Pick a shorter shift.' }
+  const { long, ...gap } = g, c = await candidatesFor(bid, gap, await loadPicture(bid, g.week_start, addDaysYmd(g.week_start, 6)))
+  return { id: 'new', title: 'Fill the shift', when: `${DAYS[new Date(s.date + 'T12:00:00Z').getUTCDay()]}, ${clock(s.start)} to ${clock(s.end)}${g.break_minutes ? ', 30 min break' : ''}`, people: faces(c.people, long) }
+}
+/** The same two steps the roster page takes: an open shift, then this person on it. If the second fails, the first is taken down again. */
+export async function putOn(bid: string, s: NewShift & { staff_id: string }): Promise<{ status: number; body: Record<string, unknown> }> {
+  const tz = await resolveBusinessTimezone(bid), g = newGap(s)
+  if (shiftInstant(g.start, tz).getTime() <= Date.now()) return { status: 400, body: { error: 'That time has already started. Pick a later one.' } }
+  const made = await openShiftRows(bid, [{ date: s.date, start: s.start, end: s.end, break_minutes: g.break_minutes, role: null, notes: null }])
+  if (!made.ok) return { status: made.status, body: { error: made.error } }
+  const r = await fillOpenShift(bid, made.ids[0], s.staff_id, false).catch((e: unknown) => ({ ok: false as const, status: 500, error: e instanceof Error ? e.message : 'The roster could not be saved.' }))
+  if (!r.ok) {
+    const { error } = await supabaseAdmin.from('staff_shifts').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', made.ids[0]).eq('business_id', bid).eq('status', 'open')
+    if (error) console.error('[aria-live] the unused open shift was not taken down:', error.message)
+    return { status: r.status, body: { error: r.error } }
+  }
+  try { await syncNotices(bid) } catch (e) { console.error('[aria-live] notice sync failed:', e instanceof Error ? e.message : String(e)) }
+  return { status: 200, body: { ok: true, name: r.name, published: r.published } }
 }
 /** How much of a 7 am to 5 pm trading day is still to come. */
 function hoursLeft(tz: string): number { return Math.max(0, Math.min(1, (17 - hourOfDayAEST(new Date().toISOString(), tz)) / 10)) }

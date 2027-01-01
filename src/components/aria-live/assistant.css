@@ -29,7 +29,12 @@
 .al-turn{border-radius:20px;padding:11px 15px;overflow-wrap:anywhere}.al-turn.user{align-self:flex-end;background:#3b6a53;max-width:86%}.al-turn.assistant{background:var(--b2)}.al-turn.assistant p{margin:0 0 8px}.al-turn.assistant p:last-child{margin:0}.al-turn table{display:block;overflow-x:auto}
 .al-panel .al-more{background:#ffffff14;margin-top:10px}
 .al-panel form{padding:10px 16px 4px}.al-panel input{width:100%;height:48px;border:0;border-radius:24px;padding:0 18px;font:inherit;font-size:16px;background:#fff;color:#17342a}.al-panel input::placeholder{color:#5b6f64}
-.al-panel footer{display:flex;justify-content:space-between;padding:0 14px 8px}
+.al-panel footer{display:flex;flex-wrap:wrap;justify-content:space-between;padding:0 14px 8px}
+/* The whole day, in a box: beside the page on a computer, the whole screen on a phone. */
+.al-daybox{position:fixed;z-index:60;right:24px;bottom:20px;width:400px;height:min(780px,calc(100dvh - 40px));border-radius:36px;box-shadow:0 30px 80px #0009;animation:al-up .4s cubic-bezier(.2,1.2,.35,1)}.al-daybox .al-app{height:100%;max-height:none;max-width:none;outline:0}
+.al-canopy .al-daybox{z-index:58;right:auto;left:50%;margin-left:-200px;bottom:calc(var(--dock,88px) + 26px);height:min(780px,calc(100dvh - var(--dock,88px) - 74px))}.os[data-dock=left] .al-canopy .al-daybox{bottom:20px;height:min(780px,calc(100dvh - 76px))}
+.al-dashboard .al-daybox{right:88px}
+@media (max-width:767px){.al-daybox,.al-dashboard .al-daybox{inset:0;z-index:10003;width:auto;height:auto;border-radius:0}.al-daybox .al-app{border-radius:0;box-shadow:none}.al-canopy .al-daybox{inset:44px 0 calc(var(--dock,70px) + 12px);margin:0;width:auto;height:auto}}
 /* Her picture, while the live one loads or where it cannot be drawn. */
 .al-still{position:fixed;z-index:54;right:calc(12vw + 90px);bottom:calc(var(--dock,88px) + 6px);border:0;background:none;padding:0;cursor:pointer;animation:al-nod 2.4s ease-in-out infinite alternate;transform-origin:50% 100%}.al-still img{display:block}.os[data-dock=left] .al-still{bottom:0}
 .al-dashboard .al-still{z-index:49;right:150px;bottom:2px}.al-still:focus-visible{outline:3px solid var(--h);outline-offset:2px;border-radius:24px}@keyframes al-nod{from{transform:rotate(-2deg)}to{transform:rotate(2deg) scaleY(1.02)}}

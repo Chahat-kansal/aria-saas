@@ -10,6 +10,8 @@ export interface StockJob {
   supplier: Supplier | null; suppliers: Supplier[]
   /** Set when the sales history is thin. Shown, never hidden. */
   note: string | null
+  /** Where the starting amount comes from: the reorder engine, a week of sales, or nothing at all (then she asks instead of suggesting). */
+  basis?: 'reorder' | 'week' | 'none'
 }
 export interface Person { id: string; first: string; note: string; /** Why they cannot take it. */ busy: string | null; /** Hours that week with this shift, when it passes 38. */ over: number | null }
 export interface ShiftJob { id: string; title: string; when: string; people: Person[] }
@@ -17,6 +19,9 @@ export interface PriceJob { product_id: string; name: string; on_hand: number; p
 export interface Day { total: number; typical: number | null; weekday: string; hours: Array<{ h: number; total: number }> }
 export interface Memory { id: string; text: string; from: string }
 export type SwitchKey = 'signups' | 'delivery' | 'pickup' | 'drafts' | 'receipts' | 'open' | 'tips' | 'birthday' | 'weekly' | 'challenges'
+/** What the owner can choose from when nothing is urgent. */
+export interface PickItem { id: string; name: string; on_hand: number | null; per_day: number; price?: number }
+export interface PickShift { days: Array<{ ymd: string; label: string }>; start: string; end: string; team: number }
 export interface Pack {
   practice: boolean
   /** 0 = Sunday, in the shop's own time zone. */
