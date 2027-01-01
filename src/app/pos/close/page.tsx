@@ -7,6 +7,7 @@ import OpenDrawerDialog from '@/components/pos/OpenDrawerDialog';
 import { sendNotes } from '@/lib/pos/register-outbox';
 import { terminalActions } from '@/lib/pos/terminal-store/actions';
 import { UNSAVED_PREFIX } from '@/lib/pos/unsaved-sales';
+import CloseDayLinks from '@/components/pos/close-day/CloseDayLinks';
 import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
 
 const C = { bg:'var(--bg-base)', card:'var(--bg-surface)', border:'transparent', text:'var(--text-primary)', muted:'var(--text-secondary)', dim:'var(--text-tertiary)', violet:'#006AFF', green:'#00B140', red:'#EF4444', amber:'#F59E0B', cyan:'#006AFF' };
@@ -27,7 +28,7 @@ export default function CloseRegisterPage() {
   const [session, setSession] = useState<any>(null);
   const [paymentTotals, setPaymentTotals] = useState<Record<string, number>>({});
   // POS-1 — the server's count: cash refunds off, cash put in and taken out, the cash half of split bills.
-  const [till, setTill] = useState<{ cashTakings: number; cashRefunds: number; cashMoved: number; cashTips: number; tips?: number; laybyByCard?: number; partCash?: number; cashSales: number; giftCardsByCard?: number } | null>(null);
+  const [till, setTill] = useState<{ cashTakings: number; cashRefunds: number; cashMoved: number; cashTips: number; tips?: number; laybyByCard?: number; accountByCard?: number; partCash?: number; cashSales: number; giftCardsByCard?: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [counts, setCounts] = useState<Record<number, string>>({});
   const [float, setFloat] = useState('200.00');
@@ -204,6 +205,7 @@ export default function CloseRegisterPage() {
       <p style={{ fontSize: 16, fontWeight: 700 }}>No open register session</p>
       <p style={{ fontSize: 13, color: C.muted }}>Open the register first from the POS terminal before closing.</p>
       <Link href="/pos" style={{ color: C.violet, fontSize: 13 }}>← Go to terminal</Link>
+      <CloseDayLinks open={false} />
     </div>
   );
 
@@ -217,12 +219,15 @@ export default function CloseRegisterPage() {
     { key: 'direct_deposit', label: '🏦 Direct Deposit', expected: paymentTotals.direct_deposit || 0, received: paymentTotals.direct_deposit || 0, diff: 0 },
     { key: 'preload', label: '🏷️ Store Credit', expected: paymentTotals.preload || 0, received: paymentTotals.preload || 0, diff: 0 },
     { key: 'layby', label: '🛍️ Finished laybys', expected: paymentTotals.layby || 0, received: paymentTotals.layby || 0, diff: 0 },
+    { key: 'account', label: '🧾 On account (owed to you)', expected: paymentTotals.account || 0, received: paymentTotals.account || 0, diff: 0 },
+    { key: 'booking_deposit', label: '📅 Booking deposits used', expected: paymentTotals.booking_deposit || 0, received: paymentTotals.booking_deposit || 0, diff: 0 },
     { key: 'split', label: '✂️ Split', expected: paymentTotals.split || 0, received: paymentTotals.split || 0, diff: 0 },
   ];
 
   return (
     <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Manrope',sans-serif" }}>
       <OpenBillsAtClose style={{ margin: '16px 28px 0' }} />
+      <CloseDayLinks open style={{ padding: '12px 28px 0' }} />
       {/* Header */}
       <div style={{ padding: '18px 28px', borderBottom: '1px solid ' + C.border }}>
         <h1 style={{ fontSize: 20, fontWeight: 800 }}>Close Register</h1>
@@ -300,6 +305,7 @@ export default function CloseRegisterPage() {
               {(till.partCash ?? 0) !== 0 && ` ${(till.partCash ?? 0) > 0 ? '+ paid towards open bills' : '− paid earlier on another register'} A$${Math.abs(till.partCash ?? 0).toFixed(2)}`}
               {' = '}A${till.cashTakings.toFixed(2)}, on top of the A${floatAmt.toFixed(2)} float.
               {(till.tips ?? 0) - till.cashTips > 0.004 && ` Your card machine also took A$${((till.tips ?? 0) - till.cashTips).toFixed(2)} in tips, which is not in the card sales above.`}
+              {(till.accountByCard ?? 0) > 0 && ` It also took A$${(till.accountByCard ?? 0).toFixed(2)} in payments on customer accounts, which are not new sales.`}
               {till.cashTips > 0 && ' If staff take their cash tips now, record it as cash out first.'}
               {(till.laybyByCard ?? 0) > 0 && ` Your card machine also took A$${(till.laybyByCard ?? 0).toFixed(2)} on laybys, which is not in the card sales above.`}
               {(till.giftCardsByCard ?? 0) > 0 && ` Your card machine also took A$${(till.giftCardsByCard ?? 0).toFixed(2)} for gift cards, which is not in the card sales above.`}

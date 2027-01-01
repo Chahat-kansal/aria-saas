@@ -50,7 +50,7 @@ if (part === 'clock') {
   await go('/staff/portal')
   await step('phone: home loads with nobody on the clock', async () => { await btn('Clock in').waitFor({ timeout: 240000 }); await wide(); await small() })
   await step('phone: no signal, clock in is kept on the phone', async () => { await online(false); await tap('Clock in'); await see(/Saved on this phone with no signal/); await see(/Working since/); await wide() })
-  await step('phone: still no signal, a break and back are kept too, in order', async () => { await tap('Start break'); await see(/On a break since/); await tap('Back to work'); await see(/3 taps saved on this phone/); await see(/Working since/) })
+  await step('phone: still no signal, a break and back are kept too, in order', async () => { await tap('Start break'); await see(/On a break since/); await tap('Back to work'); await see(/Saved on this phone with no signal: Clock in .*Break .*/); await see(/Working since/) })
   await step('phone: back in range, all three are sent once and marked offline', async () => {
     await online(true); await gone(/saved on this phone/i); await see(/Working since/)
     const mine = await openSheet()
@@ -110,10 +110,11 @@ if (part === 'inbox') {
   await step("staff: a can't-work on a rostered day says so, and can be taken back", async () => {
     const shifts = (await rows('pos_rosters', '&published=eq.true')).flatMap(r => r.shifts).filter(x => x.staff_member_id === me.id).map(x => x.start_time.slice(0, 10)).sort()
     const day = shifts.find(d => d > new Date().toISOString().slice(0, 10)) ?? shifts.at(-1)
-    await btn('+ Add date').waitFor({ timeout: 240000 }); await tap('+ Add date'); await p.locator('input[type="date"]').fill(day); await tap('Add unavailability')
-    await see(/You are already rostered on/); await wide(); await tap('Remove this date'); await see('Removed')
+    await btn('Add a date').waitFor({ timeout: 240000 }); await tap('Add a date'); await p.getByTestId('avail-date').fill(day); await p.getByTestId('avail-date-save').click()
+    await see(/You are already rostered on/); await wide(); await p.getByTestId('avail-one-off').first().getByRole('button').first().click(); await see('Taken off.')
   })
-  await go('/staff/portal/more')
+  if ((await rows('agent_settings', '&agent_type=eq.team_settings'))[0]?.config?.kiosks?.length) await go('/staff/portal/more') // the PIN shows only where a tablet is set up; the tablet part tests it
+  else process.exit(0)
   await step('staff: set a tablet PIN; a weak one is refused in words', async () => { await p.getByLabel(/New PIN/).fill('1234'); await tap('Save', 0, true); await see(/not all the same and not a run like 1234/); await p.getByLabel(/New PIN/).fill('4071'); await tap('Save', 0, true); await see(/Saved\. Use it on the tablet/); await wide() })
 }
 
@@ -160,8 +161,8 @@ if (part === 'chat') {
     await p.locator('article', { hasText: 'Milk delivery' }).getByRole('button', { name: 'More for this message' }).click(); await tap('Remove for everyone'); await see('Message removed')
     if (!(await rows('staff_messages')).some(m => /Milk delivery/.test(m.body) && m.held_reason === 'removed')) throw new Error('the row was not kept')
   })
-  await step('chat: a group and a photo sheet', async () => { await tap('Back to chats'); await tap('New chat'); await tap('Make a group'); await p.getByLabel('Name').fill('Weekend crew'); await p.getByRole('dialog').getByRole('group').getByRole('button').first().click(); await wide(); await tap('Make the group'); await p.getByRole('heading', { name: /Weekend crew/ }).waitFor() })
-  await step('chat: start a poll and vote', async () => { await tap('Back to chats'); await tap('Poll', 0, true); await p.getByLabel('Question').fill('Christmas lunch?'); await p.getByLabel('Answer 1').fill('Monday'); await p.getByLabel('Answer 2').fill('Tuesday'); await tap('Start the poll'); await see('Christmas lunch?'); await tap('Tuesday', 0, true); await see(/✓ Tuesday/); await wide(); await small() })
+  await step('chat: a group and a photo sheet', async () => { await tap('Back', 0, true); await tap('New chat'); await tap('Make a group'); await p.getByLabel('Name of the group').fill('Weekend crew'); await p.getByRole('dialog').getByRole('group').getByRole('button').first().click(); await wide(); await tap('Make the group'); await p.getByRole('heading', { name: /Weekend crew/ }).waitFor() })
+  await step('chat: start a poll and vote', async () => { await tap('Back', 0, true); await tap('Poll', 0, true); await p.getByLabel('Question').fill('Christmas lunch?'); await p.getByLabel('Answer 1').fill('Monday'); await p.getByLabel('Answer 2').fill('Tuesday'); await tap('Start the poll'); await see('Christmas lunch?'); await tap('Tuesday', 0, true); await see(/✓ Tuesday/); await wide(); await small() })
   await open()
   await go('/staff/team')
   await step('owner: posts a must-read and sees who is left', async () => { await see('Everyone'); await tap('Must-read'); await p.getByLabel('Title').fill('New closing steps'); await p.getByRole('dialog').getByLabel('Message').fill('Lock the back door last.'); await wide(); await tap('Post it'); await see(/Open Everyone to see/); await tap(/^.?\s*Everyone/); await see(/0 confirmed\./); await see(/Waiting for:/); await wide(); await small() })
@@ -239,7 +240,7 @@ if (part === 'wallet') {
     await p.getByLabel(/Type your full name/).fill('Aashi Gupta'); await tap(/^I agree/); await see(/Asked for \$20\.00\. Your manager decides/); await see('Waiting for your manager')
     const r = (await stored()).requests; if (r.length !== 1 || r[0].amount_cents !== 2000 || r[0].authorisation.text !== deed || r[0].authorisation.typed_name !== 'Aashi Gupta') throw new Error('stored: ' + JSON.stringify(r)); await wide(); await small()
   })
-  await step('wallet: take the agreement back; the request is cancelled', async () => { await tap('Take back my agreement'); await tap('Take it back', 0, true); await see(/Your agreement is taken back/); await see(/Cancelled\. Nothing was paid/); const d = await stored(); if (d.requests[0].status !== 'cancelled' || !d.withdrawn[me.id]) throw new Error(JSON.stringify(d)) })
+  await step('wallet: take the agreement back; the request is cancelled', async () => { await tap('Take back my agreement'); await tap('Take it back', 0, true); await see(/Your agreement is taken back/); await see(/Cancelled\. Nothing was paid/); const d = await stored(); if (d.requests[0].status !== 'cancelled' || !(d.requests[0].withdrawn_on || d.withdrawn?.[me.id])) throw new Error(JSON.stringify(d)) })
   await step('wallet: a goal is kept on this phone', async () => { await tap('Add a goal'); await p.getByLabel('What for?').fill('New bike'); await p.getByLabel(/How much does it cost/).fill('500'); await tap('Save', 0, true); await see(/New bike, \$500\.00/); await see(/No money is set aside/); await wide() })
   await step('wallet: all my pay slips', async () => { await p.getByRole('link', { name: 'All my pay slips' }).click(); await p.getByRole('heading', { name: 'My pay slips' }).waitFor({ timeout: 120000 }) })
   await go('/staff/portal/more')

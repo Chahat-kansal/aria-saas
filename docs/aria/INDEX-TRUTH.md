@@ -2,7 +2,7 @@
 
 Read this before starting any row. The index itself says "not started" for many rows that are live. DONE = built, reachable, tested on paper. PART = what is missing is said. GATED = needs the founder. Verdicts come from code searches and run logs, not from use.
 
-**Claims (1 Jan 2027):** M15 and M16 were each built twice by two chats. To stop that: the chat that starts a row writes it here FIRST, on `main`. Taken by the team-portal chat: M24 (branch m24b), M66, M62, M82-2, M85-2, M87-2, M55, M222, M224, M180, M277, M116 (all on branch ms-1).
+**Claims (1 Jan 2027):** M15 and M16 were each built twice by two chats. To stop that: the chat that starts a row writes it here FIRST, on `main`. Taken by the team-portal chat: M24 (branch m24b), M66, M62, M82-2, M85-2, M87-2, M55, M222, M224, M180, M277, M116 (all on branch ms-1); also built, same push: M107, M108-2, M95, M104e, M108c, M93, M187, MB6, M34, V6, M109, M100, M93d. Live 1 Jan 2027. Being built now in the same chat (ms-watch, ms-guest): M96, M95b, M129, M130, M54, M102b, M84-2, M97d, M97f, M97g, M150, M180c, M180e, M169. Live 1 Jan 2027, batch three: M33, M276, M123 (grams and ml wait for database drafts 20 and 33), M103, M198, M199.
 
 ## Phases A to E
 
@@ -19,7 +19,7 @@ Read this before starting any row. The index itself says "not started" for many 
 | M26 | PROMPT-CACHE-1 | DROPPED | src/lib/aria/providers/anthropic.ts (cache_control) | Superseded by caching already in the main provider; only peak warming never built | S | no |
 | M27 | COMMAND-PALETTE | DONE | src/components/aria/AriaCommandBar.tsx; RUN-PARITY-15A.md | - | - | no |
 | M28 | STATUS-STRIP | PART | src/app/api/owner/today/route.ts (phone home only) | Always-on strip on dashboard and till; sales against forecast; next delivery | M | no |
-| M29 | MODEL-ROUTER | PART | src/lib/ai/gateway.ts (model picked per job) | No routing by data sensitivity; personal data is not kept away from cloud models | M | no |
+| M29 | MODEL-ROUTER | DONE | src/lib/ai/outbound.ts, src/lib/ai/personal.ts, src/lib/aria/jobs.ts | Names, addresses, birthdays and pictures still go to the model (RUN-M29.md) | - | no |
 | M30 | BREAKAGE-PRELOAD | PART | src/lib/loyalty/preload.ts; src/app/api/loyalty/preload | Wallet exists; no owner view of idle balances and no use-it campaign | M | no |
 | M31 | VOICE-COUNTER | GATED | RUN-VOICE-1.md | Key: DEEPGRAM_API_KEY; hands-busy mode is built but hidden without it | S | no |
 | M32 | FRIDGE-SENSORS | GATED | no temperature code in src | Founder: choose and buy a sensor brand; then readings, alerts and records | L | yes |

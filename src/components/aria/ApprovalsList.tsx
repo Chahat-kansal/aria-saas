@@ -34,7 +34,7 @@ export default function ApprovalsList({ light = false, onAsk, onChanged }: { lig
         const j = await r.json().catch(() => ({})) as { error?: string; connector_result?: { status: string; message?: string } }
         if (!r.ok && r.status !== 409) {
           if (id !== ids[0]) await load() // some of the repeats were answered
-          say(r.status === 503 ? 'No connection. Nothing was saved.' : r.status === 428 ? 'This one needs you to confirm it’s you. Tap Approve again.' : r.status === 403 ? 'You don’t have permission to approve this one.' : 'That wasn’t saved. Try again.')
+          say(r.status === 422 && j.error ? j.error : r.status === 503 ? 'No connection. Nothing was saved.' : r.status === 428 ? 'This one needs you to confirm it’s you. Tap Approve again.' : r.status === 403 ? 'You don’t have permission to approve this one.' : 'That wasn’t saved. Try again.')
           return
         }
         if (r.status === 409 && yes) { say('This one was already answered or has expired.'); await load(); return }

@@ -232,7 +232,7 @@ export default function POSSidebar({
     setSigningOut(true)
     try {
       await forgetTill()
-      if (supabase) await supabase.auth.signOut()
+      if (supabase) await supabase.auth.signOut({ scope: 'local' })
     } finally {
       router.push('/login')
     }

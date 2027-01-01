@@ -7,6 +7,8 @@ import { useOnDataChanged, useReader } from '@/lib/query/use-read'
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import { saveFetch } from '@/lib/api/save-fetch'
+import { useBusiness } from '@/components/providers/BusinessProvider'
+import { usd as exact } from '@/components/payments/OrderMoney'
 import { normaliseAuMobile, smsHref } from '@/lib/phone/device-actions'
 import type { Attention } from '@/lib/staff/attention'
 import type { Candidate, Gap } from '@/lib/staff/cover'
@@ -30,7 +32,7 @@ const Small = ({ children }: { children: ReactNode }) => <span style={{ display:
 
 export function NeedsYou({ venue, besideWhosIn = false }: { venue: string; /** "Who is in now" is on the same page: who is on and who is late are said there, once. */ besideWhosIn?: boolean }) {
   const [d, setD] = useState<Attention | null>(null), [failed, setFailed] = useState(false), [gap, setGap] = useState<string | null>(null), [adding, setAdding] = useState(false), [busy, setBusy] = useState(''), [said, setSaid] = useState(''), [all, setAll] = useState(false)
-  const read = useReader()
+  const read = useReader(), bid = useBusiness()?.id
   const load = useCallback(async () => {
     try { setD(await read<Attention>('/api/staff/attention', { quiet: 'first' })); setFailed(false) } catch { setFailed(true) }
   }, [read])
@@ -53,6 +55,14 @@ export function NeedsYou({ venue, besideWhosIn = false }: { venue: string; /** "
   // M277 — a paper that can close the shop comes before everything; the rest of the shop's papers go with the staff's.
   const paperRow = (x: NonNullable<Attention['shop_papers']>[number]) => <Row key={'sp' + x.id} tone={x.ended ? C.red : undefined} act={<Link href="/dashboard/compliance" style={btn(x.ended)}>Open</Link>}><b>{x.name}</b>: {x.words.charAt(0).toLowerCase() + x.words.slice(1)}{x.stops && <Small>{x.stops} {x.ended ? 'Renew it, then type the new end date.' : 'Start renewing it now.'}</Small>}</Row>
   const rows: ReactNode[] = [
+    // MS-MONEY (M93d) — a customer's own money comes first. The button sends it; the line goes when it has gone.
+    ...(d.refunds_owed ?? []).map(x => <Row key={'ro' + x.id} tone={C.red} act={<button type="button" disabled={!!busy} style={btn(true)} onClick={() => void write('ro' + x.id, '/api/payments/refunds', 'POST', { business_id: bid, kind: 'order', id: x.id }, 'The refund is on its way.')}>{busy === 'ro' + x.id ? 'Sending…' : `Refund ${exact(x.cents)}`}</button>}><b>Refund still owed:</b> {exact(x.cents)} for order {x.order_number}<Small>The order was called off after it was paid by card.</Small></Row>),
+    ...(d.refunds_owed === null ? [<Row key="ro0"><b>Refunds owed to customers</b> could not be checked just now.</Row>] : []),
+    // MS-BOOK — a guest's deposit, somebody waiting for a table that is free, and trade accounts past their date.
+    ...(d.deposits_owed ?? []).map(x => <Row key={'dp' + x.id} tone={C.red} act={<button type="button" disabled={!!busy} style={btn(true)} onClick={() => void write('dp' + x.id, '/api/bookings/deposits', 'POST', { booking_id: x.id }, 'The deposit is on its way back.')}>{busy === 'dp' + x.id ? 'Sending…' : `Send back ${exact(x.cents)}`}</button>}><b>Deposit to send back:</b> {exact(x.cents)} to {x.name}<Small>The booking was cancelled, and the deposit is theirs.</Small></Row>),
+    ...(d.deposits_owed === null ? [<Row key="dp0"><b>Booking deposits to send back</b> could not be checked just now.</Row>] : []),
+    ...(d.waitlist ?? []).map(x => <Row key={'wl' + x.id} act={<><button type="button" disabled={!!busy} style={btn(true)} onClick={() => void write('wl' + x.id, '/api/bookings/waitlist', 'POST', { action: 'offer', id: x.id }, `${x.name} has been offered the table.`)}>{busy === 'wl' + x.id ? 'Offering…' : 'Offer it'}</button><Link href="/dashboard/bookings?tab=waitlist" style={btn()}>See the list</Link></>}><b>A table is free for {x.name}</b>, {x.party} {x.party === 1 ? 'person' : 'people'}<Small>{x.kind === 'door' ? 'Waiting at the door' : `Waiting for ${day(x.date)}${x.time ? ' ' + x.time : ''}`}</Small></Row>),
+    ...(d.accounts_late === 'unread' ? [<Row key="ac0"><b>Customer accounts</b> could not be checked just now.</Row>] : d.accounts_late ? [<Row key="ac" act={<Link href="/dashboard/customer-tabs" style={btn(true)}>Look</Link>}><b>{exact(d.accounts_late.cents)} is overdue</b> on {d.accounts_late.accounts} customer {d.accounts_late.accounts === 1 ? 'account' : 'accounts'}<Small>{d.accounts_late.worst} is {d.accounts_late.late} {d.accounts_late.late === 1 ? 'day' : 'days'} late</Small></Row>] : []),
     ...(d.shop_papers ?? []).filter(x => x.stops).map(paperRow),
     ...(d.shop_papers === null ? [<Row key="sp0"><b>Licences and insurance</b> could not be checked just now.</Row>] : []),
     ...superRow('late'),

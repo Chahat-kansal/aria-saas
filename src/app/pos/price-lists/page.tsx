@@ -1,7 +1,9 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
+import PriceOrder from '@/components/pos/PriceOrder';
+import PriceListEditor from '@/components/pos/PriceListEditor';
 
-interface PriceList { id: string; name: string; description: string | null; is_active: boolean; item_count: number; created_at: string; }
+interface PriceList { id: string; name: string; description: string | null; is_active: boolean; customer_group_ids?: string[] | null; item_count: number; created_at: string; }
 interface PriceItem { id: string; product_id: string; price_override: number; pos_products: { id: string; name: string; price: number } | null; }
 
 export default function PriceListsPage() {
@@ -46,6 +48,7 @@ export default function PriceListsPage() {
         <button onClick={() => setShowAdd(true)} className="px-4 py-2 rounded-xl text-sm font-semibold text-white" style={{ background: '#006AFF' }}>+ New Price List</button>
       </div>
 
+      <PriceOrder />
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left: list of price lists */}
         <div className="lg:col-span-1">
@@ -82,6 +85,7 @@ export default function PriceListsPage() {
                 <h2 className="font-semibold text-[#1a1a16]">{selectedList.name}</h2>
                 <p className="text-xs text-[rgba(26,26,22,.4)]">{items.length} price overrides</p>
               </div>
+              <PriceListEditor list={selectedList} onSaved={(change) => { if (change) setSelectedList({ ...selectedList, ...change }); load(); loadItems(selectedList.id); }} />
               {items.length === 0 ? (
                 <div className="px-5 py-12 text-center">
                   <p className="text-sm font-medium text-[#1a1a16] mb-1">No price overrides</p>

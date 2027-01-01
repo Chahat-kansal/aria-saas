@@ -12,7 +12,7 @@ test.describe('Reports', () => {
     await page.goto('/pos/reports/cashier')
     await page.waitForLoadState('networkidle')
     await expect(
-      page.locator('text=/Application error|500/i')
+      page.locator('text=/Application error|internal server error|POS error/i')
     ).toHaveCount(0, { timeout: 10_000 })
   })
 
@@ -20,7 +20,7 @@ test.describe('Reports', () => {
     await page.goto('/pos/reports/commission')
     await page.waitForLoadState('networkidle')
     await expect(
-      page.locator('text=/Application error|500/i')
+      page.locator('text=/Application error|internal server error|POS error/i')
     ).toHaveCount(0, { timeout: 10_000 })
   })
 
@@ -28,7 +28,7 @@ test.describe('Reports', () => {
     await page.goto('/pos/reports/sales')
     await page.waitForLoadState('networkidle')
     await expect(
-      page.locator('text=/Application error|500/i')
+      page.locator('text=/Application error|internal server error|POS error/i')
     ).toHaveCount(0, { timeout: 10_000 })
   })
 })

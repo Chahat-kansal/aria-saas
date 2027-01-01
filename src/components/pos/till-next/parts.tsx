@@ -48,7 +48,7 @@ export const scansFirst = (businessId: string | null | undefined, food: boolean)
 
 export const PAY_WAYS = [
   { id: 'card', label: 'Card' }, { id: 'cash', label: 'Cash' }, { id: 'split', label: 'Split' },
-  { id: 'gift_card', label: 'Gift card' }, { id: 'direct_deposit', label: 'Direct deposit' }, { id: 'preload', label: 'Store credit' },
+  { id: 'gift_card', label: 'Gift card' }, { id: 'direct_deposit', label: 'Direct deposit' }, { id: 'preload', label: 'Store credit' }, { id: 'account', label: 'On account' },
 ] as const
 
 /** The latest birthday of someone who is 18 today. */

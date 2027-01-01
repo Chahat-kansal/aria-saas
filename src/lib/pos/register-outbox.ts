@@ -76,8 +76,8 @@ async function ask(send: () => Promise<Response>, ms: number): Promise<Answer> {
 }
 
 /** Something this till has to be able to answer for later. On the device before it returns; sent now if it can be. */
-export function writeDown(o: { business_id: string; entry: string; reason?: string; amount?: number | null; pos_user_id?: string | null; manager_token?: string | null; metadata?: Record<string, unknown> }): string {
-  const ref = id(), at = new Date().toISOString()
+export function writeDown(o: { business_id: string; entry: string; reason?: string; amount?: number | null; pos_user_id?: string | null; manager_token?: string | null; metadata?: Record<string, unknown>; ref?: string; at?: string }): string {
+  const ref = o.ref ?? id(), at = o.at ?? new Date().toISOString()
   const { business_id, ...rest } = o
   keep({ ref, kind: 'note', at, business_id, session_id: '', body: { ...rest, ref, at }, state: 'waiting', tries: 0, last_try: 0, reason: null })
   return ref

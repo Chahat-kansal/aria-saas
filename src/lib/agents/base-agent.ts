@@ -1,3 +1,5 @@
+import { checkPromoDraft } from '@/lib/promotions/promo-check-load'
+import { isPromoKind } from '@/lib/promotions/promo-check'
 import Anthropic from '@anthropic-ai/sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { actsAlone, agentSwitch } from './switch';
@@ -64,6 +66,11 @@ export abstract class BaseAgent {
 
   protected async saveDecisions(decisions: AgentDecisionInput[]): Promise<AgentDecision[]> {
     if (!decisions.length) return [];
+    // MB6 — an agent's promotion is checked like any other, and the owner reads the result with its reason.
+    for (const d of decisions) if (isPromoKind(d.decision_data?.action_type)) {
+      const check = await checkPromoDraft(d.business_id, { payload: d.decision_data as Record<string, unknown> })
+      d.decision_data = { ...d.decision_data, promo_check: check }; d.reasoning = [d.reasoning, ...check.says].filter(Boolean).join('\n')
+    }
     const rows = decisions.map(d => ({
       business_id: d.business_id,
       agent_type: d.agent_type,

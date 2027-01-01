@@ -8,6 +8,8 @@ import { refundPreload } from '@/lib/loyalty/preload'
 import { moveCreditNote } from '@/lib/pos/credit-note'
 import { creditGiftCard } from '@/lib/pos/gift-card'
 import { isOpen, NOT_HERE } from '@/lib/pos/open-bill-kind'
+import { giveBackDeposit } from '@/lib/bookings/deposit-store'
+import { creditSale } from '@/lib/accounts/ledger'
 import { tendersOf, type RefundSaleRow } from '@/lib/pos/refund-math'
 
 /**
@@ -83,6 +85,14 @@ export async function voidSale(db: SupabaseClient, p: { businessId: string; sale
       if (!sale.customer_id) throw new Error('the sale has no customer')
       await refundPreload(businessId, sale.customer_id, tenders.preload, 'pos-void:' + sale.id, 'Sale voided')
     } catch (e) { warnings.push(`A$${tenders.preload.toFixed(2)} was NOT put back on the customer's store credit (${(e as Error).message}). Correct it by hand.`) }
+  }
+  if (tenders.booking_deposit) {
+    const back = await giveBackDeposit(businessId, String(sale.gift_card_code ?? ''), sale.id, sale.id, Math.round(tenders.booking_deposit * 100)).catch((e: Error) => ({ ok: false as const, error: e.message }))
+    if (!back.ok) warnings.push(`A$${tenders.booking_deposit.toFixed(2)} was NOT put back on the booking deposit (${back.error}).`)
+  }
+  if (tenders.account) {
+    try { await creditSale(businessId, { forId: sale.id, saleId: sale.id, customerId: sale.customer_id ?? null, cents: Math.round(tenders.account * 100), why: `Sale ${sale.sale_number ?? ''} voided`, user: p.userId }) }
+    catch (e) { warnings.push(`A$${tenders.account.toFixed(2)} was NOT taken off the customer's account (${(e as Error).message}). Add a credit note to it by hand.`) }
   }
   return { ok: true, warnings }
 }

@@ -7,6 +7,8 @@
  */
 import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { holdEnded } from '@/lib/bookings/deposit-store'
+import { daySpan } from '@/lib/trading-hours'
 import { businessToday, toAESTWallClock } from '@/lib/date-au'
 
 export function toMin(t: string | null): number | null {
@@ -72,7 +74,7 @@ export async function dayAvailability(o: {
     o.serviceId
       ? supabaseAdmin.from('booking_services').select('duration_minutes').eq('id', o.serviceId).eq('business_id', businessId).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
-    allRows(supabaseAdmin.from('bookings').select('id,booking_time,duration_minutes,table_id')
+    allRows(supabaseAdmin.from('bookings').select('id,booking_time,duration_minutes,table_id,status,source,deposit_amount,deposit_paid,created_at')
       .eq('business_id', businessId).gte('booking_date', date).lt('booking_date', nextDay(date)).neq('status', 'cancelled').order('id')),
     supabaseAdmin.from('businesses').select('booking_table_mode,timezone').eq('id', businessId).maybeSingle(),
     supabaseAdmin.from('pos_tables')
@@ -96,8 +98,8 @@ export async function dayAvailability(o: {
   const duration = (svcRes.data as { duration_minutes: number } | null)?.duration_minutes ?? 60
   const buffer = (avail?.buffer_minutes as number | null) ?? 15
 
-  const booked: Booked[] = ((existRes.data ?? []) as Array<{ id: string; booking_time: string | null; duration_minutes: number | null; table_id: string | null }>)
-    .filter(b => b.id !== o.ignoreBookingId)
+  const booked: Booked[] = ((existRes.data ?? []) as Array<{ id: string; booking_time: string | null; duration_minutes: number | null; table_id: string | null } & Parameters<typeof holdEnded>[0]>)
+    .filter(b => b.id !== o.ignoreBookingId && !holdEnded(b, (o.at ?? new Date()).getTime())) // MS-BOOK: a deposit nobody paid holds no table
     .map(b => ({ start: toMin(b.booking_time), dur: b.duration_minutes ?? 60, table_id: b.table_id }))
     .filter((b): b is Booked => b.start !== null)
   const clash = (b: Booked, t: number) => !(t + duration <= b.start || t >= b.start + b.dur + buffer)
@@ -114,11 +116,14 @@ export async function dayAvailability(o: {
     let start = toMin(avail!.start_time as string) ?? 540, end = toMin(avail!.end_time as string) ?? 1020
     // The booking hours are their own setting, and they offered 7:00 am at a shop that opens at 9:00. Opening hours win when they are set.
     const hours = hoursRes.data as { open_time?: string | null; close_time?: string | null } | null
-    const opens = toMin(hours?.open_time ?? null), closes = toMin(hours?.close_time ?? null)
+    const opens = toMin(hours?.open_time ?? null), span = daySpan({ open_time: hours?.open_time ?? null, close_time: hours?.close_time ?? null, is_closed: false })
+    const closes = span ? span.close : toMin(hours?.close_time ?? null), late = !!span && span.close > 1440
+    // A place that closes after midnight: booking hours that end after midnight, or at the last minute of the day, run on until it closes.
+    if (late && (end <= start || end >= 1439)) end = end <= start ? end + 1440 : span!.close
     if (opens !== null && opens > start) start = opens
-    // A place that closes after midnight has a closing time smaller than its opening one: the booking hours decide its end.
     if (closes !== null && closes > (opens ?? 0) && closes < end) end = closes
-    for (let t = start; t + duration <= end; t += 30) {
+    // A booking belongs to the date it starts on, so the last start is before midnight.
+    for (let t = start; t + duration <= end && t < 1440; t += 30) {
       if (date === today && t <= now) continue
       times.push({ time: toHHMM(t), available: free(t) })
     }

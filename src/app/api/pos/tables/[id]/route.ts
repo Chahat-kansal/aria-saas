@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
+import { sweepSoon } from '@/lib/bookings/waitlist'
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -57,6 +58,7 @@ async function _PATCH(req: Request, { params }: Params) {
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (body.status === 'available') sweepSoon(bid) // MS-BOOK — somebody may be waiting for it
   return NextResponse.json({ ok: true, table: data });
 }
 

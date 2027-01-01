@@ -2,14 +2,15 @@ import { test, expect } from './fixtures/auth'
 import { openRegisterIfNeeded } from '../../e2e/helpers/session'
 
 test.describe('Terminal', () => {
-  test('loads with Pulse Rail and main shell', async ({ authedPage: page }) => {
+  test('loads with products and main shell', async ({ authedPage: page }) => {
     await page.goto('/pos/terminal')
     // CI-E2E-1 follow-up — see e2e/helpers/session.ts's openRegisterIfNeeded comment: a fresh
     // business's terminal shows "Register is closed" instead of the product grid/pulse rail until
     // one is opened. cart-items/Ask Aria FAB (the other tests below) render regardless — only the
     // register-gated main content needed this.
     await openRegisterIfNeeded(page)
-    await expect(page.locator('.aria-pulse-rail')).toBeVisible({ timeout: 15_000 })
+    // The pulse rail was taken off the till on purpose (its figures moved to the top bar).
+    await expect(page.locator('.pos-product-grid')).toBeVisible({ timeout: 15_000 })
     // Sidebar chrome should NOT leak a low-stock banner
     await expect(page.locator('text=/products running low/i')).toHaveCount(0)
     // Cart panel exists
@@ -28,6 +29,8 @@ test.describe('Terminal', () => {
     await page.waitForTimeout(3_000)
     const critical = errors.filter(
       e => !/posthog|sentry|favicon|google-analytics/i.test(e)
+        // CI's own server has no AI key, and this route answers 503 to say so. Nothing else is excused.
+        && !/^503 .*\/api\/aria\/page-insight$/.test(e)
     )
     expect(critical).toEqual([])
   })

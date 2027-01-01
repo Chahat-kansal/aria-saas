@@ -27,6 +27,7 @@ const SETTING_SECTIONS = [
   { label: 'Users & Permissions', href: '/pos/settings/users', desc: 'Manage register staff and access levels' },
   { label: 'Surcharging', href: '/pos/settings/surcharging', desc: 'Weekend and public holiday surcharges' },
   { label: 'Tips', href: '/pos/settings/tips', desc: 'Offer an optional tip on the till. Off until you turn it on' },
+  { label: 'Spoken alerts', href: '/pos/settings/announce', desc: 'The till says it when there is a void, a refund, a big discount or the drawer is opened. Off until you turn it on' },
   { label: 'Scale labels', href: '/pos/settings/labels', desc: 'Read the price or weight inside your scale\'s barcodes. Off until you turn it on' },
   { label: 'Integrations', href: '/pos/settings/integrations', desc: 'Xero, accounting, and third-party connections' },
 ];
@@ -199,7 +200,7 @@ export default function SettingsPage() {
           </div>
 
           {/* Till design: looks only, kept on this device */}
-          <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: '20px 22px', marginBottom: 14 }}>
+          <div id="till-design" ref={el => { if (el && window.location.hash === '#till-design') el.scrollIntoView({ block: 'start' }) }} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: '20px 22px', marginBottom: 14, scrollMarginTop: 12 }}>
             <p style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>Till design</p>
             <p style={{ fontSize: 12, color: C.muted, marginBottom: 14 }}>
               What the Terminal button opens on this device. Every button and every sale works the same in all of them, in light and in dark, and you can switch at any time, even during a sale.

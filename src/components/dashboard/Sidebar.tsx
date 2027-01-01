@@ -1,5 +1,6 @@
 'use client';
 import { useRead } from '@/lib/query/use-read'
+import { useMenuHidden } from '@/lib/canopy/in-window'
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { resolveIndustryConfig } from '@/lib/industry-config';
@@ -222,7 +223,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   // Live badge counts + health score. SPEED-1 — this component is mounted twice (desktop + phone drawer), and the dashboard
   // asks for the same counts: M23, one cache answers them all, and they move after a save (an approval, a clock-in, a switch
   // turned off in Settings) instead of at the next page load. `quiet`: a menu does not need its own error message.
-  const bid = business?.id ?? null;
+  const menuHidden = useMenuHidden(); // CANOPY-OS-1 — a window hides this menu, so it asks for nothing until it is opened
+  const bid = menuHidden ? null : business?.id ?? null;
   const badgesR = useRead<Record<string, number>>(bid && `/api/aria/badge-counts?business_id=${bid}`, { quiet: true });
   const healthR = useRead<{ score?: number; grade?: string; insufficient_data?: boolean }>(bid && `/api/aria/business-health-quick?business_id=${bid}`, { quiet: true });
   const inboxR = useRead<{ unread_count?: number }>(bid && '/api/dashboard/inbox?filter=unread', { quiet: true });
@@ -300,12 +302,16 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
 
   sections['Overview'] = [
     ALL_ITEMS['dashboard'],
+    // ARIA-LIVE-1 — the day's jobs, done with Aria.
+    { href: '/today', label: 'Today with Aria', icon: SparklesIcon, badge: 'New', section: 'Overview' },
     ALL_ITEMS['customers'],
     ALL_ITEMS['invoices'],
     { href: '/dashboard/ask-aria', label: 'Ask Aria', icon: ChatIcon, badge: 'AI', section: 'Overview' },
     // GAPS-1 (K11) — everything waiting on the owner, from both queues.
     { href: '/dashboard/approvals', label: 'Waiting on you', icon: CheckSquareIcon, section: 'Overview' },
     // GAPS-1 (B4) — the owner app (decisions, jobs, rules, phone tools) had no menu link at all.
+    // CANOPY-MIRROR-1 — the shop's Canopy screen, live, from anywhere.
+    { href: '/dashboard/watch', label: 'Watch the shop', icon: GridIcon, section: 'Overview' },
     { href: '/owner', label: 'Aria on your phone', icon: PhoneIcon, section: 'Overview' },
     { href: '/dashboard/integrations', label: 'Integrations', icon: PlugIcon, badge: business?.square_connected ? '●' : undefined, section: 'Overview' },
   ];
@@ -344,7 +350,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   async function handleSignOut() {
     setSigningOut(true);
     localStorage.removeItem('aria_active_business_id');
-    await supabase.auth.signOut();
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+    if (signOutError) console.error('[sign-out]', signOutError.message);
     window.location.href = '/login';
   }
 

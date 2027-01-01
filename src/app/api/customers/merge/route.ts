@@ -59,6 +59,11 @@ async function _POST(req: Request) {
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', business_id).eq('user_id', user.id).single()
   if (!biz) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
+  // MS-BOOK (M103) — a trade account's ledger cannot be moved, so the one with the account is the one that is kept.
+  const { data: onAccount, error: accErr } = await supabaseAdmin.from('pos_customer_transactions').select('id').eq('business_id', business_id).eq('customer_id', secondary_id).limit(1)
+  if (accErr) return NextResponse.json({ error: accErr.message }, { status: 500 })
+  if (onAccount?.length) return NextResponse.json({ error: 'The record you are about to fold in has a customer account with entries on it. Keep that one, and fold the other into it.' }, { status: 409 })
+
   // Every merged-value rule from the original is preserved verbatim inside the function — max of
   // spend/visits/points, coalesce for email/phone/birthday/square, newline-joined notes, ordered
   // tag union, latest of the four visit timestamps, both the *_spent and *_spend spellings, both

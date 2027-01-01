@@ -23,6 +23,8 @@ export default async function (t) {
   const lines = id ? await db.rows('payroll_line_items', `&payroll_run_id=eq.${id}`) : []
   t.stored('one approved pay run with a pay line for every person who worked', ok?.status === 200 && lines.length === paidPeople.size && lines.every(l => paidPeople.has(l.staff_member_id) && l.gross_pay_cents > 0), `run ${run.status}, approve ${ok?.status ?? 'not tried'}, ${lines.length} pay lines for ${paidPeople.size} people`, `${paidPeople.size} lines`)
   // ── pay slips ──
+  // A slip has no payment date until the run is marked as paid, and says so. So it is marked, as the owner does.
+  if (id) { const pd = await appFetch(p, 'POST', `/api/staff/payroll/${id}/paid`, { on: venueYmd(new Date().toISOString(), key.timezone) }); if (pd.status !== 200) console.log('    mark as paid:', pd.status, JSON.stringify(pd.body).slice(0, 200)) }
   const got = id ? await appFetch(p, 'GET', `/api/staff/payroll/${id}/payslips`) : { body: {} }, slips = got.body.payslips ?? []
   const whole = s => !!s.employer?.name && !!s.employer?.abn && !!s.employee && !!s.period?.from && !!s.period?.to && !!s.paid_on && s.gross_cents > 0 && s.net_cents > 0 && s.net_cents <= s.gross_cents && s.ordinary?.rate_cents > 0 && s.ordinary?.hours > 0 && typeof s.tax_cents === 'number' && !(s.missing ?? []).length
   const superOk = slips.filter(s => JSON.stringify(s).includes('Made-up Super Fund') && /super/i.test(JSON.stringify(Object.keys(s)))).length, sums = slips.filter(s => { const l = lines.find(x => x.staff_member_id === s.staff_member_id); return l && l.gross_pay_cents === s.gross_cents }).length

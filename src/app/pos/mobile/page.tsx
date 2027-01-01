@@ -5,7 +5,11 @@ import { remembered } from '@/lib/pos/till-memory';
 import { useScaleLabels } from '@/components/pos/useScaleLabels';
 import type { LabelProduct } from '@/lib/pos/scale-label';
 import { isSoldOut } from '@/lib/products/availability';
-import { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
+import { useCustomerPrices } from '@/components/pos/useCustomerPrices';
+import { HouseAccountPay, useHouseAccounts } from '@/components/pos/HouseAccount';
+import { sentPrice, type CartPrice, type PriceKind } from '@/lib/pos/customer-price';
+import MobileCustomer, { type MobileBuyer } from '@/components/pos/MobileCustomer';
 import { isMobileDevice, hasCameraSupport } from '@/lib/mobile-detect';
 import { saveProductsToCache, loadProductsFromCache, readQueue, writeQueue, queueSaleV2, applySyncResult, syncableSales, stuckSales, offlineIdempotencyKey, MAX_SYNC_ATTEMPTS } from '@/lib/pos-offline';
 
@@ -22,7 +26,10 @@ interface CartItem {
   quantity:    number;
   barcode?:    string;
   sku?:        string;
+  /** Dollars. Only there when a price set for somebody, or for everyone for a while, is charged. */
+  price_base?: number; price_why?: string; price_kind?: PriceKind;
 }
+type PricedItem = CartPrice & { of: CartItem };
 
 interface SessionInfo {
   id:        string;
@@ -82,9 +89,9 @@ export default function MobileTerminal() {
   const [offlineCount, setOfflineCount] = useState(0);
   const [notFound,     setNotFound]     = useState<string | null>(null);
   const [processing,   setProcessing]   = useState(false);
-  const [payMethod,    setPayMethod]    = useState<'cash' | 'eftpos'>('eftpos');
+  const [payMethod,    setPayMethod]    = useState<'cash' | 'eftpos' | 'account'>('eftpos');
   const [cashTendered, setCashTendered] = useState('');
-  const [saleResult,   setSaleResult]   = useState<{ offline: boolean; total: number; change: number } | null>(null);
+  const [saleResult,   setSaleResult]   = useState<{ offline: boolean; total: number; change: number; how: string } | null>(null);
   const [syncMsg,      setSyncMsg]      = useState('');
 
   const [appMode,       setAppMode]       = useState<AppMode>('sell')
@@ -107,6 +114,22 @@ export default function MobileTerminal() {
   const [newCost,       setNewCost]       = useState('')
   const [newShelf,      setNewShelf]      = useState('')
   const [invLoading,    setInvLoading]    = useState(false)
+  // MS-PRICE — the same one function the main till charges by (lib/pos/customer-price.ts). Nothing at all in a shop with no such prices.
+  const [buyer, setBuyer] = useState<MobileBuyer | null>(null);
+  const priced = useMemo<PricedItem[]>(() => {
+    const saved = new Map(((cart.length ? loadProductsFromCache()?.products ?? [] : []) as Array<{ id: string; is_weight_based?: boolean; builder_type?: string | null }>).map(p => [p.id, p]));
+    return cart.map(i => { const p = saved.get(i.product_id ?? i.id), shelf = i.price_base ?? i.price_cents / 100;
+      return { of: i, product: { id: i.product_id ?? i.id, price: shelf, is_weight_based: !!p?.is_weight_based || i.id.includes('|'), builder_type: p?.builder_type }, unitPrice: i.price_cents / 100, qty: i.quantity, ...(i.price_base !== undefined ? { price_base: i.price_base, price_why: i.price_why, price_kind: i.price_kind } : {}) }; });
+  }, [cart]);
+  const prices = useCustomerPrices<PricedItem>({
+    cart: priced, customer: buyer, load: id => remembered(`/api/pos/customer-prices?customer_id=${id}`), say: text => { setSyncMsg(text); setTimeout(() => setSyncMsg(''), 6000); },
+    setCart: next => setCart(next.map(l => { const { price_base: _b, price_why: _w, price_kind: _k, ...plain } = l.of; return { ...plain, price_cents: Math.round(l.unitPrice * 100), ...(l.price_base !== undefined ? { price_base: l.price_base, price_why: l.price_why, price_kind: l.price_kind } : {}) }; })),
+  });
+  // MS-BOOK (M103) — on account, by the same function as the main till.
+  const [hasAccounts, setHasAccounts] = useState(false), accountToken = useRef<string | null>(null);
+  useEffect(() => { remembered('/api/pos/settings').then(r => (r.ok ? r.json() : null)).then(d => setHasAccounts(!!d?.till?.accounts)).catch(e => console.warn('[non-fatal] accounts not known', e)); }, []);
+  const house = useHouseAccounts({ on: hasAccounts, customerId: buyer?.id ?? null, load: () => remembered('/api/pos/accounts?till=1'), sales: null,
+    unsent: () => readQueue().filter(q => q.body.payment_method === 'account').map(q => ({ ref: q.ref, customerId: q.body.customer_id ?? null, cents: Math.round(q.body.total_amount * 100) })) });
   const day = useDaySurcharge(null);
   const scaleLabels = useScaleLabels();
   useEffect(() => { remembered('/api/pos/enterprise-policies').then(r => (r.ok ? r.json() : null)).then(d => { if (d) scaleLabels.take(d.policies); }).catch(e => console.warn('[non-fatal] scale label layout', e)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -116,9 +139,10 @@ export default function MobileTerminal() {
     // Load business info + products cache
     (async () => {
       try {
-        const r = await fetch('/api/pos/products');
+        const r = await remembered('/api/pos/products');
         if (r.ok) {
           const d = await r.json();
+          prices.take(d);
           if (d.business_id)   setBusinessId(d.business_id);
           if (d.business_name) setBusinessName(d.business_name);
           if (d.products)      saveProductsToCache(d.products);
@@ -286,6 +310,7 @@ export default function MobileTerminal() {
   const changeCents   = payMethod === 'cash' && tenderedCents >= roundedTotal
     ? tenderedCents - roundedTotal : 0;
 
+  const asSent = (i: CartItem): CartPrice => ({ product: { id: i.id, price: 0 }, unitPrice: i.price_cents / 100, qty: i.quantity, price_base: i.price_base, price_why: i.price_why, price_kind: i.price_kind });
   /* ── Complete sale ────────────────────────────────────────────── */
   async function completeSale() {
     if (!cart.length || processing) return;
@@ -336,8 +361,11 @@ export default function MobileTerminal() {
             tax_rate:         10,
             discount_percent: 0,
             line_total:       (i.price_cents * i.quantity) / 100,
+            ...sentPrice(asSent(i)),
           })).concat(dayItems as never[]),
+          ...(buyer ? { customer_id: buyer.id } : {}),
           payment_method: payMethod,
+          ...(payMethod === 'account' && accountToken.current ? { account_manager_token: accountToken.current } : {}),
           subtotal:       totalCents / 100,
           tax_amount:     gstCents / 100,
           discount_amount: 0,
@@ -371,6 +399,7 @@ export default function MobileTerminal() {
           line_total:       (i.price_cents * i.quantity) / 100,
           tax_rate:         10,
           discount_percent: 0,
+          ...sentPrice(asSent(i)),
         })).concat(dayItems as never[]),
         payment_method:  payMethod,
         subtotal:        totalCents / 100,
@@ -379,13 +408,15 @@ export default function MobileTerminal() {
         total_amount:    totalCents / 100,
         cash_tendered:   payMethod === 'cash' ? tenderedCents / 100 : null,
         change_given:    payMethod === 'cash' ? changeCents / 100 : null,
-        customer_id:     null,
+        customer_id:     buyer?.id ?? null,
       });
       setOfflineCount(readQueue().length);
     }
 
-    setSaleResult({ offline, total: totalCents, change: changeCents });
-    setCart([]);
+    if (payMethod === 'account' && buyer && !offline) house.sold(buyer.id, totalCents, offlineRef);
+    accountToken.current = null;
+    setSaleResult({ offline, total: totalCents, change: changeCents, how: payMethod === 'account' ? 'On account' : payMethod.toUpperCase() });
+    setCart([]); setBuyer(null); if (payMethod === 'account') setPayMethod('eftpos');
     setCashTendered('');
     setView('receipt');
     setProcessing(false);
@@ -602,7 +633,7 @@ export default function MobileTerminal() {
           <p className="text-gray-400 text-sm mb-6">
             {saleResult.offline
               ? 'Will sync automatically when connected'
-              : `${fmt(saleResult.total)} · ${payMethod.toUpperCase()}`}
+              : `${fmt(saleResult.total)} · ${saleResult.how}`}
           </p>
 
           {payMethod === 'cash' && saleResult.change > 0 && (
@@ -655,15 +686,16 @@ export default function MobileTerminal() {
 
           {/* Payment method */}
           <div className="grid grid-cols-2 gap-3">
-            {(['eftpos', 'cash'] as const).map(m => (
+            {([...(['eftpos', 'cash'] as const), ...(house.account ? ['account' as const] : [])]).map(m => (
               <button key={m} onClick={() => setPayMethod(m)}
                 className="py-4 rounded-2xl font-semibold text-sm transition-all"
                 style={{ background: payMethod === m ? '#1D9E75' : 'rgba(255,255,255,0.06)', border: payMethod === m ? 'none' : '1px solid rgba(255,255,255,0.1)', color: payMethod === m ? '#fff' : 'rgba(255,255,255,0.55)' }}>
-                {m === 'eftpos' ? '💳 EFTPOS' : '💵 Cash'}
+                {m === 'eftpos' ? '💳 EFTPOS' : m === 'cash' ? '💵 Cash' : 'On account'}
               </button>
             ))}
           </div>
 
+          {payMethod === 'account' && <div className="flex justify-center"><HouseAccountPay house={house} total={totalCents / 100} busy={processing} onPay={t => { accountToken.current = t; void completeSale(); }} /></div>}
           {/* Cash input */}
           {payMethod === 'cash' && (
             <div className="rounded-2xl p-4 space-y-3" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
@@ -696,7 +728,7 @@ export default function MobileTerminal() {
           )}
         </div>
 
-        <div className="p-4 pb-safe-bottom pb-6 flex-shrink-0">
+        {payMethod !== 'account' && <div className="p-4 pb-safe-bottom pb-6 flex-shrink-0">
           <button onClick={completeSale} disabled={!canCharge || processing}
             className="w-full py-5 rounded-2xl text-white font-bold text-xl disabled:opacity-40 flex items-center justify-center gap-3"
             style={{ background: '#1D9E75' }}>
@@ -707,7 +739,7 @@ export default function MobileTerminal() {
               </>
             )}
           </button>
-        </div>
+        </div>}
       </div>
     );
   }
@@ -1121,6 +1153,8 @@ export default function MobileTerminal() {
         </div>
       )}
 
+      {(prices.forSomebody || hasAccounts) && <MobileCustomer buyer={buyer} onPick={b => { setBuyer(b); if (payMethod === 'account') setPayMethod('eftpos'); }} businessId={businessId} kept={house.find} />}
+
       {/* Cart items */}
       <div className="flex-1 overflow-y-auto">
         {cart.length === 0 ? (
@@ -1138,6 +1172,7 @@ export default function MobileTerminal() {
                 <div className="flex-1 min-w-0">
                   <p className="text-white font-medium text-sm leading-tight truncate">{item.name}</p>
                   <p className="text-gray-500 text-xs mt-0.5">{fmt(item.price_cents)} each</p>
+                  {item.price_why && <p className="text-gray-300 mt-0.5" style={{ fontSize: 13 }}>{item.price_why}, was {fmt(Math.round((item.price_base ?? 0) * 100))} each</p>}
                 </div>
                 {/* Qty controls */}
                 <div className="flex items-center gap-2.5 flex-shrink-0">
@@ -1206,7 +1241,7 @@ export default function MobileTerminal() {
 
         {cart.length > 0 && (
           <div className="px-4 pb-3 text-center">
-            <button onClick={() => setCart([])} className="text-xs text-red-400/50 hover:text-red-400">
+            <button onClick={() => { setCart([]); setBuyer(null); }} className="text-xs text-red-400/50 hover:text-red-400">
               Clear cart
             </button>
           </div>

@@ -130,7 +130,7 @@ export function groupForecastByVenueDay(list: OwmForecastItem[], tz: string | nu
 import { venueClock, venueClockLine } from '@/lib/aria/venue-clock'
 import { quarterForYmd } from '@/lib/agents/bas-agent'
 import { ymdDiffDays } from '@/lib/date-au'
-import { DAY_NAMES, formatAuTime, normaliseTime, type HoursRow } from '@/lib/trading-hours'
+import { daySpan, isOvernight, lastNight, DAY_NAMES, formatAuTime, normaliseTime, type HoursRow } from '@/lib/trading-hours'
 import { normaliseAuState } from '@/lib/au-public-holidays'
 
 export interface VenueFactsInput {
@@ -162,11 +162,13 @@ export function tradingHoursFact(hours: HoursRow[] | null, dayName: string, loca
   const dow = DAY_NAMES.indexOf(dayName as (typeof DAY_NAMES)[number])
   const today = byDow.get(dow)
   let now = ''
-  if (today && !today.is_closed) {
+  const minute = Number(localTime24.slice(0, 2)) * 60 + Number(localTime24.slice(3, 5)), late = lastNight(hours, dow, minute)
+  if (late) now = ` Right now the venue is OPEN on last night's hours (closes ${formatAuTime(normaliseTime(late.row.close_time)!)}).`
+  else if (today && !today.is_closed) {
     const o = normaliseTime(today.open_time), c = normaliseTime(today.close_time)
     if (o && c) {
-      now = localTime24 >= o && localTime24 < c
-        ? ` Right now the venue is OPEN (closes ${formatAuTime(c)} today).`
+      now = minute >= daySpan(today)!.open && minute < daySpan(today)!.close
+        ? ` Right now the venue is OPEN (closes ${formatAuTime(c)} ${isOvernight(today) ? 'tomorrow morning' : 'today'}).`
         : localTime24 < o ? ` Right now the venue is CLOSED (opens ${formatAuTime(o)} today).`
         : ` Right now the venue is CLOSED (closed at ${formatAuTime(c)} today).`
     }

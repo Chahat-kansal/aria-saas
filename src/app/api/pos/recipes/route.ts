@@ -4,6 +4,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { ownItems } from '@/lib/inventory/recipe-lines'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric } from '@/lib/api/validate'
 
@@ -55,7 +56,7 @@ async function _GET(req: Request) {
 
   const { data: recipes, error } = await supabaseAdmin
     .from('recipes')
-    .select('*, recipe_ingredients(id, ingredient_name, quantity, unit, cost_cents, cost_per_unit, product_id, wastage_pct)')
+    .select('*, recipe_ingredients(id, ingredient_name, quantity, unit, cost_cents, cost_per_unit, product_id, wastage_pct, supplier_id, allergens, notes)')
     .eq('business_id', bid)
     .eq('is_active', true)
     .is('deleted_at', null)
@@ -163,6 +164,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   if (Array.isArray(ingredients) && ingredients.length > 0) {
+    const mine = await ownItems(bid, ingredients)
     const { error: ingErr } = await supabase.from('recipe_ingredients').insert(
       ingredients.map((ing: {
         product_id?: string; ingredient_name?: string; quantity?: number; unit?: string;
@@ -170,7 +172,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
       }) => ({
         recipe_id: recipe.id,
         business_id: bid,
-        product_id: ing.product_id ?? null,
+        product_id: ing.product_id && mine.has(ing.product_id) ? ing.product_id : null,
         ingredient_name: ing.ingredient_name ?? '',
         quantity: ing.quantity ?? 1,
         ...(ing.unit ? { unit: ing.unit } : {}), // NOT NULL with a default: null was refused, and every ingredient with it

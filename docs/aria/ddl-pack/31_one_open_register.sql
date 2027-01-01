@@ -10,10 +10,11 @@
 -- NOT read from the live database. Column names are from scripts/db-shape/schema.json.
 --
 -- Before: expect 0 rows.
---   select business_id, register_id, count(*), array_agg(id) from public.pos_cash_sessions where status = 'open' group by 1, 2 having count(*) > 1;
+--   select business_id, outlet_id, register_id, count(*), array_agg(id) from public.pos_cash_sessions where status = 'open' group by 1, 2, 3 having count(*) > 1;
+-- 1 Jan 2027: outlet_id added. Without it a business with two shops could not have a register open in both. Checked live that day: 5 open, none doubled.
 
 create unique index if not exists pos_cash_sessions_one_open
-  on public.pos_cash_sessions (business_id, coalesce(register_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  on public.pos_cash_sessions (business_id, coalesce(outlet_id, '00000000-0000-0000-0000-000000000000'::uuid), coalesce(register_id, '00000000-0000-0000-0000-000000000000'::uuid))
   where status = 'open';
 
 -- After: expect 1 row.

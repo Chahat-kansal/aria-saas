@@ -632,7 +632,9 @@ function scan(diff: string): Violation[] {
         // the gateway (src/lib/aria/model-router.ts) so provider, model, tokens, latency, cost and
         // outcome are logged in ONE place. The 174 pre-existing sites are grandfathered by name in
         // MODEL_SDK_ALLOWLIST above.
+        // M29 — tests are skipped here as in rule 10a below: one drives the real library over a pretend network to prove what would be sent.
         if (/new\s+(?:Anthropic|OpenAI|GoogleGenerativeAI)\s*\(/.test(text)
+            && !/\.(test|spec)\.tsx?$/.test(currentFile)
             && !MODEL_SDK_ALLOWLIST.includes(currentFile)) {
           violations.push({ file: currentFile, line: newLineNo, rule: 'direct-model-sdk-call', text: text.trim() })
         }

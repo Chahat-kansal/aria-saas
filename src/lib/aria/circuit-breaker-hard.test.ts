@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 /**
  * M18B · PHASE 1 — THE REAL CLASSIFIER AND THE REAL TWO TTLs.
@@ -38,7 +38,7 @@ vi.mock('@/lib/supabase-admin', () => {
 })
 vi.mock('@/lib/security/rate-limit', () => ({ rateLimit: async () => ({ allowed: true }) }))
 
-const { isHardProviderError, isTransientError, isAnthropicUnreachable, isAnthropicCircuitOpen, recordAnthropicHardDown } =
+const { isHardProviderError, isTransientError, isAnthropicUnreachable, isAnthropicCircuitOpen, recordAnthropicHardDown, recordAnthropicFailure, recordTotalOutage } =
   await import('./circuit-breaker')
 
 const ago = (sec: number) => new Date(Date.now() - sec * 1000).toISOString()
@@ -130,7 +130,7 @@ describe('M18B phase 1 · isAnthropicCircuitOpen — two windows, chosen by what
     // Ordered newest-first by the query. The newest is a stale transient; the one that matters is older.
     rows = [
       { id: 'soft-stale', started_at: ago(600), trigger_error: 'timed out' },
-      { id: 'hard-live', started_at: ago(1200), trigger_error: 'Could not resolve authentication method' },
+      { id: 'hard-live', started_at: ago(1200), trigger_error: '401 invalid x-api-key' },
     ]
     const r = await isAnthropicCircuitOpen()
     expect(r.open).toBe(true)
@@ -170,5 +170,25 @@ describe('M18B phase 1 · recordAnthropicHardDown — opens on the FIRST occurre
     rows = [{ id: 'soft-1', started_at: ago(30), trigger_error: '529 overloaded_error' }]
     await recordAnthropicHardDown('Your credit balance is too low')
     expect(inserted).toHaveLength(1)
+  })
+})
+
+describe('KEYLESS-1 · a machine with no key does not switch Claude off for everybody else', () => {
+  const NO_KEY = 'Could not resolve authentication method. Expected one of apiKey, authToken, credentials, config, or profile to be set.'
+  afterEach(() => vi.unstubAllEnvs())
+  it('writes no incident, whichever way the failure is reported', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', ''); await recordTotalOutage('all providers returned empty')
+    vi.stubEnv('ANTHROPIC_API_KEY', 'k')
+    await recordAnthropicHardDown(NO_KEY); await recordAnthropicFailure(NO_KEY)
+    await recordTotalOutage('anthropic(claude-haiku-4-5-20251001): ' + NO_KEY + ' | google fallback: failed')
+    expect(inserted).toEqual([])
+    await recordTotalOutage('anthropic circuit open'); await recordAnthropicHardDown('401 invalid x-api-key')
+    expect(inserted).toHaveLength(2) // a key Claude itself refused still counts
+  })
+  it('an incident already written that way is not obeyed, and does not hide a real one behind it', async () => {
+    rows = [{ id: 'ci', started_at: ago(60), trigger_error: 'ALL PROVIDERS DOWN: ' + NO_KEY }]
+    expect((await isAnthropicCircuitOpen()).open).toBe(false)
+    rows.push({ id: 'real', started_at: ago(90), trigger_error: 'Your credit balance is too low' })
+    expect((await isAnthropicCircuitOpen()).incidentId).toBe('real')
   })
 })

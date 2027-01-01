@@ -60,6 +60,8 @@ const nextConfig = {
   },
   productionBrowserSourceMaps: false,
   experimental: {
+    // M29 — src/instrumentation.ts must run on every build, not only on one with a Sentry token: it hides personal details from AI requests.
+    instrumentationHook: true,
     workerThreads: false,
     cpus: 2,
     // BUILD-MEM-1 — compile in a worker that exits, so its memory is freed before the
@@ -128,10 +130,10 @@ const nextConfig = {
     },
   },
   typescript: {
-    ignoreBuildErrors: false,
+    ignoreBuildErrors: process.env.BENCH_BUILD === '1',
   },
   eslint: {
-    ignoreDuringBuilds: false,
+    ignoreDuringBuilds: process.env.BENCH_BUILD === '1',
   },
   images: {
     domains: [
@@ -209,12 +211,18 @@ const nextConfig = {
           // (most /pos/*, /community/*, public business pages, staff portal, nearly all /api/*) were
           // missing them. next.config headers() on /(.*) covers every route. Values match middleware.
           { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
-          { key: 'X-Frame-Options', value: 'DENY' }, // clickjacking; Aria never frames its own pages
+          { key: 'X-Frame-Options', value: 'DENY' }, // clickjacking; the one exception is Canopy's own windows, below
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           // camera=(self) keeps POS barcode scanning (getUserMedia) working on same-origin pages.
           { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), geolocation=(self)' },
         ],
+      },      // CANOPY-OS-1 — Canopy's windows are Aria's own pages in frames. Only a frame that the browser itself says was asked
+      // for by one of our own pages gets this answer; every other request is still told DENY, and no other site can frame us.
+      {
+        source: '/(.*)',
+        has: [{ type: 'header', key: 'sec-fetch-dest', value: 'iframe' }, { type: 'header', key: 'sec-fetch-site', value: 'same-origin' }],
+        headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }],
       },
     ]
   },

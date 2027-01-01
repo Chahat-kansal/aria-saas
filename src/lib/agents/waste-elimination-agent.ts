@@ -1,3 +1,4 @@
+import { offerBlocked } from '@/lib/promotions/promo-check-load'
 import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, todayAEST, toAESTStart } from '@/lib/date-au'
@@ -341,6 +342,7 @@ export class WasteEliminationAgent extends BaseAgent {
       // STEP 7: T-1 escalating markdowns — 20% on top waste-risk items (≥$5 exposure). Off unless the owner switched discounts on.
       for (const risk of settings.config.auto_discounts === true ? wasteRisks.slice(0, 3) : []) {
         if (risk.wasteValue < 5 || !risk.prod) continue
+        if (await offerBlocked(business_id, { product_ids: [risk.p.product_id], percent_off: 20, starts: tomorrowStr, ends: tomorrowStr })) continue // MB6 — sold out, or already on an offer
         try {
           const tomorrowOpen = new Date(tomorrowStr + 'T08:00:00')
           const tomorrowClose = new Date(tomorrowStr + 'T21:59:59')

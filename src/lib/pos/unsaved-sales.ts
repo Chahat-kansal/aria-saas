@@ -38,7 +38,7 @@ export interface AfterSaleContext {
   /** A bill split between people: recorded after the sale, for the group's history. */
   /** POS-2 — the open table or tab this sale paid. */
   bill_id?: string | null
-  shares?: Array<{ label: string; amount: number; tip: number; method: 'cash' | 'card'; group_member_id?: string | null; group_id?: string | null }>
+  shares?: Array<{ label: string; amount: number; tip: number; method: 'cash' | 'card' | 'account'; group_member_id?: string | null; group_id?: string | null }>
 }
 
 export interface SavedSale { id: string; sale_number?: string | null; [k: string]: unknown }

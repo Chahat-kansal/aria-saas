@@ -6,6 +6,9 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { handOvers } from '@/lib/licence/age-store'
+import { cardMoney, isOver } from '@/lib/payments/owed'
+import { loadShop } from '@/lib/payments/shop-stripe'
+import { moneyAfterReject } from '@/lib/payments/refund'
 import { mayComplete } from '@/lib/licence/age'
 import { validateBody, zId, validateQuery } from '@/lib/api/validate'
 
@@ -41,7 +44,7 @@ async function _GET(req: Request) {
   const limit  = parseInt(searchParams.get('limit') ?? '50')
 
   let q = supabase.from('pos_online_orders')
-    .select('id, order_number, customer_name, customer_phone, customer_email, status, total, notes, source, pickup_time, created_at, updated_at, items, customer_id, estimated_ready_at, fulfillment_type, subtotal, delivery_fee, delivery_address')
+    .select('id, order_number, customer_name, customer_phone, customer_email, status, total, notes, source, pickup_time, created_at, updated_at, items, customer_id, estimated_ready_at, fulfillment_type, subtotal, delivery_fee, delivery_address, stripe_payment_intent_id, stripe_payment_status')
     .eq('business_id', bid)
     .order('created_at', { ascending: false })
     .limit(limit)
@@ -57,7 +60,12 @@ async function _GET(req: Request) {
   // M222 — for an order with 18+ goods: whether ID was checked, or the hand-over refused.
   const hands = await handOvers(bid, (data ?? []) as Array<{ id: string; created_at: string; items: unknown }>)
   if (hands.error) console.error('[online-orders] hand-overs not read:', hands.error)
-  return NextResponse.json({ orders: hands.by.size ? (data ?? []).map(o => (hands.by.has(o.id as string) ? { ...o, hand_over: hands.by.get(o.id as string) } : o)) : data ?? [] })
+  // MS-MONEY (M93d) — for an order paid by card online: what was paid, what went back, what is still owed.
+  const shop = (data ?? []).some(o => o.stripe_payment_status === 'succeeded') ? await loadShop(bid).catch((e: Error) => { console.error('[online-orders] refunds not read:', e.message); return null }) : null
+  return NextResponse.json({ orders: (data ?? []).map(({ stripe_payment_intent_id, stripe_payment_status, ...o }) => {
+    const card = shop && cardMoney({ ...o, stripe_payment_intent_id, stripe_payment_status } as Parameters<typeof cardMoney>[0], shop)
+    return { ...o, ...(hands.by.has(o.id as string) ? { hand_over: hands.by.get(o.id as string) } : {}), ...(card ? { card } : {}) }
+  }) })
 }
 
 async function _PATCH(req: Request) {
@@ -85,6 +93,8 @@ async function _PATCH(req: Request) {
   if (estimated_ready_at) update.estimated_ready_at = estimated_ready_at
   const { data, error } = await supabaseAdmin.from('pos_online_orders').update(update).eq('id', id as string).eq('business_id', bid).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // This door has no refund button, so a paid order called off here is owed.
+  if (isOver(status)) await moneyAfterReject(bid, id as string, user.id, { refund: false }).catch((e: Error) => console.error('[online-orders] refund not noted:', id, e.message))
   return NextResponse.json({ order: data })
 }
 

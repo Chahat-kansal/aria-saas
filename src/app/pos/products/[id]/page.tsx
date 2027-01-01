@@ -1,4 +1,5 @@
 'use client';
+import SeenPrices from '@/components/pos/SeenPrices';
 import { AskAboutLink } from '@/components/aria/AskAboutLink'
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
@@ -356,6 +357,8 @@ export default function ProductDetailPage() {
               </table>
             )}
           </div>
+
+          <SeenPrices productId={id} />
 
           <div style={{ background: C.card, borderRadius: 14, overflow: 'hidden' }}>
             <div style={{ padding: '13px 18px', borderBottom: '1px solid var(--divider)' }}>

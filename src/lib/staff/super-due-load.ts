@@ -15,7 +15,7 @@ import { mondayOf, venueToday } from './schedule-week'
 import { owing, sentPeople, superAside, superLines, superPays, withPeopleSent, withSuperSent, type AsideWork, type SuperAside, type SuperPay, type SuperRun } from './super-due'
 
 const LOOK_BACK_DAYS = 45
-export interface Coming { /** Super on hours worked and not in an approved pay yet. null = nobody has a pay rate on file. */ building_cents: number | null; building_hours: number; unpriced_hours: number; rostered: Array<{ week_start: string; cents: number | null }>; rate_pct: number }
+export interface Coming { /** Super on hours worked and not in an approved pay yet. null = nobody has a pay rate on file. */ building_cents: number | null; building_hours: number; /** MS-MONEY — pay before tax for those same hours, for the people with a pay rate. */ building_wages_cents: number; unpriced_hours: number; rostered: Array<{ week_start: string; cents: number | null }>; rate_pct: number }
 export interface SuperView { today: string; pays: SuperPay[]; owed_cents: number; late: number; next: SuperPay | null; coming: Coming; /** M15B — what to have put by before the next pay, to the end of this week. */ aside: SuperAside; week_to: string; source: string; read_on: string }
 
 export async function loadSuperPays(businessId: string, now = new Date()): Promise<{ today: string; tz: string; pays: SuperPay[] }> {
@@ -67,7 +67,7 @@ export async function loadSuper(businessId: string, now = new Date()): Promise<S
   return {
     aside: superAside(o.cents, draft, worked, toCome, id => superRateFor(id ? staff.get(id)?.rate : null, today)), week_to,
     today, pays, owed_cents: o.cents, late: o.late, next: o.next, source: PAYDAY_SUPER.source, read_on: PAYDAY_SUPER.read_on,
-    coming: { building_cents: hours > 0 && priced.unknown === sheets.length ? null : Math.round(priced.total * rate / 100), building_hours: +hours.toFixed(1), unpriced_hours: priced.unknown_hours, rostered: [...weeks].map(([week_start, c]) => ({ week_start, cents: c === null ? null : Math.round(c * rate / 100) })), rate_pct: rate },
+    coming: { building_cents: hours > 0 && priced.unknown === sheets.length ? null : Math.round(priced.total * rate / 100), building_hours: +hours.toFixed(1), building_wages_cents: priced.total, unpriced_hours: priced.unknown_hours, rostered: [...weeks].map(([week_start, c]) => ({ week_start, cents: c === null ? null : Math.round(c * rate / 100) })), rate_pct: rate },
   }
 }
 

@@ -20,6 +20,7 @@ const ALLOWED: Record<string, string> = {
   // log for a later sweep rather than changed here (it is a refund path — RULE 20 PARK on money).
   'src/lib/pos/return-engine.ts': 'unreachable-in-practice fallback beside a writeAuditLog call',
   'src/lib/pos/layby.ts': 'POS-2 — admin client, error checked; the row id is the payment id, so a payment is recorded once or the request fails',
+  'src/lib/food/record-server.ts': 'M33 — admin client, error checked; the row id is made on the phone, so a check sent twice is one check, and a failed write fails the request',
   'src/lib/pos/audit-writers.test.ts': 'this file',
 }
 

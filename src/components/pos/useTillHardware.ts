@@ -8,6 +8,7 @@ import { kickDrawer, onTillPrinters, printerFor, tillPrinters, type PrintResult 
 import { printSale } from '@/lib/pos/thermal-receipt'
 import { createDocketPrinter, kitchenReader } from '@/lib/pos/kitchen-dockets'
 import { addToNote, writeDown, type RegisterOutbox } from '@/lib/pos/register-outbox'
+import { announce } from '@/lib/pos/announce'
 import type { Seller } from '@/lib/pos/invoice'
 
 export type HardwareTrouble = { what: 'receipt' | 'drawer'; why: string; /** No printer picked on this till yet. */ none?: boolean }
@@ -19,6 +20,7 @@ export async function openDrawerFor(o: OpenDrawerInput): Promise<{ ok: boolean; 
   const ref = writeDown({ business_id: o.businessId, entry: 'drawer_opened', reason: o.reason, pos_user_id: o.posUserId, manager_token: o.managerToken ?? null })
   const r = await kickDrawer()
   addToNote(ref, r.ok ? { opened: true } : { opened: false, why: r.error ?? null })
+  if (r.ok) announce({ kind: 'drawer' })
   o.sent()
   return r
 }

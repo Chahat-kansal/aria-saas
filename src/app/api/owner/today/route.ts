@@ -5,9 +5,8 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { verifyBusinessAccess } from '@/lib/auth/verify-business-access'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { getRevenueSnapshot } from '@/lib/aria/revenue-snapshot'
+import { salesToday } from '@/lib/money/trading-day'
 import { getLabourRealtime } from '@/lib/aria/labour-realtime'
-import { todayAEST, toAESTStart } from '@/lib/date-au'
 import { listOwnerDecisions } from '@/lib/owner-app/decisions'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
@@ -42,11 +41,11 @@ async function _GET(req: Request) {
   const denied = await verifyBusinessAccess(user.id, business_id)
   if (denied) return denied
 
-  const today = todayAEST()
-  const midnight = toAESTStart(today)
+  // MS-MONEY — the shop's own day. It was Melbourne's date, so a Perth shop lost its evening sales from 9 pm.
+  const snapshot = await salesToday(business_id)
+  const midnight = snapshot.start
 
-  const [snapshot, labour, waiting, leaksRes, handledRes] = await Promise.all([
-    getRevenueSnapshot(business_id, today),
+  const [labour, waiting, leaksRes, handledRes] = await Promise.all([
     getLabourRealtime(business_id),
     listOwnerDecisions(supabase, business_id, { status: 'waiting', domain: 'all' }),
     supabase.from('profit_leaks').select('id, title, description, monthly_loss')

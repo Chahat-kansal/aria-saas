@@ -8,6 +8,8 @@ import { saleMethod } from '@/lib/pos/tenders'
 import { creditGiftCard } from '@/lib/pos/gift-card'
 import { moveCreditNote } from '@/lib/pos/credit-note'
 import { refundPreload } from '@/lib/loyalty/preload'
+import { giveBackDeposit } from '@/lib/bookings/deposit-store'
+import { creditSale } from '@/lib/accounts/ledger'
 import { reverseEarnOnSale } from '@/lib/loyalty/reverseEarnOnSale'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { recordSaleMovements, RETURN_MOVEMENT_TYPE, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
@@ -52,7 +54,8 @@ export interface ReturnLineInput {
 export interface ProcessReturnInput {
   business_id: string
   original_sale_id: string
-  performed_by_user_id: string
+  /** Null when no person did it here: a refund made inside Stripe. */
+  performed_by_user_id: string | null
   pos_user_id: string | null
   manager_approved_by: string | null
   reason_code: ReasonCode
@@ -175,7 +178,10 @@ export async function processReturn(
   }
   const { data: paidRows, error: paidErr } = await supabase.from('pos_sale_payments').select('method, amount, amount_cents').eq('sale_id', original_sale_id)
   if (paidErr) return { ok: false, error: paidErr.message, status: 500 }
-  const tenders = refund_method === 'exchange' ? {} : splitRefund(totalRefund, tendersOf(origSale, paidRows ?? []), already, refund_method)
+  const paidBy = tendersOf(origSale, paidRows ?? [])
+  // M103 — goods put on account were not paid for at the till, so no money or credit note is handed over for them: the refund comes off what the customer owes.
+  if ((paidBy.account ?? 0) > 0 && !['original_payment', 'exchange'].includes(refund_method)) return { ok: false, error: 'This sale was put on the customer’s account. Choose “Original payment”: it comes off what they owe.', status: 409 }
+  const tenders = refund_method === 'exchange' ? {} : splitRefund(totalRefund, paidBy, already, refund_method)
   const warnings: string[] = []
 
   // 4. Take the units first. claim_return_qty succeeds only while they are still there, so two presses, or
@@ -209,9 +215,10 @@ export async function processReturn(
   if (refund_method !== 'exchange') {
     const used = Object.keys(tenders)
     // Paid with a credit note: the money goes back on that same note. (Asking for a NEW note is refund_method.)
+    const depositBack = refund_method === 'original_payment' ? tenders.booking_deposit ?? 0 : 0
     const noteBack = refund_method === 'original_payment' ? tenders.store_credit ?? 0 : 0
     const head = used.length > 1
-      ? { payment_method: 'split', split_cash: -(tenders.cash ?? 0), split_card: -((tenders.card ?? 0) + (tenders.eftpos ?? 0)) }
+      ? { payment_method: 'split', split_cash: -(tenders.cash ?? 0), split_card: -((tenders.card ?? 0) + (tenders.eftpos ?? 0)), ...(tenders.account ? { payment_subtype: 'account' } : {}) }
       : saleMethod(used[0] ?? 'card')
     const { data: openRows, error: openErr } = await supabase.from('pos_cash_sessions').select('id').eq('business_id', business_id).eq('status', 'open').order('opened_at', { ascending: false }).limit(1)
     if (openErr) console.error('[return-engine] open session unread:', openErr.message)
@@ -222,6 +229,7 @@ export async function processReturn(
       ...head,
       ...(tenders.gift_card ? { gift_card_id: origSale.gift_card_id, gift_card_amount: -tenders.gift_card } : {}),
       ...(noteBack ? { gift_card_code: origSale.gift_card_code, gift_card_amount: -noteBack } : {}),
+      ...(depositBack ? { gift_card_code: origSale.gift_card_code, gift_card_amount: -depositBack } : {}),
       session_id: openRows?.[0]?.id ?? null,
       outlet_id: origSale.outlet_id ?? null,
       total_amount: -totalRefund,
@@ -274,6 +282,14 @@ export async function processReturn(
     if (noteBack) {
       const back = await moveCreditNote(supabase, { businessId: business_id, code: String(origSale.gift_card_code ?? ''), forId: returnSaleId, amount: -noteBack, note: `Refund ${returnNumber}` })
       if (!back.ok) warnings.push(`A$${noteBack.toFixed(2)} was NOT put back on credit note ${origSale.gift_card_code ?? ''} (${back.error}).`)
+    }
+    if (depositBack) {
+      const back = await giveBackDeposit(business_id, String(origSale.gift_card_code ?? ''), original_sale_id, returnSaleId, Math.round(depositBack * 100)).catch((e: Error) => ({ ok: false as const, error: e.message }))
+      warnings.push(back.ok ? `A$${depositBack.toFixed(2)} of this was a booking deposit, paid by card online. It is back on the booking: open Bookings to send it to their card.` : `A$${depositBack.toFixed(2)} was NOT put back on the booking deposit (${back.error}).`)
+    }
+    if (tenders.account) {
+      try { await creditSale(business_id, { forId: returnSaleId, saleId: original_sale_id, customerId: origSale.customer_id ?? null, cents: Math.round(tenders.account * 100), why: `Refund ${returnNumber}`, user: null }) }
+      catch (e) { warnings.push(`A$${tenders.account.toFixed(2)} was NOT taken off the customer's account (${(e as Error).message}). Add a credit note to it by hand.`) }
     }
     if (tenders.preload) {
       try {

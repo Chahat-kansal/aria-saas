@@ -24,7 +24,7 @@ describe.each(FILES)('%s uses the dark palette', f => {
 describe('profile sign-out buttons', () => {
   const s = src('app/profile/page.tsx')
   it('keeps both actions', () => {
-    expect(s).toContain('await supabase.auth.signOut();')
+    expect(s).toContain("await supabase.auth.signOut({ scope: 'local' });")
     expect(s).toContain("await supabase.auth.signOut({ scope: 'global' });")
   })
   it('labels them differently and confirms the everywhere one', () => {

@@ -77,6 +77,8 @@ const Basket = dynamic(() => import('@lucasmarkes/hairline/react').then(m => m.B
 import { DAY_SKU, addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
 import GiftCardRest from '@/components/pos/GiftCardRest';
+import { HouseAccountPay, onAccountCents, useHouseAccounts } from '@/components/pos/HouseAccount';
+import BookingDepositPick from '@/components/pos/BookingDepositPick';
 import { tenderLabel } from '@/lib/pos/tenders';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
 // M22 POS-STORE — the terminal's state lives in one per-terminal Zustand store (see the module header).
@@ -94,6 +96,10 @@ import { businessType as toBusinessType, readFeatureChoices, tillServesFood } fr
 import TillOffline from '@/components/pos/TillOffline';
 import { RegisterBar, TillHardwareBar } from '@/components/pos/TillBars';
 import { useTillHardware } from '@/components/pos/useTillHardware';
+import CloseDay, { useCloseDay } from '@/components/pos/close-day/CloseDay';
+import { useCustomerPrices } from '@/components/pos/useCustomerPrices';
+import { heardPolicies, sayBigDiscount } from '@/lib/pos/announce';
+import { sentPrice, type PriceKind } from '@/lib/pos/customer-price';
 import { createRegisterOutbox, type RegisterOutbox } from '@/lib/pos/register-outbox';
 import type { LateForRegister } from '@/lib/pos/register-sync';
 import UnsavedSalesBar from '@/components/pos/UnsavedSalesBar';
@@ -149,6 +155,8 @@ interface CartItem {
   product: Product; qty: number; discount_percent?: number;
   label?: string; variantLabel?: string; modifierDetails?: Modifier[]; unitPrice: number;
   variant_id?: string | null; variant_name?: string | null;
+  /** M107 — only on a line at a customer, group or member price (lib/pos/customer-price.ts). */
+  price_base?: number; price_why?: string; price_kind?: PriceKind; price_typed?: true;
   /** Special instructions, word for word. They go on the sale line and the kitchen ticket. */
   item_notes?: string;
   /** POS-2 — where it goes at the table, and which lines of an open bill it pays for. */
@@ -214,7 +222,7 @@ function getCategoryBg(catName: string | null | undefined): string {
 }
 
 const CART_SESSION_KEY = 'aria_pos_cart_v1';
-type PayMethod = 'card' | 'cash' | 'split' | 'gift_card' | 'direct_deposit' | 'preload';
+type PayMethod = 'card' | 'cash' | 'split' | 'gift_card' | 'direct_deposit' | 'preload' | 'account';
 
 /* ═══════════════════════════════════════════════════════════════════
    TERMINAL
@@ -313,7 +321,7 @@ export default function TerminalPage() {
         const prod = await terminalActions.loadProducts().then(r => r.json());
         if (prod.business_id)    setBusinessId(prod.business_id);
         if (prod.business_name)  setBusinessName(prod.business_name);
-        setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod);
+        setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod); pricesRef.current?.take(prod);
         if (prod.terminal_layout) setTerminalLayoutOverride(prod.terminal_layout as TerminalLayout);
         const prods: Product[] = prod.products || [];
         setProducts(prods);
@@ -456,6 +464,8 @@ export default function TerminalPage() {
     sales: () => unsavedRef.current, currentBusiness: () => businessIdRef.current, staffId: () => posUserIdRef.current,
     changed: () => void loadRegisterRef.current(true), say: text => showToast(text, 'info'),
   });
+  // M107 — prices set for a customer, a group or members. Nothing at all in a shop that has none.
+  const pricesRef = useRef<ReturnType<typeof useCustomerPrices<CartItem>> | null>(null);
   const giftRestRef = useRef<'cash' | 'card' | null>(null); // how the part a gift card cannot cover is paid
   const splitRef = useRef<SplitShare[] | null>(null); // who pays what, when the bill is split between people
   const takenOffRef = useRef(new Set<string>()); // promotions staff took off this sale; they stay off until the cart is cleared
@@ -468,7 +478,7 @@ export default function TerminalPage() {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
     terminalActions.loadEnterprisePolicies()
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); scaleLabels.take(d.policies); } })
+      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); scaleLabels.take(d.policies); heardPolicies(d.policies); } })
       .catch(e => console.warn('[non-fatal] scam pause policy load', e));
   }, []);
 
@@ -587,6 +597,11 @@ export default function TerminalPage() {
   const [activeOutletId, setActiveOutletId] = posStore.slice<string | null>('activeOutletId', null);
   const [outlets, setOutlets] = posStore.slice<any[]>('outlets', []);
   const day = useDaySurcharge(activeOutletId);
+  const prices = useCustomerPrices<CartItem>({ cart, setCart, customer, load: id => terminalActions.loadCustomerPrices(id), say: text => showToast(text, 'info'), outlet: activeOutletId });
+  const house = useHouseAccounts({ on: !!posSettings?.till?.accounts, customerId: customer?.id ?? null, load: () => terminalActions.loadAccounts(), sales: unsavedRef.current }); // M103 — on account
+  const houseRef = useRef(house); houseRef.current = house;
+  const accountTokenRef = useRef<string | null>(null); // the manager who said yes to going over the limit
+  pricesRef.current = prices;
 
   // Bill splitting
   const [showSplitModal,   setShowSplitModal]   = posStore.slice('showSplitModal', false);
@@ -741,12 +756,12 @@ export default function TerminalPage() {
       terminalActions.loadReceiptTemplates().then(r => r.json()).catch(() => ({ templates: [] })),
       terminalActions.loadSettings().then(r => r.json()).catch(() => ({ settings: null })),
     ]).then(([prod, park, tmplData, settingsData]) => {
-      if (settingsData?.settings || settingsData?.seller) setPosSettings({ ...(settingsData.settings ?? {}), seller: settingsData.seller });
+      if (settingsData?.settings || settingsData?.seller) setPosSettings({ ...(settingsData.settings ?? {}), seller: settingsData.seller, ...(settingsData.till ? { till: settingsData.till } : {}) });
       console.log('[POS perf] products:', (performance.now() - t0Prods).toFixed(2), 'ms');
       // ALWAYS run these — no early returns until after setLoading(false)
       if (prod.business_id) setBusinessId(prod.business_id);
       if (prod.business_name) setBusinessName(prod.business_name);
-      setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod);
+      setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod); pricesRef.current?.take(prod);
       if (prod.terminal_layout) setTerminalLayoutOverride(prod.terminal_layout as TerminalLayout);
 
       const prods: Product[] = prod.products || [];
@@ -966,7 +981,7 @@ export default function TerminalPage() {
     const reread = () => {
       terminalActions.loadSettings()
         .then(r => r.json())
-        .then(d => { if (!cancelled && (d?.settings || d?.seller)) setPosSettings({ ...(d.settings ?? {}), seller: d.seller }); })
+        .then(d => { if (!cancelled && (d?.settings || d?.seller)) setPosSettings({ ...(d.settings ?? {}), seller: d.seller, ...(d.till ? { till: d.till } : {}) }); })
         .catch(() => { /* non-fatal: the till must not care that a backdrop setting is stale */ });
     };
 
@@ -1242,7 +1257,9 @@ export default function TerminalPage() {
   /* ── Customer search ──────────────────────────────────────────── */
   const searchCustomers = useCallback(async (q: string) => {
     if (q.length < 2) { setCustomerResults([]); return; }
-    const r = await terminalActions.searchCustomers(q, businessId);
+    // No signal: the customers with an account are kept on the till, so they can still be found.
+    const r = await terminalActions.searchCustomers(q, businessId).catch(e => { const kept = houseRef.current.find(q); if (!kept.length) throw e; setCustomerResults(kept.map(k => ({ id: k.id, name: k.name, email: null, phone: k.phone, loyalty_points: 0, total_spent: 0 }))); return null; });
+    if (!r) return;
     const d = await r.json();
     setCustomerResults(d.customers || []);
   }, []);
@@ -1389,7 +1406,9 @@ export default function TerminalPage() {
       category_id: i.product.category_id,
       qty: i.qty,
       unit_price: i.unitPrice,
+      ...(prices.alone(i) ? { alone: true } : {}),
     })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [cart]
   );
 
@@ -1616,7 +1635,8 @@ export default function TerminalPage() {
 
   const ringLabel = (code: string) => scaleLabels.handle(code, products, p => { SFX.scan(); void checkAndAddToCart(p); }, text => showToast(text, 'error', false)); // the next scan is the answer, so it goes by itself
 
-  async function checkAndAddToCart(p: Product, fromEl?: HTMLElement | null) {
+  // knownNoOptions: the options sheet has just looked and found none (tapped before the list had loaded).
+  async function checkAndAddToCart(p: Product, fromEl?: HTMLElement | null, knownNoOptions = false) {
     if (!p.is_active) return;
     // Sold out stops a NEW line only. What is already in the cart can always be paid for.
     if (isSoldOut(p)) {
@@ -1641,7 +1661,8 @@ export default function TerminalPage() {
     const __tapT0 = performance.now();
 
     // Check pre-loaded cache — no network needed for most products
-    const cached = modifierCache.current[p.id];
+    // hasVariants: true means "sizes not checked yet", so they are still asked about below.
+    const cached = modifierCache.current[p.id] ?? (knownNoOptions ? { hasModifiers: false, hasVariants: true } : undefined);
     if (cached !== undefined) {
       if (!cached.hasModifiers && !cached.hasVariants) {
         // Cached: no modifiers, no variants — add directly. INSTANT.
@@ -1722,7 +1743,7 @@ export default function TerminalPage() {
       )
       if (activeBatch) {
         setExpiryPrompt({ product_id: p.id, product_name: p.name, existing_batch: activeBatch, mode: 'confirm_existing', pending_date: activeBatch.expiry_date })
-      } else if (isStockTracked(p)) {
+      } else if (isStockTracked(p) && !knownNoOptions) { // a loaded list never asks this either
         setExpiryPrompt({ product_id: p.id, product_name: p.name, existing_batch: null, mode: 'ask_new', pending_date: '' })
       }
     }).catch(() => {})
@@ -1851,7 +1872,7 @@ export default function TerminalPage() {
   }
   /** Stock after a refund, and prices that changed while the till was open (happy hour, a scheduled price). */
   function refreshProducts() {
-    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products?.length) setProducts(d.products); if (d.business_id) { setBusinessType(toBusinessType(d.business_type, d.business_subtype)); rememberKind(d); } }).catch(() => {});
+    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products?.length) setProducts(d.products); if (d.business_id) { setBusinessType(toBusinessType(d.business_type, d.business_subtype)); rememberKind(d); } pricesRef.current?.take(d); }).catch(() => {});
   }
   // POS-1 — the till read its prices once, when it was opened. What is already in the cart keeps its price.
   useEffect(() => {
@@ -1944,6 +1965,7 @@ export default function TerminalPage() {
     } catch { setRegisterError('Failed to open register — check connection'); }
     setOpeningRegister(false);
   }
+  const [closingDay, setClosingDay] = useCloseDay(registerSession); // M34
   async function closeRegister() {
     if (!registerSession) return;
     setClosingRegister(true); setRegisterError(null);
@@ -2014,6 +2036,7 @@ export default function TerminalPage() {
       if (onCard <= 0 || (short > 0 && !restOn)) { setGiftCardError(onCard <= 0 ? 'Check the gift card first.' : `This card is A$${short.toFixed(2)} short. Choose how the rest is paid.`); return; }
       gift = { onCard, rest: restOn === 'cash' ? roundCash(short) : short, restOn };
     }
+    if (payMethod === 'account' && !splitRef.current && !house.account) { alert('Put a customer with an account on this sale first, or choose another way to pay.'); return; }
     const shares = splitRef.current;
     setProcessing(true);
 
@@ -2042,8 +2065,8 @@ export default function TerminalPage() {
     const t0Sale = performance.now();
     const cartSnapshot = [...cart, ...dayCart];
     const customerSnapshot = customer;
-    const shared = (m: 'cash' | 'card') => Math.round(addUp(shares ?? [], x => x.method === m ? x.amount : 0) * 100) / 100;
-    const capturedTotal = shares ? Math.round((shared('cash') + shared('card')) * 100) / 100 : gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
+    const shared = (m: 'cash' | 'card' | 'account') => Math.round(addUp(shares ?? [], x => x.method === m ? x.amount : 0) * 100) / 100;
+    const capturedTotal = shares ? Math.round((shared('cash') + shared('card') + shared('account')) * 100) / 100 : gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
     const capturedChange = change;
     const capturedTip = shares ? addUp(shares, x => x.tip) : gift ? 0 : tipAmt;
     const capturedSplitCash = shares ? shared('cash') : gift ? (gift.restOn === 'cash' ? gift.rest : 0) : parseFloat(splitCash) || 0;
@@ -2102,6 +2125,7 @@ export default function TerminalPage() {
         variant_id: i.variant_id ?? null,
         variant_name: i.variant_name ?? null,
         modifiers: i.modifierDetails?.map(m => ({ id: m.id, name: m.name, price_cents: Math.round(m.price_adjustment * 100) })) ?? [],
+        ...sentPrice(i),
         ...(i.item_notes ? { item_notes: i.item_notes } : {}),
         ...(i.seat ? { seat_number: i.seat } : {}), ...(i.course ? { course: i.course } : {}),
       }))),
@@ -2121,6 +2145,7 @@ export default function TerminalPage() {
       ...(gift ? { gift_card_code: capturedGiftCardCode, gift_card_amount: gift.onCard } : {}),
       ...(gift?.restOn ? { split_payments: [{ method: 'gift_card', amount: gift.onCard }, { method: gift.restOn, amount: gift.rest }] } : {}),
       ...(capturedPayMethod === 'direct_deposit' ? { direct_deposit_ref: capturedDirectDepositRef } : {}),
+      ...(accountTokenRef.current ? { account_manager_token: accountTokenRef.current } : {}),
       ...(shares ? { split_payments: shares.map(x => ({ method: x.method, amount: x.amount, tip: x.tip, reference: x.label, ...(x.prior ? { prior: true } : {}) })) } : {}),
       ...(bill ? { open_bill: { id: bill.id } } : {}),
       ...orderContext,
@@ -2194,6 +2219,8 @@ export default function TerminalPage() {
       ...(shares ? { shares } : {}),
       ...(bill ? { bill_id: bill.id } : {}),
     });
+    { const on = onAccountCents({ payment_method: capturedPayMethod, total: capturedTotal, ...(shares ? { shares } : {}) }); if (on > 0 && customerSnapshot) house.sold(customerSnapshot.id, on, capturedIdempotencyKey); accountTokenRef.current = null; if (capturedPayMethod === 'account') setPayMethod('card'); } // the next customer does not start on somebody's account
+    sayBigDiscount(cartSnapshot, manualDiscountAmt);
     hw.sold({ id: receiptId, total_amount: capturedTotal, tip_total: capturedTip, payment_method: capturedPayMethod, sale_number: '…', served_by: capturedServedBy, created_at: new Date().toISOString(), cartSnapshot, customerSnapshot,
       ...(capturedPayMethod === 'cash' ? { cash_tendered: capturedTendered, change_given: capturedChange } : {}) },
       capturedPayMethod === 'cash' || (capturedPayMethod === 'split' && capturedSplitCash > 0));
@@ -2326,6 +2353,12 @@ export default function TerminalPage() {
   /* ── Session gate — must open register before using terminal ─── */
   const wide = useWide(1000); // TILL-NEXT
   const scanView = !foodVenue && wide && currentLayout === 'search-first'; // TILL-NEXT — a shop's scan screen: the sale is in the middle
+  // M34 — instead of the till, not on top of it: closing the register takes the till off the screen, and the page to read has to stay.
+  // The two bars send what this till keeps; they stay, so the closing goes out too.
+  if (closingDay) return <><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /><RegisterBar register={registerRef.current} /><CloseDay register={closingDay} businessId={businessId} staff={{ id: posUserId, name: servedBy || null }} items={products} outbox={registerRef.current!}
+    onTables={() => { setClosingDay(null); if (bills.on) bills.setSheet({ view: 'list' }); }} onLeave={() => setClosingDay(null)}
+    onClosed={kept => { setClosingFloat(''); if (kept) setRegisterSession(registerRef.current!.now<RegisterSession>(registerSession)); else void loadRegister(); }} /></>;
+
   if (!registerLoading && !registerIsOpen) {
     return (
       <div className="till-next" style={{ height: '100%', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden' }}>
@@ -2402,6 +2435,7 @@ export default function TerminalPage() {
                       </div>
                       <div className="cart-line-info">
                         <div className="cart-line-name">{item.label ?? item.product.name}</div>
+                        {item.price_why && <div data-added="ms-price" style={{ fontSize: 13, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>{item.price_why}, was A${(item.price_base ?? 0).toFixed(2)}{item.qty > 1 ? ' each' : ''}</div>}
                         {item.item_notes && <div data-added="pos-1" style={{ fontSize: 13, color: 'var(--violet)', overflowWrap: 'anywhere' }}>{item.item_notes}</div>}
                         {(item.seat || item.course) && <div data-added="pos-2" style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}>{[item.course ? 'Course ' + item.course : '', item.seat ? 'Seat ' + item.seat : ''].filter(Boolean).join(', ')}</div>}
                         <div className="cart-line-meta">
@@ -2662,8 +2696,8 @@ export default function TerminalPage() {
             {dayExtra.map(l => <p key={l.name} className="tn-extra">{l.name}: ${l.amount.toFixed(2)}, included</p>)}
             {(surchargeAmt > 0 || trainingMode || loyaltyPoints > 0) && <p className="tn-extra">{[trainingMode && 'Training, nothing is recorded', surchargeAmt > 0 && `Includes surcharge ${surchargeRules.find(r => r.is_active)?.amount_type === 'percent' ? `${surchargeRules.find(r => r.is_active)?.amount}% ` : ''}$${surchargeAmt.toFixed(2)}`, loyaltyPoints > 0 && `Earns ${loyaltyPoints} points`].filter(Boolean).join('. ')}</p>}
             <div role="group" aria-label="How they are paying" className="tn-seg">
-              {PAY_WAYS.filter(m => m.id !== 'preload' || (customer && (customer.preload_balance ?? 0) > 0)).map(m => (
-                <button key={m.id} aria-pressed={payMethod === m.id} onClick={() => setPayMethod(m.id)}>{m.label}</button>
+              {PAY_WAYS.filter(m => (m.id !== 'preload' || (customer && (customer.preload_balance ?? 0) > 0)) && (m.id !== 'account' || house.account)).map(m => (
+                <button key={m.id} aria-pressed={payMethod === m.id} onClick={() => setPayMethod(m.id)}>{m.id === 'gift_card' && posSettings?.till?.deposits ? 'Gift card, deposit' : m.label}</button>
               ))}
             </div>
 
@@ -2736,6 +2770,7 @@ export default function TerminalPage() {
 
               {payMethod === 'gift_card' && (
                 <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:16, width:300 }}>
+                  {posSettings?.till?.deposits && <BookingDepositPick chosen={giftCardCode} onPick={(code, left) => { setGiftCardCode(code); setGiftCardBalance(left); setGiftCardError(''); }} />}
                   <div style={{ width:'100%' }}>
                     <div style={{ fontSize: 13, fontWeight:700, color:'var(--text-secondary)', marginBottom:6, textTransform:'none', letterSpacing: 0 }}>Gift card code</div>
                     <div style={{ display:'flex', gap:8 }}>
@@ -2804,6 +2839,7 @@ export default function TerminalPage() {
                   </button>
                 </div>
               )}
+              {payMethod === 'account' && <HouseAccountPay house={house} total={roundedTotal} busy={processing} onPay={t => { accountTokenRef.current = t; processSale(); }} />}
               {payMethod === 'direct_deposit' && (
                 <div style={{ display:'flex', flexDirection:'column', gap:16, width:300 }}>
                   <div style={{ fontSize:13, color:'var(--text-secondary)', textAlign:'center' }}>Record a direct deposit / bank transfer payment</div>
@@ -2848,7 +2884,7 @@ export default function TerminalPage() {
               <p>
                 {showReceipt.is_training
                   ? 'Not recorded. Training mode is on.'
-                  : `${(showReceipt.cartSnapshot ?? []).reduce((s: number, i: CartItem) => i.product.sku === DAY_SKU ? s : s + i.qty, 0)} items, ${showReceipt.payment_subtype ? tenderLabel(showReceipt.payment_subtype).toLowerCase() : showReceipt.payment_method ?? 'card'}. Receipt R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
+                  : `${(showReceipt.cartSnapshot ?? []).reduce((s: number, i: CartItem) => i.product.sku === DAY_SKU ? s : s + i.qty, 0)} items, ${showReceipt.payment_subtype && showReceipt.payment_method !== 'split' ? tenderLabel(showReceipt.payment_subtype).toLowerCase() : showReceipt.payment_method ?? 'card'}. Receipt R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
               </p>
             </div>
             {Number(showReceipt.change_shown) > 0 && <div className="tn-change"><span>Change to give</span><strong>${Number(showReceipt.change_shown).toFixed(2)}</strong></div>}
@@ -3019,7 +3055,7 @@ export default function TerminalPage() {
                   setCart(c => c.map(i => ({
                     ...i,
                     // A markdown on one category took its discount off everything in the cart.
-                    discount_percent: !eodMarkdown!.category_id || i.product.category_id === eodMarkdown!.category_id ? Math.max(i.discount_percent ?? 0, eodMarkdown!.discount_pct) : i.discount_percent,
+                    discount_percent: prices.alone(i) ? i.discount_percent : !eodMarkdown!.category_id || i.product.category_id === eodMarkdown!.category_id ? Math.max(i.discount_percent ?? 0, eodMarkdown!.discount_pct) : i.discount_percent,
                   })));
                 }}
                 style={{ padding:'4px 12px', borderRadius:7, border:'none', background:'#F59E0B', color:'#000', fontSize: 13, fontWeight:600, cursor:'pointer', fontFamily:'inherit', whiteSpace:'nowrap' }}>
@@ -3494,6 +3530,7 @@ export default function TerminalPage() {
                     outsideFood={!foodVenue}
                     takenOff={takenOffRef.current}
                     cart={cartForDiscount}
+                    customerId={customer?.id ?? null}
                     appliedDiscounts={allDiscounts}
                     onApply={d => setAppliedDiscounts(prev => prev.some(x => x.promotion_id === d.promotion_id) ? prev : [...prev, d])}
                     onRemove={pid => { if (pid.startsWith('loyalty-redeem-')) setPendingRedemption(null); setAppliedDiscounts(prev => prev.filter(x => x.promotion_id !== pid)); }}
@@ -3567,7 +3604,7 @@ export default function TerminalPage() {
                       )}
                       {scanView && registerIsOpen && (
                         <div role="group" aria-label="How they are paying" className="tn-seg" style={{ marginBottom: 12 }}>
-                          {PAY_WAYS.filter(m => m.id !== 'preload' || (customer && (customer.preload_balance ?? 0) > 0)).map(m => <button key={m.id} aria-pressed={payMethod === m.id} onClick={() => setPayMethod(m.id)}>{m.label}</button>)}
+                          {PAY_WAYS.filter(m => (m.id !== 'preload' || (customer && (customer.preload_balance ?? 0) > 0)) && (m.id !== 'account' || house.account)).map(m => <button key={m.id} aria-pressed={payMethod === m.id} onClick={() => setPayMethod(m.id)}>{m.id === 'gift_card' && posSettings?.till?.deposits ? 'Gift card, deposit' : m.label}</button>)}
                         </div>
                       )}
                       <div className="cart-action">
@@ -3996,6 +4033,7 @@ export default function TerminalPage() {
             </div>
             <div className="px-6 py-5 space-y-4">
               {bills.on && <OpenBillsAtClose />}
+              <button type="button" data-added="m34" onClick={() => { setShowCloseModal(false); setClosingDay(registerSession); }} style={{ width: '100%', minHeight: 44, borderRadius: 12, border: '1px solid var(--border-default)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 15, fontWeight: 600, cursor: 'pointer' }}>Close the day step by step</button>
               <div>
                 <label className="text-xs font-medium text-gray-500 block mb-1.5">Closing float counted (A$)</label>
                 <input type="number" min="0" step="0.01" value={closingFloat}
@@ -4243,7 +4281,8 @@ export default function TerminalPage() {
           cartItems={[...cart, ...dayCart].map(i => ({ id: i.product.id, product_name: i.label ?? i.product.name, quantity: i.qty, unit_price: i.unitPrice, line_total: +(i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100)).toFixed(2) }))}
           tips={tips.on}
           onSaved={() => { setShowSplitModal(false); setCart([]); }}
-          onPay={shares => { splitRef.current = [...paidBefore(), ...shares]; setShowSplitModal(false); processSale(); }}
+          house={house}
+          onPay={(shares, token) => { accountTokenRef.current = token ?? null; splitRef.current = [...paidBefore(), ...shares]; setShowSplitModal(false); processSale(); }}
           onClose={() => setShowSplitModal(false)}
         />
       )}
@@ -4640,6 +4679,11 @@ export default function TerminalPage() {
           basePrice={Number(modifierPicker.product.price) || 0}
           initialGroups={modifierPicker.prefetchedGroups}
           onCancel={() => setModifierPicker(null)}
+          onNoOptions={() => {
+            const p = modifierPicker.product;
+            setModifierPicker(null);
+            void checkAndAddToCart(p, null, true);
+          }}
           onConfirm={(selections, unitPrice, notes) => {
             const line: CartItem = {
               product: modifierPicker.product,
@@ -4650,8 +4694,8 @@ export default function TerminalPage() {
               ...(notes.trim() ? { item_notes: notes.trim() } : {}),
             };
             // The same drink twice is one line of two: two lines with one key could not be changed apart.
-            setCart(c => c.some(i => cartKey(i) === cartKey(line) && i.unitPrice === unitPrice)
-              ? c.map(i => cartKey(i) === cartKey(line) && i.unitPrice === unitPrice ? { ...i, qty: i.qty + 1 } : i) : [...c, line]);
+            setCart(c => c.some(i => cartKey(i) === cartKey(line) && (i.price_base ?? i.unitPrice) === unitPrice)
+              ? c.map(i => cartKey(i) === cartKey(line) && (i.price_base ?? i.unitPrice) === unitPrice ? { ...i, qty: i.qty + 1 } : i) : [...c, line]);
             setModifierPicker(null);
           }}
         />
@@ -4670,6 +4714,7 @@ export default function TerminalPage() {
             setCart(c => c.map((l, i) => i === idx ? {
               ...l,
               unitPrice: newPrice,
+              ...prices.typed(),
             } : l));
             terminalActions.recordPriceOverride({
                 product_id: priceOverride.line.product.id,

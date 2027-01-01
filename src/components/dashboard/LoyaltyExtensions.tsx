@@ -1,4 +1,5 @@
 'use client'
+import PriceOrder from '@/components/pos/PriceOrder'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState } from 'react'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
@@ -569,7 +570,7 @@ export function MemberPricingSection() {
           style={{ width: 120, padding: '8px 10px', borderRadius: 8, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(127,184,151,0.2)', color: '#fff', fontSize: 13, fontFamily: 'inherit' }} />
         <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>% off every sale</span>
       </div>
-      <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', marginTop: 8 }}>Won&apos;t stack with another promotion — the customer gets whichever is set, never both.</p>
+      <PriceOrder />
       {msg && <p style={{ fontSize: 11, color: msg === 'Saved' ? '#7FB897' : '#EF4444', marginTop: 6 }}>{msg === 'Saved' ? '✓ Saved' : msg}</p>}
     </div>
   )

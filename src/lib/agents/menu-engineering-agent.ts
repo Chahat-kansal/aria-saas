@@ -1,3 +1,4 @@
+import { offerBlocked } from '@/lib/promotions/promo-check-load'
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { BaseAgent } from './base-agent'
@@ -437,6 +438,7 @@ export class MenuEngineeringAgent extends BaseAgent {
             reasoning: 'velocity ' + dog.velocity_vs_avg.toFixed(2) + 'x avg, BCG=dog, hiding to reduce menu confusion',
           })).error)
           // Clearance promotion
+          if (await offerBlocked(business_id, { product_ids: [dog.product.id], percent_off: 20 })) continue // MB6 — sold out, or already on an offer
           const { error: promoErr } = await supabaseAdmin.from('pos_promotions').insert({
             business_id,
             name: 'Clearance — ' + dog.product.name,

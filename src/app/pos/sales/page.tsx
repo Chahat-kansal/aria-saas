@@ -1,4 +1,6 @@
 'use client';
+import MadeFoodNote from '@/components/recipes/MadeFoodNote'
+import { announce } from '@/lib/pos/announce';
 import { useState, useEffect } from 'react';
 import { currentTillUserId } from '@/lib/pos/till-user';
 
@@ -49,6 +51,7 @@ export default function SalesPage() {
     const d = await res?.json().catch(() => null);
     if (!res?.ok) { setProblem(d?.error ?? 'The sale was not voided. Please try again.'); return; }
     if (Array.isArray(d?.warnings) && d.warnings.length) setProblem(d.warnings.join(' '));
+    announce({ kind: 'void' });
     setSales(ss => ss.map(s => s.id === id ? { ...s, status: 'voided' } : s));
     if (selected?.id === id) setSelected(s => s ? { ...s, status: 'voided' } : null);
   };
@@ -106,6 +109,7 @@ export default function SalesPage() {
                       style={{ fontSize: 18, background: 'none', border: 'none', color: C.muted, cursor: 'pointer', lineHeight: 1 }}>×</button>
                   </div>
                 </div>
+                {selected.status === 'completed' && <MadeFoodNote color={C.muted} />}
                 {problem && <p role="alert" style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', fontSize: 12 }}>{problem}</p>}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
                   {[

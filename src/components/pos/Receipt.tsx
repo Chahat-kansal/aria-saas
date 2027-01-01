@@ -88,6 +88,8 @@ export interface ReceiptSettings {
   business_website?: string;
   /** The business profile, for what receipt settings leave empty. */
   seller?: Seller | null;
+  /** MS-BOOK — what this shop has switched on, for the till. */
+  till?: { accounts?: boolean; deposits?: boolean };
 }
 
 /** The picture the owner typed in for receipts, else the shop's own logo in black and white. */

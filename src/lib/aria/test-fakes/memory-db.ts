@@ -65,7 +65,7 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
         const one = (r: Row, p: string): boolean => {
           if (p.startsWith('and(')) return p.slice(4, -1).split(',').every(x => one(r, x))
           const [c, o, ...rest] = p.split('.'), v = rest.join('.')
-          return o === 'is' ? r[c] == null : o === 'lte' ? String(r[c] ?? '') <= v : String(r[c]) === v
+          return o === 'is' ? r[c] == null : o === 'lte' ? String(r[c] ?? '') <= v : o === 'in' ? v.slice(1, -1).split(',').includes(String(r[c])) : String(r[c]) === v
         }
         tests.push(r => parts.some(p => one(r, p))); return q
       },

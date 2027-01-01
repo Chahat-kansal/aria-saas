@@ -1,4 +1,6 @@
 'use client';
+import MadeFoodNote from '@/components/recipes/MadeFoodNote'
+import { announce } from '@/lib/pos/announce';
 import { useState } from 'react';
 import { currentTillUserId } from '@/lib/pos/till-user';
 
@@ -45,7 +47,7 @@ export default function VoidPage() {
         body: JSON.stringify({ reason: reason || 'Operator void', pos_user_id: currentTillUserId() }), // SCAM-FIX-1 P6
       });
       const d = await res.json();
-      if (res.ok) { setDone(true); }
+      if (res.ok) { announce({ kind: 'void' }); setDone(true); }
       else { setError(d.error ?? d.message ?? 'Void failed — please try again.'); }
     } catch { setError('Connection error.'); }
     setProcessing(false);
@@ -116,6 +118,8 @@ export default function VoidPage() {
               <p style={{ fontSize: 13, color: '#EF4444', fontWeight: 600, marginBottom: 6 }}>This will void the entire sale</p>
               <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>All tracked inventory will be automatically restored. This action is logged and cannot be undone from the UI.</p>
             </div>
+
+            <MadeFoodNote />
 
             <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>Reason (optional)</label>
             <input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Customer changed mind, entry error…"

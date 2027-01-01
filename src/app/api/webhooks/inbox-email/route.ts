@@ -10,6 +10,7 @@ import { businessForEmail } from '@/lib/inbox/resolve'
 import { ingestInbound } from '@/lib/inbox/ingest'
 import { afterCustomerMessage } from '@/lib/inbox/after-ingest'
 import { parseEmailAddress } from '@/lib/inbox/pure'
+import { takeEmailBills, type Kept } from '@/lib/inventory/email-bills-store'
 
 /**
  * INBOX-1 P1 — CUSTOMER email into the shared inbox (Resend inbound, `email.received`).
@@ -22,7 +23,7 @@ import { parseEmailAddress } from '@/lib/inbox/pure'
  * still filed (a person can read it) but is never auto-answered.
  */
 type Mail = {
-  from?: string; to?: string[] | string; cc?: string[] | string | null; subject?: string; text?: string | null; html?: string | null
+  from?: string; reply_to?: string[] | string | null; to?: string[] | string; cc?: string[] | string | null; subject?: string; text?: string | null; html?: string | null
   message_id?: string | null; attachments?: Array<{ filename?: string; content_type?: string }> | null
   authentication?: { spf?: string; dkim?: string; dmarc?: string } | null
 }
@@ -54,11 +55,15 @@ async function _POST(req: Request) {
       if (!sender.email.includes('@')) return
       const text = newEmailText(mail.text ?? (mail.html ?? '').replace(/<[^>]+>/g, ' ')) || (mail.subject ?? '')
       const files = (mail.attachments ?? []).map(a => a.filename).filter(Boolean)
+      // MS-MONEY (V6) — the files are kept, and a supplier's bill goes to the Receipt Scan list. A failure here never loses the message.
+      const trusted = emailAuthenticated(mail.authentication)
+      const took: Kept | null = files.length ? await takeEmailBills({ businessId, emailId, from: sender.email.toLowerCase(), replyTo: parseEmailAddress(list(mail.reply_to)[0] ?? '').email || null, subject: mail.subject ?? '', authenticated: trusted }, apiKey).catch((e: Error) => { console.error('[inbox-email] files not kept:', e.message); return null }) : null
+      const kept = !took ? '' : [took.waiting ? `${took.waiting} ${took.waiting === 1 ? 'bill is' : 'bills are'} waiting for you in Receipt Scan.` : '', ...took.refused.map(r => `Not kept: ${r}.`)].filter(Boolean).join(' ')
       await ingestInbound({
         businessId, channel: 'email', address: sender.email, name: sender.name,
-        text: files.length ? `${text}\n\n[${files.length} attachment${files.length > 1 ? 's' : ''} in the original email: ${files.join(', ')}]` : text,
+        text: files.length ? `${text}\n\n[${files.length} attachment${files.length > 1 ? 's' : ''} in the original email: ${files.join(', ')}]${kept ? ' ' + kept : ''}` : text,
         subject: mail.subject ?? null, externalId: mail.message_id ?? emailId,
-        trusted: emailAuthenticated(mail.authentication),
+        trusted,
       }, { afterIngest: afterCustomerMessage })
     } catch (e) { console.error('[inbox-email] failed:', (e as Error).message) }
   })())

@@ -7,12 +7,16 @@ import { computeSaleTax, type TaxableLine } from '@/lib/pos/tax-engine'
 import { logger } from '@/lib/observability/logger'
 import { recordSaleMovements, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
+import { fractionsOn, takeIngredients } from '@/lib/inventory/recipe-stock'
 import { fireKdsTickets } from '@/lib/pos/kds-fire'
 import { isStockTracked } from '@/lib/products/availability'
 import { cannotPay, chargeGiftCard, cleanCode, findGiftCard, type GiftCardRow } from '@/lib/pos/gift-card'
 import { creditNoteProblem, findCreditNote, moveCreditNote } from '@/lib/pos/credit-note'
 import { spendPreload } from '@/lib/loyalty/preload'
-import { isCreditNoteCode, saleMethod } from '@/lib/pos/tenders'
+import { tendersOf, type RefundSaleRow } from '@/lib/pos/refund-math'
+import { isCreditNoteCode, isDepositCode, saleMethod } from '@/lib/pos/tenders'
+import { spendDeposit } from '@/lib/bookings/deposit-store'
+import { cannotCharge, chargeSale } from '@/lib/accounts/ledger'
 import { nameWithoutOptions, optionTexts } from '@/lib/pos/kitchen-text'
 import { DAY_SKU, addUp, netLines } from '@/lib/pos/sale-lines'
 import { backToBill, BillRefused, FINAL_LINE_NO, fireLines, idFrom, isUuid, keepTheRest, openBillOnTable, readBillToPay, turnIntoSale, type Settling } from '@/lib/pos/open-bills'
@@ -130,6 +134,8 @@ export interface CreateSaleParams {
   openBill?: { id: string } | null
   /** POS-2 — a finished layby: the goods were put aside when it began, so today's shelf count does not refuse them. */
   setAside?: boolean
+  /** M103 — paid 'account' over the limit: the manager who said yes at the till. */
+  accountApprovedBy?: string | null
 }
 
 export interface CreateSaleResult {
@@ -278,10 +284,11 @@ async function computeTax(
   }
 }
 
-type Prepaid = { businessId: string; saleId: string; giftCard: GiftCardRow | null; noteCode: string | null; amount: number; customerId: string | null; onAccount: number; staff: string | null }
+type Prepaid = { businessId: string; saleId: string; giftCard: GiftCardRow | null; noteCode: string | null; /** M198 — BD-… */ depositCode?: string | null; amount: number; customerId: string | null; onAccount: number; staff: string | null }
 async function takePrepaid(supabase: ReturnType<typeof createServerSupabaseClient>, p: Prepaid): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   if (p.giftCard) return chargeGiftCard(supabase, { businessId: p.businessId, card: p.giftCard, saleId: p.saleId, amount: p.amount, staff: p.staff })
   if (p.noteCode) return moveCreditNote(supabase, { businessId: p.businessId, code: p.noteCode, forId: p.saleId, amount: p.amount, note: 'Spent on the till' })
+  if (p.depositCode) return spendDeposit(p.businessId, p.depositCode, p.saleId, Math.round(p.amount * 100))
   if (p.onAccount > 0) {
     // Row-locked in the database and recorded against the sale, so a second call for this sale takes nothing.
     try { await spendPreload(p.businessId, String(p.customerId), p.onAccount, p.saleId) }
@@ -327,6 +334,15 @@ async function writeBillPayments(params: CreateSaleParams, saleId: string): Prom
     if (missing.length > 0) { const { error } = await supabaseAdmin.from('pos_sale_payments').insert(missing); if (error) return error.message }
     return null
   } catch (e) { return (e as Error).message }
+}
+
+/** M103 — a sale paid "On account", or the part of a split one that is, goes on the customer's ledger, once for each sale. Returns what went wrong, or null. */
+async function putOnAccount(params: CreateSaleParams, sale: Record<string, unknown>): Promise<string | null> {
+  const onIt = sale.payment_subtype === 'account' && sale.customer_id ? tendersOf(sale as unknown as RefundSaleRow, []).account ?? 0 : 0; if (!(onIt > 0)) return null
+  try {
+    await chargeSale(params.businessId, { saleId: String(sale.id), customerId: String(sale.customer_id), cents: Math.round(onIt * 100), saleNumber: (sale.sale_number as string | null) ?? null, approvedBy: params.accountApprovedBy ?? null, late: !!params.synced, user: params.userId })
+    return null
+  } catch (e) { logger.error('createSale account charge not written', { businessId: params.businessId, saleId: String(sale.id), error: (e as Error).message }); return 'The sale is saved, but it is not on the customer’s account yet. Trying again.' }
 }
 
 /** TILL-FIX-1 P3 — a write this recent may still be running; the retry is told to come back, not to repair it. */
@@ -382,11 +398,13 @@ export async function createSale(
         const charged = await takePrepaid(supabase, {
           businessId, saleId: String(existing.id), amount: onCard, staff: existing.served_by ?? null, customerId: existing.customer_id ?? null, onAccount: onAcct,
           noteCode: onCard > 0 && isCreditNoteCode(existing.gift_card_code) ? String(existing.gift_card_code) : null,
+          depositCode: onCard > 0 && isDepositCode(existing.gift_card_code) ? String(existing.gift_card_code) : null,
           giftCard: onCard > 0 && existing.gift_card_id ? { id: String(existing.gift_card_id), code: existing.gift_card_code ?? null, balance: null, is_active: null, expires_at: null } : null,
         })
         if (!charged.ok) return { sale: null, error: charged.error, status: charged.status, voided: false }
       }
       done ??= await writeBillPayments(params, String(existing.id))
+      done ??= await putOnAccount(params, existing)
       return done ? { sale: null, error: done, status: 500, voided: false } : { sale: existing, error: null, status: 200, voided: false }
     }
     if (existing) {
@@ -429,11 +447,14 @@ export async function createSale(
         const charged = await takePrepaid(supabase, {
           businessId, saleId: String(existing.id), amount: gift, staff: existing.served_by ?? null, customerId: existing.customer_id ?? null, onAccount: onAcct,
           noteCode: gift > 0 && isCreditNoteCode(existing.gift_card_code) ? String(existing.gift_card_code) : null,
+          depositCode: gift > 0 && isDepositCode(existing.gift_card_code) ? String(existing.gift_card_code) : null,
           giftCard: gift > 0 && existing.gift_card_id ? { id: String(existing.gift_card_id), code: existing.gift_card_code ?? null, balance: null, is_active: null, expires_at: null } : null,
         })
         if (!charged.ok) return { sale: null, error: charged.error, status: charged.status, voided: false }
       }
 
+      const owing = existing.status === 'completed' ? await putOnAccount(params, existing) : null
+      if (owing) return { sale: null, error: owing, status: 500, voided: false }
       logger.info('createSale idempotent replay', { businessId, saleId: existing.id, idempotencyKey: params.idempotencyKey })
       return { sale: existing, error: null, status: 200, voided: false }
     }
@@ -507,11 +528,15 @@ export async function createSale(
   let giftCard: GiftCardRow | null = null
   const giftAmount = Number(params.giftCard?.amount) || 0
   const noteCode = params.giftCard?.code && giftAmount > 0 && isCreditNoteCode(params.giftCard.code) ? cleanCode(params.giftCard.code) : null
+  const depositCode = params.giftCard?.code && giftAmount > 0 && isDepositCode(params.giftCard.code) ? cleanCode(params.giftCard.code) : null
   if (noteCode) {
     const found = await findCreditNote(supabase, businessId, noteCode)
     if (found.error) return { sale: null, error: found.error, status: 500, voided: false }
     const no = creditNoteProblem(found.note, giftAmount)
     if (no) return { sale: null, error: no, status: 402, voided: false }
+  } else if (depositCode) {
+    const no = await spendDeposit(businessId, depositCode, null, Math.round(giftAmount * 100))
+    if (!no.ok) return { sale: null, error: no.error, status: no.status, voided: false }
   } else if (params.giftCard?.code && giftAmount > 0) {
     const found = await findGiftCard(supabase, businessId, params.giftCard.code)
     if (found.error) return { sale: null, error: found.error, status: 500, voided: false }
@@ -524,12 +549,19 @@ export async function createSale(
   const onAccount = params.paymentMethod === 'preload' ? Number(params.totalAmount) || 0 : 0
   if (onAccount > 0 && !params.customerId) return { sale: null, error: 'Store credit needs a customer on the sale.', status: 402, voided: false }
 
+  const someOnAccount = params.paymentMethod === 'account' || !!params.splitPayments?.some(s => s.method === 'account')
+  if (someOnAccount) {
+    const no = await cannotCharge(businessId, params.customerId)
+    if (no) return { sale: null, error: no, status: 400, voided: false }
+  }
+
   const salePayload: Record<string, unknown> = {
     business_id: businessId,
     sale_number: saleNumber,
     customer_id: params.customerId || null,
     session_id: openSession?.id || null,
     ...saleMethod(params.paymentMethod),
+    ...(someOnAccount ? { payment_subtype: 'account' } : {}),
     subtotal: +Number(params.subtotal ?? 0).toFixed(2),
     // POS-1 — computeTax() always answers now. Its 0 is a real 0 (GST-free, tax-exempt customer, a bill a
     // reward paid for); it used to be read as "unknown" and replaced with 10%.
@@ -659,9 +691,9 @@ export async function createSale(
 
   // The money itself. Every one of these takes it once per sale, or not at all: a balance that cannot pay
   // means the sale did not happen, and the till is told why.
-  if (giftCard || noteCode || onAccount > 0) {
+  if (giftCard || noteCode || depositCode || onAccount > 0) {
     const charged = await takePrepaid(supabase, {
-      businessId, saleId: String(sale.id), giftCard, noteCode, amount: giftAmount, customerId: params.customerId ?? null, onAccount, staff: params.servedBy ?? null,
+      businessId, saleId: String(sale.id), giftCard, noteCode, depositCode, amount: giftAmount, customerId: params.customerId ?? null, onAccount, staff: params.servedBy ?? null,
     })
     if (!charged.ok) {
       const { error: voidErr } = await undoSale('system:prepaid_not_charged')
@@ -676,7 +708,7 @@ export async function createSale(
     const failed = await writeBillPayments(params, String(sale.id))
     if (failed) {
       // Nothing was written (one statement). With a card already charged the sale stands and the retry adds the payment.
-      if (!giftCard && !noteCode && !onAccount) { const { error: e } = await undoSale('system:bill_payment_not_written'); if (e) logger.error('createSale could not reopen a bill', { businessId, saleId: sale.id, error: e.message }) }
+      if (!giftCard && !noteCode && !depositCode && !onAccount) { const { error: e } = await undoSale('system:bill_payment_not_written'); if (e) logger.error('createSale could not reopen a bill', { businessId, saleId: sale.id, error: e.message }) }
       logger.error('createSale bill payment not written', { businessId, saleId: sale.id, error: failed })
       return { sale: null, error: failed, status: 500, voided: false }
     }
@@ -770,6 +802,8 @@ export async function createSale(
         })
         if (kdsErr) logger.error('createSale kitchen order not written', { businessId, saleId: sale.id, error: kdsErr.message })
       }
+      // M123 — once stock holds fractions: in the recipe's own units, one read for the whole sale. Off = the step below, unchanged.
+      if (fractionsOn()) { await takeIngredients(businessId, String(sale.id), saleOutletId, items.filter(i => catalogueId(i.product_id))); return }
       for (const item of items) {
         if (!catalogueId(item.product_id)) continue
         const { data: recipe } = await supabase.from('recipes')
@@ -825,6 +859,10 @@ export async function createSale(
     try { await keepTheRest(businessId, sale, bill.before, items, 'lines') }
     catch (e) { logger.error('createSale: the rest of a bill was not moved, the till will ask again', { businessId, saleId: sale.id, error: (e as Error).message }); return { sale: null, error: 'The bill is saved, but its unpaid items are not yet. Trying again.', status: 500, voided: false } }
   }
+
+  // M103 — what the customer now owes. Last, like the step above: if it cannot be written the sale stands, the till asks again, and only this is done.
+  const owing = await putOnAccount(params, sale)
+  if (owing) return { sale: null, error: owing, status: 500, voided: false }
 
   // BRAIN-1 P1 — refresh the business snapshot AFTER the sale is written. waitUntil: the sale's
   // response never waits for it (the sale path is sacred). Debounced inside (30 s) and never throws;
