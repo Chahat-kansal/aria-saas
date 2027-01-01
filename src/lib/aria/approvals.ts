@@ -15,6 +15,9 @@ export type { Approval, Approvals } from './approvals-shared'
 const CARRIED = new Set(['connector_write', 'connector_read'])
 const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
 
+/** What a yes does, in words. The approve page says the same. */
+export const onYes = (kind: unknown): string => kind === 'refund_owed' ? 'Approve sends this money back to the customer’s card now.' : kind === 'supplier_payment_details_changed' ? 'Approve only after you’ve phoned them on a number you already had. Aria then treats these as their details.' : CARRIED.has(String(kind)) ? 'Aria does this when you approve.' : 'Approving records your yes. You still do it yourself.'
+
 /** Pure: rows of both queues → the list, repeats folded, urgent first, then newest. */
 export function mergeApprovals(decisions: Array<Record<string, unknown>>, ideas: Array<Record<string, unknown>>, older: number): Approvals {
   const by = new Map<string, Approval>()
@@ -32,7 +35,7 @@ export function mergeApprovals(decisions: Array<Record<string, unknown>>, ideas:
     // "$-125.50 waiting" on the founder's phone.
     amount_cents: r.kind === 'hypothesis' || r.amount_cents === null || r.amount_cents === undefined ? null : Number(r.amount_cents),
     needs_stepup: r.requires_stepup === true, urgent: r.priority === 'urgent', created_at: String(r.created_at),
-    on_yes: r.kind === 'refund_owed' ? 'Approve sends this money back to the customer’s card now.' : r.kind === 'supplier_payment_details_changed' ? 'Approve only after you’ve phoned them on a number you already had. Aria then treats these as their details.' : CARRIED.has(String(r.kind)) ? 'Aria does this when you approve.' : 'Approving records your yes. You still do it yourself.',
+    on_yes: onYes(r.kind),
   }, String(r.id))
   for (const r of [...ideas].sort(newest)) add({
     queue: 'idea', sort: 'Ideas', title: text(r.title) ?? 'An idea is waiting', detail: text(r.recommendation), amount_cents: null,

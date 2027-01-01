@@ -29,3 +29,15 @@ Branch ms-net, not pushed. No database change, no model call, nothing sent, char
 - What Aria has no record of says "Not recorded", and is listed at the end, off the printed page, so the owner can add their own. If any part cannot be read, no page is shown.
 - Left out: card details, the customer's phone and email, their other orders, and the address unless it was a delivery.
 - Invoices and booking deposits get their own facts. For a payment link, gift card or top-up Aria holds little more than the payment, and the page says so.
+
+**M188, approve from a link**
+- Rules & alerts, "Approve from a link". Off until the owner turns it on; turning it off also stops links already sent.
+- Each hour, outside quiet hours, one message for one decision by the owner's linked text or WhatsApp, or by email if neither went. At most 3 an hour and 8 a day. Never sent twice.
+- The link works for 2 hours and once. It is signed over the title, words, lines and amount, so if any of those change it stops working.
+- Opening it does nothing. The secret part is after a #, so a link preview or mail scanner never receives it; only a press on the page approves.
+- Money, pay, bank details, prices, bills, refunds, security and anything Aria carries out itself say "sign in".
+- **Found and fixed:** a YES by text could mark a connected-app request as approved while nothing was carried out. It now asks for the app, by the same rule (`src/lib/decisions/link-rule.ts`). The labels in Rules & alerts were almost invisible on a phone.
+
+**Proof:** the real app on the pretend shop at 384 wide (`scripts/phone-pass/net-flow.mjs`), pictures looked at. Nine deliberate breaks each turned a test red. Not proved: a real text or email arriving, a real Xero or Kounta sign-in, a real dispute.
+
+**A person must check:** that ARIA_MASTER_ENCRYPTION_KEY is set in Vercel as 64 or more hex characters. If it is not, no new service can be connected, and the page will say so.

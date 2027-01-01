@@ -27,7 +27,7 @@ import { inQuietHours } from './schedule'
 
 export const CHANNELS = ['push', 'email', 'sms', 'whatsapp'] as const
 export type Channel = (typeof CHANNELS)[number]
-export type DeliveryKind = 'brief' | 'nudge' | 'recap' | 'job'
+export type DeliveryKind = 'brief' | 'nudge' | 'recap' | 'job' | 'approve'
 
 export interface PendingCode { h: string; kind: 'decision'; ref: string; exp: string; ch: Channel }
 
@@ -39,6 +39,8 @@ export interface ChannelPrefs {
   quiet: { start: number; end: number }
   brief: { on: boolean; hour: number }
   nudges: { on: boolean }
+  /** M188 — a signed link to approve one thing without opening the app. Off until the owner turns it on. */
+  approve_links: { on: boolean }
   recap: { on: boolean; weekday: number; hour: number }
   /** One-time codes for "reply YES 4821" — hashed, 24h, at most 20 kept. */
   codes: PendingCode[]
@@ -54,7 +56,7 @@ export interface ChannelPrefs {
 export const DEFAULT_PREFS: ChannelPrefs = {
   push: { on: true }, email: { on: true },
   sms: { on: false, phone: null, verified_at: null }, whatsapp: { on: false, phone: null, verified_at: null },
-  quiet: { start: 21, end: 7 }, brief: { on: true, hour: 7 }, nudges: { on: true }, recap: { on: true, weekday: 1, hour: 8 },
+  quiet: { start: 21, end: 7 }, brief: { on: true, hour: 7 }, nudges: { on: true }, approve_links: { on: false }, recap: { on: true, weekday: 1, hour: 8 },
   codes: [], pending_verify: null, last: { brief_date: null, recap_date: null }, owner_email: null, threads: {},
 }
 
@@ -72,6 +74,7 @@ export function normalisePrefs(raw: unknown): ChannelPrefs {
     quiet: { start: hour(g('quiet').start, 21), end: hour(g('quiet').end, 7) },
     brief: { on: g('brief').on !== false, hour: hour(g('brief').hour, 7) },
     nudges: { on: g('nudges').on !== false },
+    approve_links: { on: g('approve_links').on === true },
     recap: { on: g('recap').on !== false, weekday: Number.isInteger(g('recap').weekday) && (g('recap').weekday as number) >= 0 && (g('recap').weekday as number) <= 6 ? g('recap').weekday as number : 1, hour: hour(g('recap').hour, 8) },
     codes: Array.isArray(c.codes) ? (c.codes as PendingCode[]).filter(x => x && typeof x.h === 'string') : [],
     pending_verify: c.pending_verify && typeof c.pending_verify === 'object' ? c.pending_verify as ChannelPrefs['pending_verify'] : null,
@@ -131,12 +134,16 @@ export interface DeliverArgs {
   url: string
   /** Decision this message is about, when the owner may approve by reply. */
   approvableDecisionId?: string | null
+  /** The words on the email's link. "Open Aria" when not given. */
+  urlLabel?: string
+  /** The phone was already told about this thing itself: claim the slot, send the rest. */
+  noPush?: boolean
 }
 
 export interface DeliverResult { held_quiet?: boolean; deduped?: boolean; channels: Partial<Record<Channel, string>>; code?: string }
 
 function kindOn(p: ChannelPrefs, k: DeliveryKind): boolean {
-  return k === 'brief' ? p.brief.on : k === 'nudge' ? p.nudges.on : k === 'recap' ? p.recap.on : true
+  return k === 'brief' ? p.brief.on : k === 'nudge' ? p.nudges.on : k === 'recap' ? p.recap.on : k === 'approve' ? p.approve_links.on : true
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string))
@@ -157,7 +164,7 @@ export async function deliverToOwner(a: DeliverArgs, deps: { now?: Date } = {}):
     const tz = (biz?.timezone as string | null) ?? null
     if (inQuietHours(prefs.quiet, tz, now)) { out.held_quiet = true; return out }
 
-    if (prefs.push.on) {
+    if (prefs.push.on && !a.noPush) {
       const push = await notifyOwner({ business_id: a.businessId, subject_type: a.subjectType, subject_id: a.subjectKey, reason: a.reason, title: a.title, body: a.short, url: a.url })
       if (push.status === 'deduped') { out.deduped = true; return out }
       out.channels.push = push.status
@@ -190,12 +197,12 @@ export async function deliverToOwner(a: DeliverArgs, deps: { now?: Date } = {}):
       out.channels.whatsapp = r.status
     }
     const ownerEmail = await ownerEmailFor(a.businessId, biz?.user_id as string | undefined, biz?.email as string | undefined)
-    if (prefs.email.on && ownerEmail && (a.kind !== 'nudge' || (!prefs.sms.on && !prefs.whatsapp.on && !prefs.push.on))) {
+    if (prefs.email.on && ownerEmail && !(a.kind === 'approve' && (out.channels.sms === 'sent' || out.channels.whatsapp === 'sent')) && (a.kind !== 'nudge' || (!prefs.sms.on && !prefs.whatsapp.on && !prefs.push.on))) {
       const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.ariaos.site'
       const ok = await sendEmail({
         to: ownerEmail, subject: a.title, from_name: 'Aria',
         html: '<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#0a0a0a">'
-          + esc(a.body).replace(/\n/g, '<br>') + '<p><a href="' + appUrl + a.url + '">Open Aria</a></p></div>',
+          + esc(a.body).replace(/\n/g, '<br>') + '<p><a href="' + appUrl + a.url + '">' + esc(a.urlLabel ?? 'Open Aria') + '</a></p></div>',
       }, { category: 'transactional', businessId: a.businessId })
       out.channels.email = ok ? 'sent' : 'failed'
     }

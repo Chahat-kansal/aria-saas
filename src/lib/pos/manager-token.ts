@@ -11,6 +11,11 @@ function getSecret(): string {
   return s
 }
 
+/** M188 — the same secret for another purpose. The purpose is part of what is signed, so one kind of token can never pass as another. */
+export function hmacOf(purpose: string, text: string): string {
+  return createHmac('sha256', getSecret()).update(purpose + ':v1:' + text).digest('hex')
+}
+
 export function signManagerToken(staffId: string): string {
   const expiresAt = Date.now() + 60_000  // 60s
   const payload = `${staffId}:${expiresAt}`
