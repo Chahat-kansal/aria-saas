@@ -4,16 +4,6 @@
   "since": "2026-12-24",
   "why": "500 products go into one prompt. More would not fit; the owner approves each price."
  },
- "src/app/api/aria/marketing-campaigns/route.ts": {
-  "reads": 1,
-  "since": "2026-12-24",
-  "why": "SMS go out to at most 200 people. Raising it sends more messages: a decision for the owner."
- },
- "src/app/api/aria/nps/route.ts": {
-  "reads": 1,
-  "since": "2026-12-25",
-  "why": "Decides who gets a message. Reading more rows sends more messages: a decision for the owner."
- },
  "src/app/api/aria/pos-suggestions/route.ts": {
   "reads": 2,
   "since": "2026-12-24",
@@ -24,20 +14,10 @@
   "since": "2026-12-24",
   "why": "A queue: the next run takes the next 500."
  },
- "src/app/api/customers/winback/launch/route.ts": {
-  "reads": 1,
-  "since": "2026-12-25",
-  "why": "Decides who gets a message. Reading more rows sends more messages: a decision for the owner."
- },
  "src/app/api/market-prices/scan/route.ts": {
   "reads": 1,
   "since": "2026-12-24",
   "why": "MAX_PRODUCTS is a spending limit on paid lookups."
- },
- "src/app/api/marketing/campaigns/[id]/send/route.ts": {
-  "reads": 1,
-  "since": "2026-12-24",
-  "why": "A campaign goes to at most 500 people. Raising it sends more messages: a decision for the owner."
  },
  "src/app/api/public/instore/chat/route.ts": {
   "reads": 2,

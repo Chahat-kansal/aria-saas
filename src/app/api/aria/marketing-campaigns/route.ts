@@ -1,8 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+export const maxDuration = 300
 
-import { allRowsFor } from '@/lib/pos/read-all'
+import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { sendSMS } from '@/lib/clicksend'
@@ -10,6 +10,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { guardOutput } from '@/lib/aria/ground-guard'
+import { chunks, firstName, notConfirmed, previewOf, smsAudience, stopsAll, textMany, SEND_MS, type Person } from '@/lib/marketing/reach'
 import Anthropic from '@anthropic-ai/sdk'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
@@ -36,7 +37,7 @@ async function _POST(req: Request) {
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
-  const body = await req.json() as { action?: string; campaign_type?: string; channel?: string; name?: string; message_template?: string; campaign_id?: string; customer_ids?: string[]; discount_pct?: number }
+  const body = await req.json() as { action?: string; campaign_type?: string; channel?: string; name?: string; message_template?: string; campaign_id?: string; customer_ids?: string[]; discount_pct?: number; preview?: boolean; confirm_count?: number; carry_on?: boolean }
 
   if (body.action === 'generate_message') {
     const { data: biz } = await supabaseAdmin.from('businesses').select('name,industry').eq('id', bid).maybeSingle()
@@ -62,33 +63,49 @@ async function _POST(req: Request) {
     const { data: campaign } = await supabaseAdmin.from('pos_marketing_campaigns').select('*').eq('id', body.campaign_id).eq('business_id', bid).maybeSingle()
     if (!campaign) return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })
 
-    let customers: Array<{ id: string; name: string; phone: string | null; email: string | null }> = []
-    if (body.customer_ids?.length) {
-      const { data } = await allRowsFor(body.customer_ids, some => supabaseAdmin.from('pos_customers').select('id,name,phone,email').in('id', some).eq('business_id', bid).order('id'))
-      customers = data ?? []
-    } else {
-      const ninetyDaysAgo = new Date(Date.now() - 90 * 86400_000).toISOString()
-      const thirtyDaysAgo = new Date(Date.now() - 30 * 86400_000).toISOString()
-      let q = supabaseAdmin.from('pos_customers').select('id,name,phone,email').eq('business_id', bid)
-      if ((campaign as any).campaign_type === 'winback') q = q.lt('last_visit', ninetyDaysAgo)
-      else if ((campaign as any).campaign_type === 'new_customer') q = q.gte('created_at', thirtyDaysAgo)
-      const { data } = await q.limit(200)
-      customers = (data ?? []).filter((c: any) => c.phone || c.email)
-    }
-
-    let sentCount = 0
-    for (const c of customers) {
-      if ((campaign as any).channel !== 'email' && c.phone) {
-        try {
-          const msgText = ((campaign as any).message_template ?? '').replace('{name}', c.name.split(' ')[0])
-          const smsResult = await sendSMS(c.phone, msgText, { category: 'marketing', businessId: bid, customerId: c.id })
-          if (smsResult.ok) sentCount++
-          await supabaseAdmin.from('pos_campaign_sends').insert({ campaign_id: body.campaign_id, business_id: bid, customer_id: c.id, customer_name: c.name, customer_phone: c.phone, message_sent: msgText, channel: 'sms', send_status: smsResult.ok ? 'sent' : 'failed', sent_at: smsResult.ok ? new Date().toISOString() : null })
-        } catch (e) { console.error('[non-fatal]', e) }
+    const camp = campaign as { id: string; campaign_type: string; channel: string; message_template: string | null; last_run_at: string | null }
+    if (camp.channel === 'email') return NextResponse.json({ error: 'This campaign is email only, and email campaigns cannot be sent from here yet. Nothing was sent' }, { status: 400 })
+    const until = Date.now() + SEND_MS, say = (p: Person) => (camp.message_template ?? '').replace('{name}', firstName(p.name))
+    if (!body.carry_on) {
+      const { people, left_out } = await smsAudience(bid, body.customer_ids?.length ? { ids: body.customer_ids }
+        : camp.campaign_type === 'winback' ? { lastVisitBefore: new Date(Date.now() - 90 * 86400_000).toISOString() }
+        : camp.campaign_type === 'new_customer' ? { createdSince: new Date(Date.now() - 30 * 86400_000).toISOString() } : {})
+      if (body.preview) return previewOf(people, left_out, say)
+      const no = notConfirmed(body.confirm_count, people.length)
+      if (no) return no
+      // The claim: a second tap finds last_run_at changed and sends nothing.
+      const mark = supabaseAdmin.from('pos_marketing_campaigns').update({ last_run_at: new Date().toISOString() }).eq('id', camp.id)
+      const { data: mine, error: claimErr } = await (camp.last_run_at ? mark.eq('last_run_at', camp.last_run_at) : mark.is('last_run_at', null)).select('id')
+      if (claimErr) return NextResponse.json({ error: claimErr.message }, { status: 500 })
+      if (!mine?.length) return NextResponse.json({ error: 'This campaign is already being sent' }, { status: 409 })
+      // People left from an earlier run that stopped are not part of this number.
+      const { error: oldErr } = await supabaseAdmin.from('pos_campaign_sends').update({ send_status: 'failed', error_msg: 'replaced by a later send' }).eq('campaign_id', camp.id).eq('send_status', 'pending')
+      if (oldErr) return NextResponse.json({ error: oldErr.message }, { status: 500 })
+      for (const some of chunks(people)) {
+        const { error: qErr } = await supabaseAdmin.from('pos_campaign_sends').insert(some.map(p => ({ campaign_id: camp.id, business_id: bid, customer_id: p.id, customer_name: p.name, customer_phone: p.phone, message_sent: say(p), channel: 'sms', send_status: 'pending' })))
+        if (qErr) {
+          noted(await supabaseAdmin.from('pos_campaign_sends').update({ send_status: 'failed', error_msg: 'not queued' }).eq('campaign_id', camp.id).eq('send_status', 'pending'), 'pos_campaign_sends update')
+          return NextResponse.json({ error: 'The list could not be saved, so nothing was sent: ' + qErr.message }, { status: 500 })
+        }
       }
     }
-    noted(await supabaseAdmin.from('pos_marketing_campaigns').update({ sent_count: (campaign as any).sent_count + sentCount, last_run_at: new Date().toISOString() }).eq('id', body.campaign_id), 'pos_marketing_campaigns update')
-    return NextResponse.json({ ok: true, sent_count: sentCount, total_customers: customers.length })
+    const { data: waiting, error: waitErr } = await allRows(supabaseAdmin.from('pos_campaign_sends').select('id, customer_id, customer_phone, message_sent').eq('campaign_id', camp.id).eq('business_id', bid).eq('send_status', 'pending').order('id'))
+    if (waitErr) return NextResponse.json({ error: waitErr.message }, { status: 500 })
+    const rows = (waiting ?? []) as Array<{ id: string; customer_id: string; customer_phone: string; message_sent: string }>
+    const set = async (id: string, v: { send_status: string; sent_at?: string; error_msg?: string | null }) => noted(await supabaseAdmin.from('pos_campaign_sends').update(v).eq('id', id), 'pos_campaign_sends update')
+    const run = await textMany(rows, async row => {
+      const { data: mine, error: claimErr } = await supabaseAdmin.from('pos_campaign_sends').update({ send_status: 'sending' }).eq('id', row.id).eq('send_status', 'pending').select('id')
+      if (claimErr) { console.error('[marketing-campaigns] could not mark a person, so stopped before texting them:', claimErr.message); return 'stop' }
+      if (!mine?.length) return 'skip'
+      const r = await sendSMS(row.customer_phone, row.message_sent, { category: 'marketing', businessId: bid, customerId: row.customer_id })
+      if (stopsAll(r.error)) { await set(row.id, { send_status: 'pending' }); return 'stop' }
+      await set(row.id, r.ok ? { send_status: 'sent', sent_at: new Date().toISOString() } : { send_status: 'failed', error_msg: (r.error ?? 'sms_error').slice(0, 200) })
+      return r.ok ? 'sent' : 'failed'
+    }, until)
+    const { count, error: countErr } = await supabaseAdmin.from('pos_campaign_sends').select('id', { count: 'exact', head: true }).eq('campaign_id', camp.id).eq('send_status', 'sent')
+    if (countErr) console.error('[marketing-campaigns] sent, but not counted:', countErr.message)
+    else noted(await supabaseAdmin.from('pos_marketing_campaigns').update({ sent_count: count ?? 0 }).eq('id', camp.id), 'pos_marketing_campaigns update')
+    return NextResponse.json({ ok: true, sent: run.sent, failed: run.failed, left: run.left, more: run.left > 0 && !run.stopped, stopped: run.stopped, sent_count: run.sent, total_customers: rows.length })
   }
 
   // Default: create campaign

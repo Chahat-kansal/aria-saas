@@ -1,5 +1,6 @@
 'use client'
 import { saveFetch } from '@/lib/api/save-fetch'
+import { TextPeople, type TextJob } from '@/components/marketing/TextPeople'
 import { useEffect, useState, useCallback } from 'react'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { fromTypedTime } from '@/lib/ui/venue-time'
@@ -32,6 +33,7 @@ export default function MarketingPage() {
   const [ariaInsight, setAriaInsight] = useState<string>('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
+  const [job, setJob] = useState<TextJob | null>(null)
   // FIX-ROUND-4A P6 — the real automation count (was a hard-coded '2'). null = could not be read → "—".
   const { business } = useBusinessContext()
   const [activeAutomations, setActiveAutomations] = useState<number | null>(null)
@@ -107,16 +109,8 @@ export default function MarketingPage() {
   }
 
   // A draft Aria prepared (loss radar, birthday, review request) or one whose first send did not go out.
-  async function sendDraft(c: Campaign) {
-    if (!window.confirm(`Send "${c.name}" now?\n\n${c.message ?? ''}`)) return
-    setSending(true)
-    try {
-      const r = await fetch(`/api/marketing/campaigns/${c.id}/send`, { method: 'POST' })
-      const j = await r.json().catch(() => ({})) as { error?: string; sent?: number }
-      window.alert(r.ok ? `Sent to ${j.sent ?? 0} customer${j.sent === 1 ? '' : 's'}.` : (j.error ?? 'It was not sent — please try again.'))
-      await load()
-    } catch { window.alert('Network error — it was not sent.')
-    } finally { setSending(false) }
+  function sendDraft(c: Campaign) {
+    setJob({ url: `/api/marketing/campaigns/${c.id}/send`, title: `Send ${c.name}`, carryOn: c.status === 'sending' })
   }
 
   async function handleSend() {
@@ -141,16 +135,8 @@ export default function MarketingPage() {
       if (createErr) { setSendError(createErr); return }
       if (!campaign) { setSendError('Campaign could not be created — please try again.'); return }
 
-      if (!formSchedule) {
-        const sendRes = await fetch(`/api/marketing/campaigns/${campaign.id}/send`, { method: 'POST' })
-        const sendJson = await sendRes.json() as { error?: string; not_configured?: boolean }
-        if (!sendRes.ok) {
-          const msg = sendJson.not_configured
-            ? 'SMS not configured — connect ClickSend in Settings → Integrations first.'
-            : (sendJson.error ?? 'Send failed — please try again.')
-          setSendError(msg); return
-        }
-      }
+      // The number comes first. Saying no keeps it in the list as a draft.
+      if (!formSchedule) setJob({ url: `/api/marketing/campaigns/${campaign.id}/send`, title: `Send ${campaign.name}` })
       setStep(1); setFormMsg(''); setFormName(''); setFormSeg('all'); setAriaSuggestion(null); setFormSchedule('')
       setTab('overview')
       await load()
@@ -179,6 +165,7 @@ export default function MarketingPage() {
   return (
     <div style={{ ...S, padding: '24px 32px', maxWidth: 900 }}>
       <AriaSays businessId={null} page="marketing" />
+      {job && <TextPeople job={job} onClose={() => { setJob(null); void load() }} />}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 600, marginBottom: 2 }}>Marketing</h1>
@@ -238,8 +225,8 @@ export default function MarketingPage() {
                   {pill(c.status, STATUS_COLOR[c.status] ?? '#888')}
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>{c.sent_count ?? 0} sent</p>
                 </div>
-                {c.status === 'draft' && (
-                  <button onClick={() => void sendDraft(c)} disabled={sending} style={{ minHeight: 44, padding: '0 16px', borderRadius: 8, border: 'none', background: '#178260', color: '#fff', fontSize: 13, fontWeight: 600, cursor: sending ? 'default' : 'pointer', opacity: sending ? 0.6 : 1 }}>Send</button>
+                {(c.status === 'draft' || c.status === 'scheduled' || c.status === 'sending') && (
+                  <button onClick={() => sendDraft(c)} disabled={sending} style={{ minHeight: 44, padding: '0 16px', borderRadius: 8, border: 'none', background: '#178260', color: '#fff', fontSize: 13, fontWeight: 600, cursor: sending ? 'default' : 'pointer', opacity: sending ? 0.6 : 1 }}>{c.status === 'sending' ? 'Carry on' : 'Send'}</button>
                 )}
               </div>
             ))}
@@ -329,7 +316,7 @@ export default function MarketingPage() {
                 </div>
               )}
               <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>Schedule (optional — leave blank to send now)</label>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>Planned time (optional). Aria doesn’t send by itself yet: at that time, come back here and press Send</label>
                 <input type="datetime-local" value={formSchedule} onChange={e => setFormSchedule(e.target.value)}
                   style={{ padding: '8px 12px', borderRadius: 8, background: 'var(--bg-elevated)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-primary)', fontSize: 13, outline: 'none' }} />
               </div>
@@ -348,8 +335,8 @@ export default function MarketingPage() {
                   ['Name', formName],
                   ['Audience', `${SEG_LABELS[formSeg] ?? formSeg} — ${getSegCount(formSeg)} eligible customers`],
                   ['Message', formMsg],
-                  ['Send', formSchedule ? `Scheduled: ${new Date(formSchedule).toLocaleString('en-AU')}` : 'Immediately after confirmation'],
-                  ['Est. cost', `$${(getSegCount(formSeg) * 0.075).toFixed(2)} (~$0.075/SMS)`],
+                  ['Send', formSchedule ? `Planned for ${new Date(formSchedule).toLocaleString('en-AU')}` : 'After you check the number'],
+                  ['Cost', 'You see the number of people and the cost before anything is sent'],
                 ].map(([k, v]) => (
                   <div key={k} style={{ display: 'flex', gap: 12, marginBottom: 8, fontSize: 13 }}>
                     <span style={{ color: 'var(--text-secondary)', width: 100, flexShrink: 0 }}>{k}</span>
@@ -374,7 +361,7 @@ export default function MarketingPage() {
                 <button onClick={() => setStep(2)} style={{ padding: '9px 18px', borderRadius: 8, fontSize: 13, background: 'rgba(255,255,255,0.04)', color: 'var(--text-secondary)', border: '1px solid rgba(255,255,255,0.08)', cursor: 'pointer' }}>← Edit</button>
                 <button onClick={handleSend} disabled={sending}
                   style={{ padding: '9px 24px', borderRadius: 8, fontSize: 14, fontWeight: 700, background: '#178260', color: '#fff', border: 'none', cursor: sending ? 'not-allowed' : 'pointer', opacity: sending ? 0.6 : 1 }}>
-                  {sending ? 'Sending…' : formSchedule ? 'Schedule campaign' : `Send to ${getSegCount(formSeg)} customers`}
+                  {sending ? 'Sending…' : formSchedule ? 'Save for then' : 'Check the number and send'}
                 </button>
               </div>
             </div>
