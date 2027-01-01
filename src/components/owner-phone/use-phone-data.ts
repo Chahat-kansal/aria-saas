@@ -13,7 +13,7 @@ const NONE: Snap = { today: null, todayFailed: false, decisions: [], counts: {},
 /** The last answers, so coming home shows the phone as it was and not an empty one filling up. One person and one shop at a time, in memory only. */
 let kept: { who: string; snap: Snap } | null = null
 
-export function usePhoneData(businessId: string, isOwner: boolean) {
+export function usePhoneData(businessId: string, isOwner: boolean, covered = false) {
   const who = businessId + (isOwner ? ':owner' : ':member')
   const [s, setS] = useState<Snap>(() => (typeof window !== 'undefined' && kept?.who === who ? kept.snap : NONE))
   const put = useCallback((p: Partial<Snap>) => setS(o => { const n = { ...o, ...p }; kept = { who, snap: n }; return n }), [who])
@@ -36,12 +36,13 @@ export function usePhoneData(businessId: string, isOwner: boolean) {
   }, [businessId, isOwner, ask, put])
   const busy = s.running.length > 0
   useEffect(() => {
+    if (covered) return // an app is on top: read again on the way home
     void load()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void load() }, busy ? 10_000 : 60_000)
     const back = () => { if (document.visibilityState === 'visible') void load() }
     document.addEventListener('visibilitychange', back)
     return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', back) }
-  }, [load, busy])
+  }, [load, busy, covered])
   useEffect(() => {
     if (!isOwner) return
     ask<{ disabled?: string[] }>('/api/features/disabled').then(j => put({ disabled: Array.isArray(j.disabled) ? j.disabled : [] })).catch(() => undefined)

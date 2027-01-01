@@ -17,7 +17,7 @@ export const WARMUP_DELAY_MS = 10_000
 
 export default function WarmupPinger() {
   useEffect(() => {
-    if (inCanopyWindow()) return // every open window would ping
+    if (inCanopyWindow() || window.self !== window.top) return // every open window would ping, on the desktop and on the phone
     // Stagger the pings slightly to avoid hammering on mount
     const timers = WARM_ROUTES.map((url, i) =>
       setTimeout(() => {

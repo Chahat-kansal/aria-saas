@@ -56,3 +56,21 @@ He sent a video of ten Android launchers ("a combo of all these... features, ani
 - Left out of his pictures on purpose: music player, hotspot, screen record, focus and privacy buttons, and the laptop screen. Nothing on the phone is a dummy.
 - Found while testing: moving the touched icon in the page makes the browser drop the touch, so icons are positioned and never re-ordered while being arranged.
 - Gates: `next build` exit 0 with types and lint; vitest 10,083; touch test 81 of 81 at 390x800 and 360x640 (pretend database, Chromium). Not run on a physical phone, with a real login, or with `check:live`.
+
+## ARIA-PHONE-3: speed (2 Jan 2027)
+"It's so slow and animation isn't good." I had only tested on a fast machine. Measured with a production build, the processor slowed four times and a 90 ms network (`next start`, Chromium, pretend database):
+
+| | before | now |
+|---|---|---|
+| go home from an app | 3.4 s | at once |
+| open Stock | 1.1 s | 0.26 s |
+| open Stock again | 1.3 s | at once |
+| pulling panels down | 40 to 44 frames a second | 58 |
+| closing panels | 42 to 43 | 59 to 60 |
+
+- An app is now a live page in its own frame beside the home screen, as Canopy's windows are, instead of a page that replaces it. Three stay alive (two on a phone with 3 GB or less) and one is kept warm for the next app. `AppWindows.tsx`, `windows.ts`. The switcher shows the real pages; the copied pictures of ARIA-PHONE-2 are gone.
+- A page that is moving or not in front has its animation frames held (`__apHold`). Aria's 3D character otherwise kept drawing behind everything.
+- Movement after the thumb lets go is worked out once and handed to the browser as one transform and opacity animation (`Slider`, `curve`), so a busy page cannot make it stutter. Live blur and per-icon shadow filters are gone.
+- The home screen asks the server for nothing while an app covers it, and reads again on the way home.
+- Cost: one extra page load per visit for the warm page, and up to four small page fetches ahead of time.
+- Not measured on a physical phone.

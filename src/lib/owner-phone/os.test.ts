@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { springStep, project, Speed } from './motion'
+import { springStep, project, Speed, curve } from './motion'
+import { appFor, atCard, atIcon, maxLive, readWins, shown, trim, type Win } from './windows'
 import { cardHeight, CARDS, DESIGNS, START, wearing, pack, inOrder, moveKey, suggest, countOpen, partOfDay, readSaved, FRESH, laterUntil } from './layout'
 import { searchTerm } from './search-term'
 import { comingUp, dueWord, liveLine, quickApprove, versus, type Facts } from './live'
@@ -16,6 +17,25 @@ describe('ARIA-PHONE-2 — movement', () => {
     const s = new Speed(); s.add(0, 0); s.add(50, 50); expect(s.at(50)).toBe(1000); expect(s.at(400)).toBe(0)
   })
   it('a phone too busy to report the thumb often still knows a flick', () => { const s = new Speed(); s.add(0, 0); s.add(150, 150); s.add(300, 300); expect(s.at(301)).toBe(1000) })
+})
+
+describe('ARIA-PHONE-3 — open apps', () => {
+  const win = (id: number, used: number, o: Partial<Win> = {}): Win => ({ id, used, href: '/dashboard/a' + id, label: 'A' + id, tone: 'Stock', color: '#d9690f', live: true, ...o })
+  it('keeps the newest alive and never the one on screen asleep, without changing the order frames are drawn in', () => {
+    const l = [win(1, 1), win(2, 5), win(3, 3), win(4, 4), win(9, 0, { spare: true })], t = trim(l, 3, 1)
+    expect(t.map(w => w.id)).toEqual([1, 2, 3, 4, 9]); expect(t.filter(w => w.live).map(w => w.id)).toEqual([1, 2, 4, 9])
+  })
+  it('the page kept warm is never a card, and never taken for an open app', () => { const l = [win(1, 1, { spare: true })]; expect(shown(l)).toEqual([]); expect(appFor(l, '/dashboard/a1')).toBeUndefined() })
+  it('another person or a broken save gets no cards, and a card never leads outside Aria', () => {
+    const raw = JSON.stringify({ who: 'a:owner', wins: [win(1, 1), { ...win(2, 2), href: 'https://evil.example' }, { ...win(3, 3), color: 'url(x)' }] })
+    expect(readWins(raw, 'a:owner').map(w => [w.label, w.live])).toEqual([['A1', false]]); expect(readWins(raw, 'a:member')).toEqual([]); expect(readWins('{', 'a:owner')).toEqual([])
+  })
+  it('a small phone keeps fewer', () => { expect([maxLive(2), maxLive(8), maxLive(undefined)]).toEqual([2, 3, 3]) })
+  it('an app grows from the middle of its icon, and the front card is in the middle', () => {
+    const p = atIcon({ l: 100, t: 200, w: 60, h: 60 }, 390, 844); expect(p.x + 195 * p.s).toBeCloseTo(130); expect(p.y + 422 * p.s).toBeCloseTo(230)
+    const c = atCard(0, 0, 390, 844); expect(c.x + 195 * c.s).toBeCloseTo(195)
+  })
+  it('a movement handed to the browser starts at the start and ends at the end', () => { const c = curve({ v: 3 }); expect([c[0], c[c.length - 1]]).toEqual([0, 1]); expect(c.length).toBeLessThan(95) })
 })
 
 describe('where things sit', () => {

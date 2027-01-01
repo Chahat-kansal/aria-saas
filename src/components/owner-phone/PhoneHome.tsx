@@ -1,8 +1,6 @@
 'use client'
 import './phone.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { useRouter } from 'next/navigation'
 import localFont from 'next/font/local'
 import { AppWindow, Bell, Camera, Bluetooth, Flashlight, Grip, Images, LayoutGrid, Lock, MessageSquare, Moon, Pencil, Phone, Plus, ScanLine, Search, Settings, Settings2, Signal, Sun, Undo2, Volume2, Wifi, X } from 'lucide-react'
 import { useOwnerBusiness } from '@/app/owner/[slug]/OwnerBusinessContext'
@@ -14,14 +12,14 @@ import type { OwnerDecision } from '@/lib/owner-app/decisions'
 import { badgeText, CAMERA, dockApps, EMPTY, fitRows, HOME_APPS, PICTURE_DOCK, libraryLinks, PHOTOS, phoneKind, readArrangement, showGlance, systemApps, type Arrangement, type PhoneApp, type PhoneKind } from '@/lib/owner-phone/apps'
 import { cardHeight, CARDS, countOpen, START, wearing, type Design, FRESH, inOrder, laterUntil, moveKey, pack, PART, partOfDay, readSaved, suggest, type Look, type Saved, type Theme } from '@/lib/owner-phone/layout'
 import { comingUp, liveLine, quickApprove, versus, type Facts } from '@/lib/owner-phone/live'
-import { buzz, reduced, rubber, Slider, spring } from '@/lib/owner-phone/motion'
+import { buzz, reduced, rubber, Slider, spring, type Part } from '@/lib/owner-phone/motion'
 import { isNative, native, type InstalledApp } from '@/lib/owner-phone/native'
-import { arrived, belongTo, closeAll, closeWindow, dress, openWindow, place, takeSwitcher, windows, type Box, type Win } from '@/lib/owner-phone/windows'
+import { AppWindows, type Deck } from './AppWindows'
 import { AMark, Ask, Bars, Hello, Orb, Ring, WeatherFace, type Weather } from './cards'
 import { IconDefs, PhoneIcon, toneColor, type Tone } from './icons'
 import { AppTile, Done, GridHome, LibraryRow, ListHome, LookPicture, TilesHome, tileSize, useHold, type OnHold, type Tile } from './looks'
-import { Chev, SwipeRow, Switcher } from './panels'
-import { PHONE_KEY, ready } from './PhoneHomeBar'
+import { Chev, SwipeRow } from './panels'
+import { PHONE_KEY } from './PhoneHomeBar'
 import { useDrag, type Drag } from './use-drag'
 import { usePhoneData } from './use-phone-data'
 
@@ -33,7 +31,7 @@ const WEAR: [Design, string][] = [['pearl', 'Lilac'], ['aqua', 'Green'], ['canop
 const LOOKS: [Look, string][] = [['grid', 'Grid'], ['list', 'List'], ['tiles', 'Tiles']]
 const THEMES: [Theme, string][] = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]
 const toneOf = (href: string): Tone => (href.startsWith('/') ? areaOf(href) : 'Phone')
-type Layer = 'shade' | 'control' | 'library' | 'add' | 'switcher'
+type Layer = 'shade' | 'control' | 'library' | 'add'
 interface Found { products: { id: string; name: string; price: number | null; stock: number | null }[]; customers: { id: string; name: string; last_visit_at: string | null }[]; staff: { id: string; name: string; position: string | null }[] }
 
 const store = {
@@ -55,11 +53,9 @@ function Card({ t, wide, waiting, label, children, onHold }: { t: Tile; wide: bo
 export interface Place { lat: number; lng: number; label: string; tz: string }
 export function PhoneHome({ isOwner, industry, name = '', place: where = null }: { isOwner: boolean; industry: string; name?: string; place?: Place | null }) {
   const business = useOwnerBusiness()
-  const router = useRouter()
   const root = useRef<HTMLDivElement>(null), home = useRef<HTMLElement>(null), pages = useRef<HTMLDivElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null), photosRef = useRef<HTMLInputElement>(null)
   const K = 'aria_phone_' + business.id, again = been && typeof window !== 'undefined'
-  const { today, todayFailed, decisions, counts, queueFailed, running, done, tile: usual, acts, disabled, load, decide, ask } = usePhoneData(business.id, isOwner)
   const [now, setNow] = useState<Date | null>(() => (again ? new Date() : null))
   const [layer, setLayer] = useState<Layer | null>(null)
   const [warm, setWarm] = useState(false)
@@ -85,53 +81,48 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const [menu, setMenu] = useState<{ t: Tile; at: DOMRect } | null>(null)
   const [open, setOpen] = useState<OwnerDecision | null>(null)
   const [editing, setEditing] = useState(false)
-  const [wins, setWins] = useState<Win[]>([])
+  const deck = useRef<Deck>(null), [apps, setApps] = useState({ mode: 'home' as 'home' | 'app' | 'deck', count: 0 }), [topLight, setTopLight] = useState<boolean | null>(null)
+  const { today, todayFailed, decisions, counts, queueFailed, running, done, tile: usual, acts, disabled, load, decide, ask } = usePhoneData(business.id, isOwner, apps.mode === 'app')
   const [acting, setActing] = useState<string | null>(null)
   const [notes, setNotes] = useState<Record<string, string>>({})
   const before = useRef<{ saved: Saved; arr: Arrangement } | null>(null)
 
   /* ── what this phone remembers ── */
   const layerNow = useRef<Layer | null>(null)
-  const paintPanel = useCallback((p: number) => {
-    const n = layerNow.current, r = root.current, h = home.current
-    if (!r || !h || !n) return
-    const el = document.querySelector<HTMLElement>('[data-panel=' + n + ']'), dim = r.querySelector<HTMLElement>('.ap-dim')
-    const up = n === 'library' || n === 'add'
-    if (el) { if (n === 'switcher') el.style.opacity = String(Math.min(1, Math.max(0, p))); else el.style.transform = 'translate3d(0,' + (up ? 1 - p : p - 1) * 100 + '%,0)' }
-    if (dim) dim.style.opacity = String(Math.min(1, Math.max(0, p)))
-    const away = n === 'library' || n === 'switcher'
-    h.style.transform = p <= 0 ? '' : 'scale(' + (1 - 0.06 * Math.min(1, p)) + ')'
-    h.style.opacity = away ? String(Math.max(0, 1 - p * 1.25)) : ''
-    h.style.visibility = away && p >= 1 ? 'hidden' : ''
+  /* Each panel moves by itself over a home screen that stands still: nothing under it has to be drawn again. */
+  const panelParts = useCallback((): Part[] => {
+    const n = layerNow.current, r = root.current
+    if (!n || !r) return []
+    const el = r.querySelector<HTMLElement>('[data-panel=' + n + ']'), dim = r.querySelector<HTMLElement>('.ap-dim'), up = n === 'library' || n === 'add', out: Part[] = []
+    if (el) out.push([el, p => ({ transform: 'translate3d(0,' + (up ? 1 - p : p - 1) * 100 + '%,0)' })])
+    if (dim) out.push([dim, p => ({ opacity: String(Math.min(1, Math.max(0, p))) })])
+    return out
   }, [])
   const panel = useRef<Slider | null>(null)
-  panel.current ??= new Slider(0, paintPanel, isOpen => { if (!isOpen) { layerNow.current = null; setLayer(null); setEditSafe(); const h = home.current; if (h) { h.style.transform = ''; h.style.opacity = ''; h.style.visibility = '' } } })
-  function setEditSafe() { (document.activeElement as HTMLElement | null)?.blur?.() }
+  panel.current ??= new Slider(0, panelParts, isOpen => { if (isOpen) return; layerNow.current = null; setLayer(null); (document.activeElement as HTMLElement | null)?.blur?.() })
   const show = (n: Layer, p = 0) => { if (layerNow.current && layerNow.current !== n) { panel.current!.grab(); panel.current!.p = 1; p = 1 } layerNow.current = n; if (n === 'library') setQ(''); panel.current!.grab(); panel.current!.p = p; setMenu(null); setLayer(n) }
-  const openPanel = (n: Layer) => { show(n); panel.current!.go(true) }
+  // a panel that is not drawn yet starts to move as soon as it is
+  const openPanel = (n: Layer) => { const same = layerNow.current === n; show(n); if (same) panel.current!.go(true); else going.current = true }
   const shut = useCallback(() => panel.current!.go(false), [])
-  useLayoutEffect(() => { paintPanel(panel.current!.p) }, [layer, warm, paintPanel])
+  const going = useRef(false)
+  useLayoutEffect(() => { const s = panel.current!; if (going.current) { going.current = false; s.set(s.p); s.go(true) } else if (layer) s.set(s.grab()) }, [layer, warm])
   // a panel that opens is where reading and the keyboard carry on
   useEffect(() => { if (layer || menu) document.querySelector<HTMLElement>(menu ? '.ap-menu' : '[data-panel=' + layer + ']')?.focus({ preventScroll: true }) }, [layer, menu])
 
-  const paintLock = useCallback((p: number) => {
-    const g = root.current?.querySelector<HTMLElement>('.ap-glance'), h = home.current, w = root.current?.querySelector<HTMLElement>('.ap-wp')
-    if (g) { g.style.transform = 'translate3d(0,' + (p - 1) * 100 + '%,0)'; g.style.opacity = String(Math.max(0, Math.min(1, p * 1.6 - 0.4))) }
-    if (h && !layerNow.current) { h.style.transform = p <= 0 ? '' : 'scale(' + (1 - 0.08 * p) + ')'; h.style.opacity = p <= 0 ? '' : String(Math.max(0, 1 - p * 1.9)) }
-    if (w) { w.style.transform = p <= 0 ? '' : 'scale(' + (1 + 0.06 * p) + ')'; const soft = w.firstElementChild as HTMLElement | null; if (soft) soft.style.opacity = String(Math.max(0, Math.min(1, 1 - p))) }
+  const lockParts = useCallback((): Part[] => {
+    const r = root.current, g = r?.querySelector<HTMLElement>('.ap-glance'), h = home.current, soft = r?.querySelector<HTMLElement>('.ap-wp.soft'), out: Part[] = []
+    if (g) out.push([g, p => ({ transform: 'translate3d(0,' + (p - 1) * 100 + '%,0)', opacity: String(Math.max(0, Math.min(1, p * 1.5 - 0.3))) })])
+    // the home screen comes up from behind as the lock screen leaves
+    if (h) out.push([h, p => ({ transform: 'scale(' + (1 + 0.14 * Math.max(0, p)) + ')', opacity: String(Math.max(0, Math.min(1, 1.25 - p * 1.9))) })])
+    if (soft) out.push([soft, p => ({ opacity: String(Math.max(0, Math.min(1, 1 - p))) })])
+    return out
   }, [])
   const lock = useRef<Slider | null>(null)
-  lock.current ??= new Slider(0, paintLock, on => { if (!on) setGlance(false) })
-  const lockNow = useCallback((slide = false) => { setGlance(true); lock.current!.grab(); if (slide) lock.current!.go(true); else lock.current!.p = 1 }, [])
+  lock.current ??= new Slider(0, lockParts, on => { if (!on) setGlance(false) }, { response: 0.46, damping: 0.9 })
+  const sliding = useRef(false), lockNow = useCallback((slide = false) => { setGlance(true); lock.current!.grab(); if (slide) sliding.current = true; else lock.current!.p = 1 }, [])
   const unlock = () => lock.current!.go(false)
-  useLayoutEffect(() => { if (glance) paintLock(lock.current!.p) }, [glance, paintLock])
+  useLayoutEffect(() => { if (!glance) return; const l = lock.current!; l.set(l.p); if (sliding.current) { sliding.current = false; l.go(true) } }, [glance])
 
-  useLayoutEffect(() => {
-    belongTo(business.id + (isOwner ? ':owner' : ':member'))
-    setWins([...windows()])
-    if (takeSwitcher()) { layerNow.current = 'switcher'; panel.current!.p = 1; setLayer('switcher') }
-    arrived()
-  }, [business.id, isOwner])
   useEffect(() => {
     been = true
     try { sessionStorage.setItem(PHONE_KEY, business.slug) } catch { /* no strip on Aria pages then; the back gesture still works */ }
@@ -150,8 +141,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   }, [K, business.slug, lockNow])
   const design = saved.design, lockPaper = design === 'canopy' ? PAPERS[paper] : design === 'aqua' ? 'aqua-lock' : design, homePaper = design === 'canopy' ? null : design === 'aqua' ? 'aqua' : 'pearl-soft'
   // dark writing in the phone's own top bar on a light wallpaper, light writing on a dark one
-  useEffect(() => { if (isNative()) void native('bars', design !== 'canopy' && !dark ? 'dark' : 'light') }, [design, dark])
-  useEffect(() => { dress(homePaper ?? lockPaper, saved.theme, design) }, [lockPaper, homePaper, design, saved.theme])
+  useEffect(() => { if (isNative()) void native('bars', (topLight ?? (design !== 'canopy' && !dark)) ? 'dark' : 'light') }, [design, dark, topLight])
   const [weather, setWeather] = useState<Weather | null>(null)
   useEffect(() => {
     if (!where) return
@@ -184,23 +174,25 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   /** The phone's own home and back: shut what is open, one thing at a time. Answers whether there was anything to shut. */
   const stepBack = useRef<() => boolean>(() => false)
   stepBack.current = () => {
+    if (apps.mode !== 'home') return deck.current?.back() ?? false
     if (open) setOpen(null); else if (menu) setMenu(null); else if (layer) shut(); else if (editing) setEditing(false)
     else if (pages.current && (pages.current.scrollLeft > 4 || pages.current.scrollTop > 4)) pages.current.scrollTo({ left: 0, top: 0, behavior: 'smooth' })
     else return false
     return true
   }
   useEffect(() => {
-    const w = window as Window & { ariaBack?: () => boolean }, goHome = () => { setOpen(null); setMenu(null); setEditing(false); if (layerNow.current) shut(); pages.current?.scrollTo({ left: 0, top: 0, behavior: 'smooth' }) }
+    const w = window as Window & { ariaBack?: () => boolean }, goHome = () => { deck.current?.home(); setOpen(null); setMenu(null); setEditing(false); if (layerNow.current) shut(); pages.current?.scrollTo({ left: 0, top: 0, behavior: 'smooth' }) }
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') stepBack.current() }
     w.ariaBack = () => stepBack.current()
     window.addEventListener('aria-home', goHome); window.addEventListener('keydown', k)
     return () => { delete w.ariaBack; window.removeEventListener('aria-home', goHome); window.removeEventListener('keydown', k) }
   }, [shut])
 
+  const onMode = useCallback((mode: 'home' | 'app' | 'deck', count: number) => setApps(o => (o.mode === mode && o.count === count ? o : { mode, count })), [])
+
   /* ── opening things ── */
   const library = useMemo(() => (isOwner ? libraryLinks([Object.values(ALL_ITEMS), ...ALWAYS_SECTIONS.map(s => s.items), UNLISTED], industry, disabled) : []), [isOwner, industry, disabled])
   const known = useMemo(() => new Map([...HOME_APPS, ...dockApps(business.slug)].map(a => [a.href, a])), [business.slug])
-  const grow = useCallback((w: Win, from: Box | null) => openWindow(w, from, () => router.push(w.href)), [router])
   const openApp = useCallback((a: { href: string; id?: string; label?: string }, el?: HTMLElement) => {
     store.set(K + '_used', String(Date.now()))
     if (a.href === CAMERA) { cameraRef.current?.click(); return }
@@ -213,10 +205,10 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     const path = a.href.split(/[?#]/)[0], k = known.get(path), tone = toneOf(path)
     const r = (el?.querySelector('.ap-cd') ?? (el?.classList.contains('ap-lt') ? el : el?.querySelector('.ap-ic')) ?? el)?.getBoundingClientRect()
     if (k) saveOs(s => ({ ...s, habits: countOpen(s.habits, k.id, partOfDay(new Date().getHours())) }))
-    grow({ href: a.href, label: k?.label ?? a.label ?? library.find(l => l.href === path)?.label ?? 'Aria', id: k?.id, tone, color: (root.current && getComputedStyle(root.current).getPropertyValue('--b-' + tone).trim()) || toneColor(tone), icon: el?.querySelector('.ap-i,.ap-g') ?? undefined }, r ? { l: r.left, t: r.top, w: r.width, h: r.height } : null)
-  }, [K, grow, known, library, saveOs])
+    deck.current?.open({ href: a.href, label: k?.label ?? a.label ?? library.find(l => l.href === path)?.label ?? 'Aria', icon: k?.id ?? (a.id && !a.id.startsWith('added:') ? a.id : undefined), tone, color: (root.current && getComputedStyle(root.current).getPropertyValue('--b-' + tone).trim()) || toneColor(tone)}, r ? { l: r.left, t: r.top, w: r.width, h: r.height } : null)
+  }, [K, known, library, saveOs])
   // the page starts to load when the thumb lands, before it lifts
-  const touch = useCallback((t: Tile) => { if (t.app?.href.startsWith('/')) ready(router, t.app.href) }, [router])
+  const touch = useCallback((t: Tile) => { if (t.app?.href.startsWith('/')) deck.current?.ready(t.app.href) }, [])
 
   /* ── what there is ── */
   const day = ymd(now ?? new Date(0)), t0 = now?.getTime() ?? 0
@@ -321,14 +313,11 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     ro.observe(el)
     return () => ro.disconnect()
   }, [look])
-  // home is where it was left
-  const put = useRef(false)
-  useLayoutEffect(() => { const el = pages.current, p = place.get(); if (!el || put.current) return; if (look === 'grid') el.scrollLeft = p.page * el.clientWidth; else el.scrollTop = p.scroll; put.current = true }, [look, sheets.length])
   const turnTimer = useRef(0)
   const onTurn = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget
-    if (look !== 'grid') { place.set({ scroll: el.scrollTop }); return }
-    const n = Math.round(el.scrollLeft / (el.clientWidth || 1)); setPage(n); place.set({ page: n }); setTurning(true); window.clearTimeout(turnTimer.current); turnTimer.current = window.setTimeout(() => setTurning(false), 1400)
+    if (look !== 'grid') return
+    const n = Math.round(el.scrollLeft / (el.clientWidth || 1)); setPage(n); setTurning(true); window.clearTimeout(turnTimer.current); turnTimer.current = window.setTimeout(() => setTurning(false), 1400)
   }
   const goTo = (i: number) => pages.current?.scrollTo({ left: i * (pages.current?.clientWidth ?? 0), behavior: 'smooth' })
 
@@ -374,14 +363,14 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   }
   useDrag(root, (dx, dy, from) => {
     const t = from.target as HTMLElement, H = root.current!.clientHeight, W = root.current!.clientWidth, upright = Math.abs(dy) > Math.abs(dx) * 1.1, slot = t.closest<HTMLElement>('[data-k]')
-    if (open) return null
+    if (open || apps.mode !== 'home') return null
     if (held.current && menu) { const s = lifted.current; if (!s?.isConnected) return null; startEdit(); return lift(s, from) }
     if (menu || t.closest('.ap-az')) return null
     if (glance) return upright && dy < 0 ? slidePanel(lock.current!, H * 0.8, 1) : null
     if (editing && !layer) return slot && !t.closest('.ap-rm,.ap-rs') ? lift(slot, from) : null
     if (layer) {
       const l = t.closest<HTMLElement>('[data-panel]')
-      if (!upright || !l || layer === 'switcher') return null
+      if (!upright || !l) return null
       if (layer === 'library' || layer === 'add') return dy > 0 && (t.closest('.ap-sh') || l.scrollTop <= 0) ? slidePanel(panel.current!, H, -1) : null
       return dy < 0 && (t.closest('.ap-grab') || l.scrollTop >= l.scrollHeight - l.clientHeight - 2) ? slidePanel(panel.current!, H * 0.9, 1) : null
     }
@@ -413,6 +402,9 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const likelyWhen = 'You usually open these ' + PART[nowPart]
   const every = look === 'list' ? [...new Map([...dock, ...homeTiles, ...library.map((l): Tile => { const k = known.get(l.href); return { key: k?.id ?? l.href, label: k?.label ?? l.label, tone: areaOf(l.href), icon: k?.id, app: k ?? { id: l.href, label: l.label, href: l.href }, run: el => openApp({ href: l.href, label: l.label }, el) } }), ...phoneTiles, ...realTiles].map(t => [t.key, t])).values()].sort((a, b) => a.label.localeCompare(b.label)) : []
 
+  const soon = [...likely, ...['messages', 'today', 'team', 'money'].map(k => tiles.get(k))].map(t => t?.app?.href).filter((h): h is string => !!h?.startsWith('/')).slice(0, 4).join('|')
+  useEffect(() => { const t = window.setTimeout(() => deck.current?.warm(soon.split('|').filter(Boolean)), 5000); return () => window.clearTimeout(t) }, [soon])
+
   /* ── rows ── */
   const forDomain = (d: OwnerDecision) => HOME_APPS.find(a => a.domain === d.domain)
   const rowIn = (icon: JSX.Element, title: string, sub: string | null | undefined, end: string | null) => <>{icon}<span><span><b>{title}</b>{sub && <small>{sub}</small>}</span>{end && <em>{end}</em>}<Chev /></span></>
@@ -441,7 +433,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const offCards = CARDS.filter(c => !saved.cards.includes(c) && !cards[c].off && (isOwner || !cards[c].owner)), offApps = [...[...HOME_APPS, ...(picture ? aria : [])].filter(a => allowed(a)).map(tile), ...phoneTiles, ...realTiles].filter(t => arr.hidden.includes(t.key))
 
   return (
-    <div ref={root} className={'ap ' + font.variable} data-design={design} data-theme={saved.theme} data-look={look} data-layer={layer ?? undefined} data-locked={glance || undefined} data-editing={editing || undefined} style={{ ['--gap' as string]: fit.gap + 'px' }}>
+    <div ref={root} className={'ap ' + font.variable} data-design={design} data-theme={saved.theme} data-look={look} data-apps={apps.mode} data-layer={layer ?? undefined} data-locked={glance || undefined} data-editing={editing || undefined} style={{ ['--gap' as string]: fit.gap + 'px' }}>
       <IconDefs />
       <div className="ap-wp" data-paper={lockPaper} aria-hidden="true">{homePaper && <div className="ap-wp soft" data-paper={homePaper} />}</div>
 
@@ -463,7 +455,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
         <nav className="ap-dock ap-gl" aria-label="Dock">{dock.map(t => design === 'aqua' && t.key === 'aria' ? <button type="button" key="aria" className="ap-app orb" aria-label={running[0] ? 'Aria, working on ' + running[0].title : 'Aria'} onClick={e => openApp(t.app!, e.currentTarget)}><span className="ap-ic"><Orb /></span><span>Aria</span></button> : <AppTile key={t.key} t={t.key === 'aria' && running[0] ? { ...t, label: 'Aria, working on ' + running[0].title } : t} onTouch={touch} ring={t.key === 'aria' ? part : undefined} />)}{design === 'aqua' && <button type="button" className="ap-app" aria-label="All apps" onClick={() => openPanel('library')}><span className="ap-ic ap-all"><Grip size={28} strokeWidth={3.4} aria-hidden="true" /></span><span>All apps</span></button>}</nav>
       </main>
 
-      {layer && layer !== 'library' && layer !== 'switcher' && <div className="ap-dim" onClick={shut} />}
+      {layer && layer !== 'library' && <div className="ap-dim" onClick={shut} />}
       {layer === 'shade' && (
         <section className="ap-layer down" data-panel="shade" role="dialog" tabIndex={-1} aria-label="What needs you">
           <div className="ap-sh"><h1>{queueFailed ? 'Could not check' : waiting ? 'Waiting for you' : 'All caught up'}</h1><button type="button" className="ap-x" aria-label="Control panel" onClick={() => { layerNow.current = 'control'; setLayer('control') }}><Settings2 size={20} strokeWidth={2.2} aria-hidden="true" /></button><button type="button" className="ap-x" aria-label="Close" onClick={shut}><X size={20} strokeWidth={2.4} aria-hidden="true" /></button></div>
@@ -493,7 +485,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
             <button type="button" className="ap-x" aria-label="Close" onClick={shut}><X size={20} strokeWidth={2.4} aria-hidden="true" /></button></div>
           <div className="ap-pills">
             {can.includes('panel') && <>{pill('Wi-Fi', net.wifi ? 'Connected' : 'Off or not in range', <Wifi {...I} />, () => void native('panel', 'internet'), net.wifi)}{pill('Bluetooth', net.bluetooth ? 'On' : 'Off', <Bluetooth {...I} />, () => void native('panel', 'bluetooth'), net.bluetooth)}{pill('Mobile data', net.mobile ? 'In use' : net.wifi ? 'Ready' : 'Off', <Signal {...I} />, () => void native('panel', 'internet'), net.mobile)}</>}
-            {pill('Open apps', wins.length ? wins.length + ' open' : 'None yet', <AppWindow {...I} />, () => { setWins([...windows()]); show('switcher', 1) }, !can.length && wins.length > 0)}
+            {pill('Open apps', apps.count ? apps.count + ' open' : 'None yet', <AppWindow {...I} />, () => { if (!apps.count) return; shut(); deck.current?.show() }, !can.length && apps.count > 0)}
             {!can.length && pill('Search', 'Apps and shop', <Search {...I} />, () => openPanel('library'))}
           </div>
           <div className="ap-cts">
@@ -510,9 +502,9 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
             {ctl('Arrange', <LayoutGrid {...I} />, () => { shut(); startEdit() })}
           </div>
           <h2>Design</h2>
-          <div className="ap-wears" role="group" aria-label="Design">{WEAR.map(([d, n]) => <button type="button" key={d} aria-pressed={design === d} onClick={() => { buzz(); put.current = true; place.set({ page: 0, scroll: 0 }); pages.current?.scrollTo({ left: 0, top: 0 }); setPage(0); saveOs(s => wearing(s, d)) }}><i data-paper={d === 'canopy' ? PAPERS[paper] : d}></i>{n}</button>)}</div>
+          <div className="ap-wears" role="group" aria-label="Design">{WEAR.map(([d, n]) => <button type="button" key={d} aria-pressed={design === d} onClick={() => { buzz(); pages.current?.scrollTo({ left: 0, top: 0 }); setPage(0); saveOs(s => wearing(s, d)) }}><i data-paper={d === 'canopy' ? PAPERS[paper] : d}></i>{n}</button>)}</div>
           <h2>Home screen</h2>
-          <div className="ap-looks" role="group" aria-label="Home screen">{LOOKS.map(([l, n]) => <button type="button" key={l} aria-pressed={look === l} onClick={() => { buzz(); put.current = true; place.set({ page: 0, scroll: 0 }); setPage(0); saveOs(s => ({ ...s, look: l })) }}><LookPicture look={l} />{n}</button>)}</div>
+          <div className="ap-looks" role="group" aria-label="Home screen">{LOOKS.map(([l, n]) => <button type="button" key={l} aria-pressed={look === l} onClick={() => { buzz(); setPage(0); saveOs(s => ({ ...s, look: l })) }}><LookPicture look={l} />{n}</button>)}</div>
           <h2>Light or dark</h2>
           <div className="ap-seg" role="group" aria-label="Light or dark">{THEMES.map(([t, n]) => <button type="button" key={t} aria-pressed={saved.theme === t} onClick={() => saveOs(s => ({ ...s, theme: t }))}>{n}</button>)}</div>
           {design === 'canopy' && <><h2>Wallpaper</h2>
@@ -552,11 +544,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
         </section>
       )}
 
-      {/* drawn beside the phone, not inside it: the pages in it must keep their own look */}
-      {layer === 'switcher' && createPortal(
-        <section className={'ap-switch ' + font.variable} data-design={design} data-theme={saved.theme} data-panel="switcher" role="dialog" tabIndex={-1} aria-label="Open apps">
-          <Switcher list={wins} leave={shut} run={(w, from) => grow({ ...w }, from)} close={w => { closeWindow(w.href); setWins([...windows()]) }} clear={() => { closeAll(); setWins([]); shut() }} />
-        </section>, document.body)}
+      <AppWindows ref={deck} who={business.id + (isOwner ? ':owner' : ':member')} home={home} onMode={onMode} onTint={setTopLight} />
 
       {menu && (() => {
         const { t, at } = menu, h = root.current?.clientHeight ?? 800, w = root.current?.clientWidth ?? 390, left = Math.max(16, Math.min(at.left, w - 280)), below = at.top < h * 0.45, mine = t.app?.domain ? fresh.filter(d => d.domain === t.app!.domain).slice(0, 2) : [], card = t.key.startsWith('w:')

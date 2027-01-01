@@ -44,17 +44,43 @@ export const project = (x: number, v: number) => x + (v / 1000) * 220
 export const rubber = (over: number, size: number) => (1 - 1 / ((over * 0.55) / size + 1)) * size
 export const buzz = (ms = 8) => { try { navigator.vibrate?.(ms) } catch { /* this phone does not */ } }
 
-/** A panel that is somewhere between shut (0) and open (1). The thumb and the spring both move the same number. */
+/** A whole spring worked out at once, 60 steps a second. Handed to the browser as one animation, it runs on the graphics chip and stays smooth while the page is busy. */
+export function curve(o: { v?: number; response?: number; damping?: number }): number[] {
+  const ps = [0]
+  let x = 0, v = o.v ?? 0
+  if (!reduced()) for (let i = 0; i < 90; i++) { ({ x, v } = springStep(x, v, 1, 1 / 60, o.response ?? 0.38, o.damping ?? 0.86)); ps.push(x); if (Math.abs(x - 1) < 0.0015 && Math.abs(v) < 0.02) break }
+  ps.push(1)
+  return ps
+}
+export const lengthOf = (ps: number[]) => Math.max(1, ((ps.length - 1) * 1000) / 60)
+
+/** One thing to move with a panel, and how it looks at any point of the way. Only transform and opacity: the browser can move those without drawing again. */
+export type Part = [el: HTMLElement, at: (p: number) => { transform?: string; opacity?: string }]
+/** A panel that is somewhere between shut (0) and open (1). The thumb moves it directly; let go, the browser runs the rest. */
 export class Slider {
   p: number
-  private s: Spring | null = null
-  constructor(start: number, private on: (p: number) => void, private settled: (open: boolean) => void) { this.p = start }
-  /** Take hold of it, even mid-flight. */
-  grab() { const r = this.s?.stop(); this.s = null; if (r) this.p = r.x; return this.p }
-  set(p: number) { this.p = p; this.on(p) }
+  private run: { ps: number[]; from: number; to: number; t: number; all: Animation[]; timer: number } | null = null
+  constructor(start: number, private parts: () => Part[], private settled: (open: boolean) => void, private feel: { response?: number; damping?: number } = {}) { this.p = start }
+  /** Take hold of it, even mid-flight: where it is now is read from the clock, not from the page. */
+  grab() {
+    const r = this.run
+    if (r) {
+      const i = Math.min(r.ps.length - 1, ((performance.now() - r.t) * 60) / 1000), a = Math.floor(i), b = Math.min(r.ps.length - 1, a + 1)
+      this.p = r.from + (r.to - r.from) * (r.ps[a] + (r.ps[b] - r.ps[a]) * (i - a))
+      this.run = null; window.clearTimeout(r.timer); this.set(this.p); r.all.forEach(x => x.cancel())
+    }
+    return this.p
+  }
+  set(p: number) { this.p = p; for (const [el, at] of this.parts()) Object.assign(el.style, at(p)) }
   go(open: boolean, v = 0) {
     this.grab()
-    this.s = spring({ from: this.p, to: open ? 1 : 0, v, damping: Math.abs(v) > 1.5 ? 0.84 : 1, response: 0.36, on: p => { this.p = p; this.on(p) }, done: () => { this.s = null; this.settled(open) } })
+    const from = this.p, to = open ? 1 : 0, d = to - from
+    if (Math.abs(d) < 0.002) { this.set(to); this.settled(open); return }
+    const ps = curve({ v: v / d, response: this.feel.response ?? 0.36, damping: Math.abs(v) > 1.2 ? 0.86 : this.feel.damping ?? 0.96 }), ms = lengthOf(ps), parts = this.parts()
+    const all = parts.map(([el, at]) => el.animate(ps.map(x => at(from + d * x)), { duration: ms, easing: 'linear', fill: 'forwards' }))
+    const me = { ps, from, to, t: performance.now(), all, timer: 0 }
+    me.timer = window.setTimeout(() => { if (this.run !== me) return; this.run = null; this.set(to); all.forEach(x => x.cancel()); this.settled(open) }, ms + 20)
+    this.run = me
   }
   /** Let go: `v` in panels per second, `from` where it was taken hold of. A quarter of the way is enough to mean it. */
   release(v: number, from = this.p) { this.go(project(this.p, v) > (from < 0.5 ? 0.25 : 0.75), v) }
