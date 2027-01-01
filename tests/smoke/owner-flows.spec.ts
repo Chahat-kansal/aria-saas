@@ -72,7 +72,7 @@ test.describe('Owner flows (authenticated)', () => {
     await expect(response).toBeVisible({ timeout: 45_000 })
     const text = await response.textContent()
     expect(text?.trim().length).toBeGreaterThan(20)
-    expect(text).not.toMatch(/application error|500|crashed/i)
+    expect(text).not.toMatch(/application error|crashed|internal server error|POS error/i)
     // With an AI key it must answer the question. Without one (CI has none) the right behaviour is the calm
     // outage message, once: this used to pass on that message and read as "Ask Aria works".
     const outage = text!.match(/thinking cap is off/g)?.length ?? 0

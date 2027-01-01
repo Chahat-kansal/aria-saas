@@ -14,7 +14,7 @@ test.describe('Ask Aria', () => {
   test('Ask Aria page loads without application error', async ({ page }) => {
     await page.goto('/dashboard/ask-aria')
     await expect(page.locator('body')).toBeVisible()
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
     // Input must be present
     await expect(
       page.locator('textarea, input[type="text"]').first()
@@ -38,7 +38,7 @@ test.describe('Ask Aria', () => {
     const text = await response.textContent()
     expect(text?.trim().length).toBeGreaterThan(20)
     // Must not be an error
-    expect(text).not.toMatch(/application error|500|crashed/i)
+    expect(text).not.toMatch(/application error|crashed|internal server error|POS error/i)
   })
 
   // CI-E2E-1 follow-up (re-run finding, UNRESOLVED — flagged, not fixed) — this hit the whole
@@ -104,7 +104,7 @@ test.describe('Daily Briefing', () => {
     const briefingSection = page.getByText(/briefing|aria|insight|summary/i).first()
     await expect(briefingSection).toBeVisible({ timeout: 20_000 })
     // Must not be an empty skeleton only
-    await expect(page.getByText(/application error|500/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|internal server error|POS error/i)).not.toBeVisible()
   })
 
   test('briefing page loads without crash', async ({ page }) => {
@@ -112,6 +112,6 @@ test.describe('Daily Briefing', () => {
     await page.goto('/dashboard/briefing')
     await expect(page.locator('body')).toBeVisible()
     // Either shows briefing content or redirects — both valid
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
   })
 })

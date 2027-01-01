@@ -18,7 +18,7 @@ test.describe('Dashboard', () => {
   test('dashboard overview loads without errors', async ({ page }) => {
     await page.goto('/dashboard')
     await expect(page.locator('body')).toBeVisible()
-    await expect(page.getByText(/application error|something went wrong|500/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|something went wrong|internal server error|POS error/i)).not.toBeVisible()
   })
 
   test('revenue metrics or data cards are visible', async ({ page }) => {

@@ -79,7 +79,7 @@ test.describe('Payment processing (Stripe test mode)', () => {
     }
 
     // Assert no application-level crash regardless
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
   })
 
   // QUARANTINE: same reason as above — needs live Stripe test-mode keys to

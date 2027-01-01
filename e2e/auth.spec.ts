@@ -54,6 +54,6 @@ test.describe('Authentication', () => {
     await expect(page).not.toHaveURL(/login/, { timeout: 10_000 })
     // Should show some content — header, feed, or empty state
     await expect(page.locator('body')).toBeVisible()
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
   })
 })
