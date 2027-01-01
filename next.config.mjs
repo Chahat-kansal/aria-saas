@@ -23,7 +23,11 @@ const nextConfig = {
   ...(process.env.RQ_NO_STRICT === '1' ? { reactStrictMode: false } : {}),
   // Prevent Node.js-only @huggingface/transformers modules from being bundled
   // in browser chunks (including the kokoro-js Web Worker bundle).
-  webpack: (config, { isServer }) => {
+  webpack: (config, { dev, isServer }) => {
+    // BUILD-MEM-3 — Next's own advice for builds that run out of memory (nextjs.org/docs, Memory usage): do not write webpack's cache to
+    // disk. Packing it held several GB outside the heap at the end of the compile, and a branch with many changed files was killed on
+    // Vercel's 16 GB machine on 1 Jan 2027. `next dev` keeps its cache.
+    if (config.cache && !dev) config.cache = Object.freeze({ type: 'memory' })
     if (!isServer) {
       // Prevent Node.js-only modules from being bundled in browser chunks
       config.resolve.alias = {
