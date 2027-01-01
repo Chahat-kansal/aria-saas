@@ -87,7 +87,12 @@ export default function Watch() {
         const is = `${(e as HTMLCanvasElement).width}x${(e as HTMLCanvasElement).height}:${d.length}:${d.slice(-60)}`; if (put.get(e) === is) continue
         put.set(e, is)
         if (e.tagName === 'IMG') (e as HTMLImageElement).src = d; else if (e.tagName === 'VIDEO') (e as HTMLVideoElement).poster = d
-        else { const i = new Image(), c = e as HTMLCanvasElement; i.onload = () => { const g = c.getContext('2d'); g?.clearRect(0, 0, c.width, c.height); g?.drawImage(i, 0, 0, c.width, c.height) }; i.src = d }
+        else { // a page with its scripts off (the copy) never paints a canvas, so its picture goes behind it, by a rule the shop's own style changes can't wipe
+          const c = e as HTMLCanvasElement, doc = c.ownerDocument, name = `mirror-pic-${id}`; let s = doc.getElementById(name)
+          if (!s) { s = doc.createElement('style'); s.id = name; (doc.head ?? doc.documentElement).append(s) }
+          const rule = s, i = new Image(); i.src = d; c.setAttribute('data-pic', String(id)) // ready before it is shown, so it never blinks
+          i.onload = () => { rule.textContent = `:where(canvas[data-pic="${id}"]){display:inline-block;width:${c.width}px;height:${c.height}px}canvas[data-pic="${id}"]{background:url("${d}") center/100% 100% no-repeat!important}` }
+        }
       }
     }, 250)
     return () => clearInterval(t)
