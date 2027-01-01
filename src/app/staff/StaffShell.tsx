@@ -124,7 +124,7 @@ function Shell({ children, show = false }: { children: ReactNode; show?: boolean
     known = false
     await clearKept()
     const sb = await loginClient()
-    if (sb) await sb.auth.signOut()
+    if (sb) await sb.auth.signOut({ scope: 'local' })
     await clearKept()   // again: an answer that was on its way when they pressed it may have been kept since
     router.replace('/staff/login')
   }
