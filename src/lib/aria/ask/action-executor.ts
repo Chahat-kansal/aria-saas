@@ -1,3 +1,4 @@
+import { changedPrice } from '@/lib/pricing/cost-words'
 import { noted } from '@/lib/db/saved'
 import { draftFromPlan, SEND_NEEDS_TAP } from './message-draft'
 import { mondayOf } from '@/lib/staff/schedule-week'
@@ -287,7 +288,7 @@ export async function runAction(
         }
         const byLine = Array.isArray(lines) && lines.length > 0
         let q = supabase.from('pos_products')
-          .select('id,name,price,cost_price', { count: 'exact' })
+          .select('id,name,price', { count: 'exact' })
           .eq('business_id', businessId).eq('is_active', true)
         if (byLine) q = q.in('id', lines!.map(l => String(l.product_id)))
         else {
@@ -309,14 +310,13 @@ export async function runAction(
 
         for (const product of targets as Array<Record<string,unknown>>) {
           const currentPrice = Number(product.price) || 0
-          const costPrice = Number(product.cost_price) || 0
           let newPrice: number
           if (byLine) {
             // One definition, shared with the proposal that wrote these lines.
             const explicit = explicitPriceFor(lines, String(product.id))
             if (explicit == null) { failedCount++; continue }
-            newPrice = explicit
-            newPrice = Math.max(costPrice, +(newPrice).toFixed(2))
+            // What was approved is what is set. It used to be lifted to the cost on file without a word; the card says it is below cost instead.
+            newPrice = +explicit.toFixed(2)
             const { error: lineErr } = await supabase.from('pos_products')
               .update({ price: newPrice, updated_at: new Date().toISOString() })
               .eq('id', String(product.id)).eq('business_id', businessId)
@@ -324,15 +324,9 @@ export async function runAction(
             affectedCount++
             continue
           }
-          switch (price_change_type) {
-            case 'set': newPrice = Number(price_change_value); break
-            case 'increase_pct': newPrice = currentPrice * (1 + Number(price_change_value) / 100); break
-            case 'decrease_pct': newPrice = currentPrice * (1 - Number(price_change_value) / 100); break
-            case 'increase_abs': newPrice = currentPrice + Number(price_change_value); break
-            case 'decrease_abs': newPrice = currentPrice - Number(price_change_value); break
-            default: newPrice = currentPrice
-          }
-          newPrice = Math.max(costPrice, +(newPrice).toFixed(2))
+          const changed = changedPrice(currentPrice, price_change_type, price_change_value)
+          if (changed === null) { failedCount++; continue } // nothing can be sold at zero or less
+          newPrice = changed
           // RC3: check the write — only count rows that actually updated.
           const { error: updErr } = await supabase.from('pos_products')
             .update({ price: newPrice, updated_at: new Date().toISOString() })

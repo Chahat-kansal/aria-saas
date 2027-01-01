@@ -13,7 +13,7 @@ describe('M112 — one answer to "what did this cost"', () => {
     const reads = files.filter(f => /from\('pos_products'\)\s*\.select\(\s*['"`][^'"`]*\bcost_price\b/.test(readFileSync(f, 'utf8')))
     expect(reads.filter(f => !own.includes(f) && !homes.includes(f))).toEqual([])
     expect(own.filter(f => !reads.includes(f))).toEqual([]) // an entry that is no longer needed is taken off
-    expect(own.length).toBeLessThanOrEqual(8)
+    expect(own.length).toBeLessThanOrEqual(6)
   })
 
   it('asked about a few products, it reads only those, in one business, and answers the same', async () => {

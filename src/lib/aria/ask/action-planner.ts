@@ -1,3 +1,4 @@
+import { bulkCostLines } from '@/lib/pricing/cost-words'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { checkPromoDraft } from '@/lib/promotions/promo-check-load'
 import { isPromoKind } from '@/lib/promotions/promo-check'
@@ -218,6 +219,11 @@ ${ctx.recentTurns.slice(-10).join('\n')}` : ''}`
   if (isPromoKind(planned.type) && planned.payload && (planned.payload as Record<string, unknown>).active !== false) {
     const check = await checkPromoDraft(businessId, { payload: planned.payload as Record<string, unknown> })
     planned.preview = [...(Array.isArray(planned.preview) ? planned.preview : []), ...check.says]
+  }
+
+  // Said on the card before anybody presses anything: which of these prices would be below cost, and by how much.
+  if (planned.type === 'bulk_price_update' && planned.payload) {
+    planned.preview = [...(Array.isArray(planned.preview) ? planned.preview : []), ...await bulkCostLines(supabaseAdmin, businessId, planned.payload as Record<string, unknown>)]
   }
 
   return { ...(planned as PlannedAction), requires_confirmation: true }

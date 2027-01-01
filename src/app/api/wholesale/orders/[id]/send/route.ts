@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { refuseUnpriced } from '@/lib/wholesale/unpriced'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -25,6 +26,9 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     .in('business_id', bizIds)
     .maybeSingle()
   if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+  const waiting = await refuseUnpriced(params.id)
+  if (waiting) return waiting
 
   // Generate invoice if not yet done
   let invoiceId = order.invoice_id

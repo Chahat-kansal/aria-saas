@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { bulkCostLines } from '@/lib/pricing/cost-words'
+import { supabaseAdmin as costDb } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { createDecision } from '@/lib/decisions/createDecision'
@@ -126,12 +128,13 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: Busi
   if (ai.ok && ai.raw.trim()) reasoning = ai.raw.trim()
 
   // ── ONE decision row. This is the only write, and it changes no price. ────────────────────────
+  const aboutCost = await bulkCostLines(costDb, businessId, { lines: changed.map(l => ({ product_id: l.id, to: l.proposed_price })) })
   const decisionId = await createDecision({
     business_id: businessId,
     domain: 'money',
     kind: 'surcharge_ban_reprice',
     title: 'Reprice ' + changed.length + ' items before 1 October',
-    subtitle: 'Card surcharging ends. ' + built.data.applied_pct + '% across ' + changed.length + ' items.',
+    subtitle: 'Card surcharging ends. ' + built.data.applied_pct + '% across ' + changed.length + ' items.' + aboutCost.map(l => '\n' + l).join(''),
     amount_cents: built.data.total_revenue_effect == null ? null : Math.round(built.data.total_revenue_effect * 100),
     action_type: 'bulk_price_update',
     requires_stepup: built.data.requires_stepup,
