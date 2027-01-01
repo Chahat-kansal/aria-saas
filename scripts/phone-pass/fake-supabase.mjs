@@ -206,6 +206,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return send(204)
   let body = null; try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null } catch { /* a file upload */ }
   if (path === '/__mode') { mode = body.mode; db = {}; log = []; return send(200, { mode }) }
+  // The rate limiter's store: always room left. The built app refuses everyone when it has none.
+  if (path.startsWith('/__limiter')) { const one = { result: [99, 100] }; return send(200, Array.isArray(body?.[0]) ? body.map(() => one) : one) }
   if (path === '/__reset') { db = {}; log = []; ended = new Set(); issued.clear(); return send(200, {}) }
   // TEAM-8 — a pretend counter store for the app's rate limiter, which in a production build refuses every public address when it has none. It always says "allowed".
   if (path.startsWith('/__redis')) { const one = c => ({ result: /^eval/i.test(String(c?.[0])) ? [99, 100] : /^(script|ping|set)$/i.test(String(c?.[0])) ? 'OK' : null }); return send(200, Array.isArray(body?.[0]) ? body.map(one) : one(body)) }

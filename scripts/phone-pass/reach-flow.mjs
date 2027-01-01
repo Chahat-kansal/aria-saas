@@ -56,4 +56,19 @@ await step('the fourth sender', async () => {
   const look = await post(u, { action: 'send_campaign', campaign_id: c.id, preview: true }); is('past 200', look.count > 1299, true); is('no number', (await post(u, { action: 'send_campaign', campaign_id: c.id })).status, 409)
   const r = await post(u, { action: 'send_campaign', campaign_id: c.id, confirm_count: look.count }); is('sent', r.sent, look.count); is('texts', new Set(log()).size, look.count); is('lines', log().length, look.count)
 })
+await step('planned for later: approved now, sent by the job, and it can be stopped', async () => {
+  fs.rmSync('/tmp/sms.log', { force: true }); await p.goto(BASE + '/dashboard/marketing', { waitUntil: 'domcontentloaded', timeout: 240000 }); await clear()
+  const plan = async name => {
+    await p.getByRole('button', { name: '+ Create Campaign' }).click(); await p.getByRole('button', { name: /^At risk/ }).click(); await p.getByRole('button', { name: 'Continue →' }).click()
+    await p.getByPlaceholder('e.g. Weekend winback blast').fill(name); await p.locator('textarea').first().fill('Hi {first_name}, see you Saturday.')
+    const d = new Date(Date.now() + 26 * 3600e3); await p.locator('input[type=datetime-local]').fill(d.toISOString().slice(0, 10) + 'T09:00'); await p.getByRole('button', { name: 'Review →' }).click(); await p.getByRole('button', { name: 'Check the number and plan it' }).click()
+    await until(/Text 1,299 people on .*9:00 am\?/); await shot('4-plan'); await p.getByRole('button', { name: /^Yes, text 1,299/ }).click(); console.log(await until(/^Set for/)); await p.locator('dialog').getByRole('button', { name: 'Close', exact: true }).click(); await p.getByText(/Goes to 1,299 people on/).first().waitFor()
+  }
+  const cron = async () => { const r = await fetch(BASE + '/api/cron/campaigns-due', { headers: { authorization: 'Bearer stub' } }); return { status: r.status, ...(await r.json()) } }, get = n => rows('campaigns', '&name=eq.' + encodeURIComponent(n)).then(a => a[0])
+  await plan('Reach stop'); await shot('5-list'); await p.getByRole('button', { name: 'Stop it' }).first().click(); await p.waitForTimeout(1500); await api('PATCH', 'campaigns?name=eq.Reach%20stop', { scheduled_at: new Date(Date.now() - 60000).toISOString() })
+  await plan('Reach later'); is('not before its time', [(await cron()).started, log().length].join(), '0,0')
+  await api('PATCH', 'campaigns?name=eq.Reach%20later', { scheduled_at: new Date(Date.now() - 60000).toISOString() })
+  const [a, b] = await Promise.all([cron(), cron()]); is('two runs at once start it once', a.started + b.started, 1); const l = log(); is('texts', l.length, 1299); is('different numbers', new Set(l).size, 1299)
+  const c = await get('Reach later'); is('campaign', [c.status, c.sent_count].join(), 'completed,1299'); is('the stopped one', (await get('Reach stop')).status, 'scheduled'); is('no login', (await fetch(BASE + '/api/cron/campaigns-due')).status, 401)
+})
 await finish()
