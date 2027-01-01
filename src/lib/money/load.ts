@@ -158,8 +158,9 @@ export async function loadPhoneMoney(businessId: string, now = new Date()): Prom
   ])
   const open = invoices.filter(i => !['paid', 'cancelled', 'void', 'voided', 'rejected'].includes(String(i.status ?? '').toLowerCase())).map(i => ({ supplier: i.supplier_name || 'Supplier', amount: Number(i.total) || Number(i.amount) || 0, due: i.due_date?.slice(0, 10) ?? null, late: !!i.due_date && i.due_date.slice(0, 10) < view.day })).filter(b => b.amount > 0)
   const bills = open.filter(b => b.due && b.due <= until).sort((p, q) => p.due!.localeCompare(q.due!)), cents = (n: number) => Math.round(n) / 100
-  let owed = 0
+  let owed = 0, unpaidPay = 0
+  for (const r of runs) if (!paidOn(r.notes)) unpaidPay += Number(r.total_gross_cents)
   for (const b of bills) owed += b.amount * 100
-  const parts: SafeParts = { bills_due: cents(owed), bills_count: bills.length, bills_no_date: open.filter(b => !b.due).length, super_aside: cents(sup.aside.total_cents), super_unknown: sup.aside.unknown, wages_unpaid: cents(sup.coming.building_wages_cents), hours_unpriced: sup.coming.unpriced_hours, pay_approved_unpaid: cents(runs.filter(r => !paidOn(r.notes)).reduce((t, r) => t + Number(r.total_gross_cents), 0)) }
+  const parts: SafeParts = { bills_due: cents(owed), bills_count: bills.length, bills_no_date: open.filter(b => !b.due).length, super_aside: cents(sup.aside.total_cents), super_unknown: sup.aside.unknown, wages_unpaid: cents(sup.coming.building_wages_cents), hours_unpriced: sup.coming.unpriced_hours, pay_approved_unpaid: cents(unpaidPay) }
   return { ...view, bills, super_aside: parts.super_aside, super_next: sup.next ? { cents: sup.next.unsent_cents, due: sup.next.due } : null, parts, safe: safeToSpend(view.cash, parts) }
 }
