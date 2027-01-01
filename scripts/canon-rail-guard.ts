@@ -318,6 +318,8 @@ const UOM_TOMBSTONE_WRITE_ALLOWLIST = [
 // rail in this repo: 9-15%). This is the rail: every existing site is grandfathered BY NAME, and a
 // NEW direct instantiation fails the push. Shrink this list; never grow it.
 const MODEL_SDK_ALLOWLIST = [
+  // M29 — drives the real library over a pretend network to prove what would be sent. It can reach no provider.
+  'src/lib/ai/outbound.test.ts',
   'src/app/api/agent/route.ts',
   'src/app/api/agents/bas/classify-products/route.ts',
   'src/app/api/aria/activity-narrative/route.ts',
