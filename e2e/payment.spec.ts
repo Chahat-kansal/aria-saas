@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { login, hasCredentials } from './helpers/auth'
+import { appears, openRegisterIfNeeded, payInCash } from './helpers/session'
 
 // Stripe test card numbers — NEVER use real card numbers
 const CARD_SUCCESS = '4242424242424242'
@@ -78,7 +79,7 @@ test.describe('Payment processing (Stripe test mode)', () => {
     }
 
     // Assert no application-level crash regardless
-    await expect(page.getByText(/application error|500|crashed/i)).not.toBeVisible()
+    await expect(page.getByText(/application error|crashed|internal server error|POS error/i)).not.toBeVisible()
   })
 
   // QUARANTINE: same reason as above — needs live Stripe test-mode keys to
@@ -134,20 +135,12 @@ test.describe('Payment processing (Stripe test mode)', () => {
     if (!page.url().includes('/pos/terminal')) return
 
     const bypassBtn = page.getByRole('button', { name: /continue as owner/i })
-    if (await bypassBtn.isVisible({ timeout: 5_000 })) await bypassBtn.click()
+    if (await appears(bypassBtn, 5_000)) await bypassBtn.click()
+    await openRegisterIfNeeded(page)
 
-    const grid = page.locator('.pos-product-grid')
-    if (!await grid.isVisible({ timeout: 8_000 })) return
-
-    const tile = grid.locator('button, [role="button"]').first()
-    if (!await tile.isVisible({ timeout: 3_000 })) return
-
-    await tile.click()
-    await page.locator('.charge-btn').click({ timeout: 5_000 })
-
-    const cashBtn = page.getByRole('button', { name: /cash/i })
-    if (!await cashBtn.isVisible({ timeout: 5_000 })) return
-    await cashBtn.click()
+    // These steps used to `return` when something was missing, so the test passed without paying.
+    await page.locator('.pos-product-grid [data-product-id]').first().click()
+    await payInCash(page)
 
     // Cash flow must NOT show Stripe Elements
     const stripeFrameCount = await page.frameLocator(

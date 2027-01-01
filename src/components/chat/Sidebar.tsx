@@ -181,7 +181,7 @@ export function Sidebar({ user }: Props) {
               <div className="text-xs font-medium text-white truncate">{user.name}</div>
               <div className="text-[10px] text-[#555566] truncate">{user.email}</div>
             </div>
-            <button onClick={e => { e.preventDefault(); _sb.auth.signOut().then(() => { window.location.href = '/login'; }); }}
+            <button onClick={e => { e.preventDefault(); _sb.auth.signOut({ scope: 'local' }).then(() => { window.location.href = '/login'; }); }}
               className="opacity-0 group-hover:opacity-100 text-[#555566] hover:text-white text-xs" title="Sign out">⏻</button>
           </Link>
         </div>

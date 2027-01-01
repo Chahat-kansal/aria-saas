@@ -101,22 +101,30 @@ describe('S10 phase 1 · the limiter reaches every CI web server', () => {
       expect(y).not.toMatch(/echo\s+"?\$\{?\{?\s*secrets\./)
       expect(y).not.toMatch(/echo .*\$UPSTASH_REDIS_REST_(URL|TOKEN)\b/)
     }
-    // and the values themselves are never committed
-    const smoke = read('.github/workflows/smoke.yml')
-    expect(smoke).toMatch(/UPSTASH_REDIS_REST_URL: \$\{\{ secrets\.UPSTASH_REDIS_REST_URL \}\}/)
-    expect(smoke).not.toMatch(/UPSTASH_REDIS_REST_URL:\s*https?:\/\//)
   })
 
-  it('the smoke suite fails fast on a missing secret rather than 40 minutes later', () => {
-    const smoke = read('.github/workflows/smoke.yml')
-    expect(smoke).toMatch(/check UPSTASH_REDIS_REST_URL/)
-    expect(smoke).toMatch(/check UPSTASH_REDIS_REST_TOKEN/)
+  // CI-REDIS-1 — a hosted store reached through secrets went stale without anyone noticing, and login
+  // was refused in every run. The store now belongs to the job.
+  it('each localhost job counts in its OWN Redis, never a hosted one', () => {
+    const local = all.filter(j => /BASE_URL:\s*http:\/\/localhost:3000/.test(j.block))
+    for (const j of local) {
+      expect(j.block, j.name).toMatch(/^ {6}UPSTASH_REDIS_REST_URL: http:\/\/localhost:8079$/m)
+      expect(j.block, j.name).not.toMatch(/secrets\.(UPSTASH|KV)_/)
+      expect(j.block, j.name + ': the add-on must be pinned by digest').toMatch(/image: hiett\/serverless-redis-http@sha256:[0-9a-f]{64}/)
+      const token = /^ {6}UPSTASH_REDIS_REST_TOKEN: (\S+)$/m.exec(j.block)?.[1]
+      expect(token).toBeTruthy()
+      expect(j.block).toContain('SRH_TOKEN: ' + token)
+    }
+  })
+
+  it('a dead store stops the job at once rather than 40 minutes later', () => {
+    for (const f of WORKFLOWS) expect(read(f)).toMatch(/name: Verify the limiter store answers/)
   })
 
   it('MUTATION PROBE — removing a variable from a localhost job goes red', () => {
     const smoke = read('.github/workflows/smoke.yml')
     const mutated = smoke.replace(
-      /\s*UPSTASH_REDIS_REST_TOKEN: \$\{\{ secrets\.UPSTASH_REDIS_REST_TOKEN \}\}/, '')
+      /\n {6}UPSTASH_REDIS_REST_TOKEN: \S+/, '')
     expect(mutated, 'the mutation did not apply — the probe proves nothing').not.toBe(smoke)
     const j = jobsOf(mutated).find(x => x.name === 'smoke')!
     expect(j.env).not.toContain('UPSTASH_REDIS_REST_TOKEN')

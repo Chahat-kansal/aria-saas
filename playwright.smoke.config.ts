@@ -35,7 +35,8 @@ export default defineConfig({
   webServer: {
     command: 'npm run build && npm run start',
     url: BASE_URL,
-    timeout: 600_000,
+    // 20 minutes: the build alone was taking most of the old 10, and one slow Google Fonts download went over it.
+    timeout: 1_200_000,
     reuseExistingServer: !process.env.CI,
   },
 })
