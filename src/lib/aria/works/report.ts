@@ -157,6 +157,8 @@ export function describeStep(step: RecordedStep): StepReport {
     }
 
     default:
+      // M90 — a change made on a screen carries its own words, each written from the values read before and after it.
+      for (const c of arr(after.changes)) { const t = text(c); if (t) changes.push(t) }
       break
   }
 

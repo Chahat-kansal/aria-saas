@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback } from 'react'
 import { describeStep } from '@/lib/aria/works/report'
+import { dataChanged } from '@/lib/query/changed'
 
 /**
  * M11 PHASE 5 — this card used to say "Bulk price update · 2 items" and stop there. That is "done"
@@ -37,7 +38,7 @@ export default function AuditLogCard() {
   useEffect(() => { refresh() }, [refresh])
 
   const rollback = async (id: string) => {
-    if (!confirm('Undo this action? This will revert the changes.')) return
+    if (!confirm('Put this back as it was before?')) return
     setRollingBack(id)
     try {
       const r = await fetch('/api/aria/ask/rollback', {
@@ -48,6 +49,7 @@ export default function AuditLogCard() {
       const j = await r.json() as { ok?: boolean; error?: string }
       if (j.ok) {
         setLog(prev => prev.map(e => e.id === id ? { ...e, rolled_back_at: new Date().toISOString() } : e))
+        void dataChanged()
       } else {
         alert(j.error ?? 'Rollback failed')
       }
@@ -66,7 +68,8 @@ export default function AuditLogCard() {
   return (
     <div className="space-y-2">
       {log.map(entry => {
-        const withinWindow = !entry.rolled_back_at &&
+        // M90 — offered only where something was written down to put back: a sent message or a paid bill never has it.
+        const withinWindow = !entry.rolled_back_at && (!!entry.before_state?.undo || !!entry.before_state?.roster || entry.action_type === 'adjust_stock') &&
           new Date(entry.executed_at).getTime() > Date.now() - 3600_000
         return (
           <div key={entry.id}
@@ -123,7 +126,7 @@ export default function AuditLogCard() {
             <div className="flex justify-between items-center mt-1">
               <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.5)' }}>
                 {entry.entity_ids.length} item{entry.entity_ids.length !== 1 ? 's' : ''}
-                {entry.rolled_back_at ? ' — rolled back' : ''}
+                {entry.rolled_back_at ? ' — undone' : ''}
               </span>
               {withinWindow && (
                 <button

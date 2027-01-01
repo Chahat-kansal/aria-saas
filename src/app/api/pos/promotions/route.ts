@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { beforeChange, keepUndo } from '@/lib/undo/store'
 import { getBid } from '@/lib/auth/get-bid'
 import { PROMO_FIELDS, promoScope } from '@/lib/pos/promo-fields'
 import { z } from 'zod'
@@ -90,7 +91,8 @@ async function _POST(req: Request) {
     const payload = normPromoPayload(scope.applies_to ? { ...(body as Record<string, unknown>), applies_to: scope.applies_to } : body as Record<string, unknown>, bid)
     const { data, error } = await supabase.from('pos_promotions').insert(payload).select().single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ promotion: data });
+    const before = { table: 'pos_promotions' as const, keys: [data.id as string], rows: [] }
+    return NextResponse.json({ promotion: data, ...(await keepUndo({ businessId: bid, userId: user.id, what: 'promotion_changed', before: [before] })) });
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 });
   }
@@ -111,9 +113,10 @@ async function _PATCH(req: Request) {
     const raw = await req.json();
     const body = normPromoPayload(raw as Record<string, unknown>)
     delete body.business_id
+    const before = await beforeChange('pos_promotions', bid, [id])
     const { error } = await supabase.from('pos_promotions').update(body).eq('id', id).eq('business_id', bid);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, ...(await keepUndo({ businessId: bid, userId: user.id, what: 'promotion_changed', before: [before] })) });
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 });
   }
@@ -130,9 +133,12 @@ async function _DELETE(req: Request) {
   const searchParams = qp.params
   const id = searchParams.get('id');
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
+  // A promotion customers have used is not offered back: deleting it can take the record of those uses with it.
+  const used = await supabase.from('pos_promotion_redemptions').select('id').eq('promotion_id', id).eq('business_id', bid).limit(1)
+  const before = used.error || used.data?.length ? null : await beforeChange('pos_promotions', bid, [id])
   const { error } = await supabase.from('pos_promotions').delete().eq('id', id).eq('business_id', bid);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...(await keepUndo({ businessId: bid, userId: user.id, what: 'promotion_changed', before: [before] })) });
 }
 
 export const GET = withErrorCapture('pos/promotions', _GET)

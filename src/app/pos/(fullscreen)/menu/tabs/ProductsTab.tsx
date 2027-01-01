@@ -1,4 +1,6 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { onDataChanged } from '@/lib/query/changed'
 import { useState, useEffect, useCallback } from 'react'
 import dynamic from 'next/dynamic'
 
@@ -331,26 +333,26 @@ export default function ProductsTab({
   }, [onRefresh, onProductsUpdate])
 
   // Auto-fetch on mount — initialProducts may be empty from parent
-  useEffect(() => { void reload() }, [reload])
+  useEffect(() => { void reload(); return onDataChanged(reload) }, [reload])
 
   // ── Mutations ────────────────────────────────────────────────────────────
 
   const toggle86 = async (p: Product) => {
     setProducts(prev => prev.map(x => x.id === p.id ? { ...x, is_active: !x.is_active } : x))
-    await fetch('/api/pos/menu/products/' + p.id, {
+    if (!(await saveFetch('/api/pos/menu/products/' + p.id, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ is_active: !p.is_active }),
-    })
+    })).ok) void reload()
   }
 
   const toggleOnline = async (p: Product) => {
     setProducts(prev => prev.map(x => x.id === p.id ? { ...x, show_online: !x.show_online } : x))
-    await fetch('/api/pos/menu/products/' + p.id, {
+    if (!(await saveFetch('/api/pos/menu/products/' + p.id, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ show_online: !p.show_online }),
-    })
+    })).ok) void reload()
   }
 
   // ── Filtered list ────────────────────────────────────────────────────────

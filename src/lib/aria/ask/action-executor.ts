@@ -13,6 +13,7 @@ import { adjustOutletStock, setOutletStock, resolveOutletId } from '@/lib/invent
 import { onActionExecuted } from '@/lib/aria/hypothesis/outcome-learning'
 import { checkTargets, massDecision, validateActionPayload, TARGET_ROW_LIMIT, STOCK_MATCH_LIMIT } from './action-targets'
 import { denyRuleFor } from '@/lib/aria/proactive/rules-store'
+import { afterChange, beforeChange, type Before } from '@/lib/undo/store'
 
 // ASK-ARIA-CONSOLIDATE-2 (RC2/RC6): executor-level safety thresholds. These are the BACKSTOP — a mass write or
 // an absurd quantity must be explicitly confirmed (payload.confirm_mass) before it executes, so prompt-injection
@@ -202,6 +203,7 @@ export async function runAction(
   let affectedCount = 0
   let failedCount = 0
   let beforeState: Record<string, unknown> = {}
+  let undoBefore: Array<Before | null> | null = null
   let afterState: Record<string, unknown> = {}
   let entityIds: string[] = []
   let entityType = 'pos_products'
@@ -300,6 +302,8 @@ export async function runAction(
         beforeState = { products: targets.map((p: Record<string,unknown>) => ({ id: p.id, name: p.name, price: p.price })) }
         entityIds = targets.map((p: Record<string,unknown>) => String(p.id))
 
+        undoBefore = [await beforeChange('pos_products', businessId, entityIds, ['price'])]
+
         // Explicit prices win over the percentage, and a product missing from the list is skipped
         // rather than silently repriced by a fallback rule.
 
@@ -360,6 +364,7 @@ export async function runAction(
         entityIds = targets.map((p: Record<string,unknown>) => String(p.id))
         beforeState = { field, previous_value: !value, products: targets.map((p: Record<string,unknown>) => p.name) }
 
+        undoBefore = [await beforeChange('pos_products', businessId, entityIds, [field])]
         const { error: markErr } = await supabase.from('pos_products')
           .update({ [field]: value, updated_at: new Date().toISOString() })
           .in('id', entityIds).eq('business_id', businessId)
@@ -424,7 +429,7 @@ export async function runAction(
             }), 'pos_stock_adjustments insert')
           }
           noted(await supabase.from('pos_products').update({ stock_quantity: newQty, updated_at: new Date().toISOString() }).eq('id', pid).eq('business_id', businessId), 'pos_products update')
-          stockMoves.push({ product_id: pid, name: p.name, from: prev, to: newQty, delta: actualDelta })
+          stockMoves.push({ product_id: pid, outlet_id: adjOutletId, name: p.name, from: prev, to: newQty, delta: actualDelta })
           affectedCount++
         }
         beforeState = { products: stockMoves.map(m => ({ id: m.product_id, name: m.name, stock: m.from })) }
@@ -681,6 +686,7 @@ export async function runAction(
         }
         const promo = { id: promoIns.id, name: promoIns.name }
         entityIds = [promo.id]
+        if (!promoIns.deduped) undoBefore = [{ table: 'pos_promotions', keys: [promo.id], rows: [] }]
         affectedCount = 1
         beforeState = {}
         afterState = {
@@ -755,6 +761,7 @@ export async function runAction(
         }
         const catPromo = { id: catIns.id, name: catIns.name }
         entityIds = [catPromo.id]
+        if (!catIns.deduped) undoBefore = [{ table: 'pos_promotions', keys: [catPromo.id], rows: [] }]
         affectedCount = 1
         beforeState = {}
         afterState = {
@@ -811,6 +818,7 @@ export async function runAction(
         if (ends_at !== undefined) patch.ends_at = ends_at
         if (active !== undefined) { patch.active = active; patch.is_active = active }
         if (Object.keys(patch).length <= 1) return { ok: false, affected_count: 0, error: 'Nothing to change on that promotion — tell me the new value.', rollback_available: false }
+        undoBefore = [await beforeChange('pos_promotions', businessId, [promotion_id])]
         const { error: upErr } = await supabase.from('pos_promotions').update(patch).eq('id', promotion_id).eq('business_id', businessId)
         if (upErr) return { ok: false, affected_count: 0, error: `Update failed: ${upErr.message}`, rollback_available: false }
         entityIds = [promotion_id]
@@ -868,6 +876,11 @@ export async function runAction(
       default:
         return { ok: false, affected_count: 0, error: `Action type "${action.type}" not yet supported`, rollback_available: false }
     }
+
+    // M90 — what really changed, read back from the database, so it can be put back exactly and only if nothing moved since.
+    if (undoBefore) { const undo = await afterChange(businessId, undoBefore); if (undo) beforeState = { ...beforeState, undo } }
+
+    const canUndo = !!beforeState.undo || (action.type === 'adjust_stock' && affectedCount > 0)
 
     // Write immutable audit log
     const { data: logEntry } = await supabase.from('aria_action_log').insert({
@@ -931,8 +944,9 @@ export async function runAction(
       failed_count: failedCount > 0 ? failedCount : undefined,
       warning: failedCount > 0 ? `${affectedCount} updated, ${failedCount} failed.` : undefined,
       action_log_id: (logEntry as { id: string } | null)?.id,
-      rollback_available: action.reversible,
-      rollback_expires_at: action.reversible ? new Date(Date.now() + 3600_000).toISOString() : undefined,
+      // M90 — offered only when there is something written down to put back.
+      rollback_available: canUndo,
+      rollback_expires_at: canUndo ? new Date(Date.now() + 3600_000).toISOString() : undefined,
     }
   } catch (e) {
     return { ok: false, affected_count: affectedCount, error: (e as Error).message, rollback_available: false }

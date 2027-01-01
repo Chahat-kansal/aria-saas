@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { beforeChange, keepUndo } from '@/lib/undo/store'
 import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -129,6 +130,9 @@ async function _PUT(req: NextRequest) {
     if (k in rest) payload[k] = rest[k]
   }
 
+  // M90 — when the menu shows and whether it shows can be undone; its looks are saved over and over while they are being drawn.
+  const before = ['active_from', 'active_to', 'days_of_week', 'is_default', 'is_published'].some(k => k in payload) ? await beforeChange('menu_configs', bid) : null
+  const undo = () => keepUndo({ businessId: bid, userId: user.id, what: 'menu_changed', before: [before] })
   // Enforce exactly-one-default: if setting this as default, clear others
   if (payload.is_default === true) {
     await supabaseAdmin
@@ -173,10 +177,10 @@ async function _PUT(req: NextRequest) {
       .eq('business_id', bid)
       .order('is_default', { ascending: false })
       .order('created_at', { ascending: true })
-    return NextResponse.json({ config, configs: all ?? [] })
+    return NextResponse.json({ config, configs: all ?? [], ...(await undo()) })
   }
 
-  return NextResponse.json({ config })
+  return NextResponse.json({ config, ...(await undo()) })
 }
 
 // POST — create a new menu for this business
@@ -256,13 +260,14 @@ async function _DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Cannot delete the default menu' }, { status: 400 })
   }
 
+  const before = await beforeChange('menu_configs', bid, [id])
   const { error } = await supabaseAdmin
     .from('menu_configs')
     .delete()
     .eq('id', id)
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, ...(await keepUndo({ businessId: bid, userId: user.id, what: 'menu_changed', before: [before] })) })
 }
 
 export const GET    = withErrorCapture('pos/menu-config', _GET)

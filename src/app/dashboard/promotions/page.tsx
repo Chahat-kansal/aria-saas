@@ -1,4 +1,5 @@
 'use client'
+import { onDataChanged } from '@/lib/query/changed'
 import { formatAuDate } from '@/lib/date-au'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useCallback } from 'react'
@@ -36,7 +37,7 @@ function PromotionsTab({ bid, tz }: { bid: string; tz: string | null }) {
   const load = useCallback(() => {
     fetch('/api/pos/promotions').then(r => r.json()).then(d => setPromos(d.promotions ?? [])).catch(() => {})
   }, [])
-  useEffect(() => { if (bid) load() }, [bid, load])
+  useEffect(() => { if (bid) load(); return onDataChanged(load) }, [bid, load])
 
   const save = async () => {
     if (!form.name.trim()) return
@@ -47,7 +48,7 @@ function PromotionsTab({ bid, tz }: { bid: string; tz: string | null }) {
     setShowForm(false); setForm({ name: '', promotion_type: 'percent_off', applies_to: 'all', category_id: '', product_id: '', discount_percent: '', discount_amount: '', requires_code: '', max_total_uses: '', starts_at: '', ends_at: '', stacks_with_others: false }); load()
   }
   const toggle = async (p: Promo) => { if (!(await saveFetch('/api/pos/promotions?id=' + p.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !p.active }) })).ok) return load() }
-  const del = async (id: string) => { if (!confirm('Delete this promotion?')) return; if (!(await saveFetch('/api/pos/promotions?id=' + id, { method: 'DELETE' })).ok) return load() }
+  const del = async (id: string) => { if (!confirm('Delete this promotion? You can undo it for an hour, unless a customer has already used it.')) return; if (!(await saveFetch('/api/pos/promotions?id=' + id, { method: 'DELETE' })).ok) return load() }
 
   return (
     <div>
