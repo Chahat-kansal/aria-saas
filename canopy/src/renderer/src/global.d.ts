@@ -73,6 +73,8 @@ export interface CanopyAPI {
   openApp: (kind: string, opts?: { route?: string; title?: string }) => Promise<boolean>
   closeApp: (kind: string) => Promise<boolean>
   isAppOpen: (kind: string) => Promise<boolean>
+  setLocked: (locked: boolean) => Promise<boolean>
+  earlierDesktop: () => Promise<boolean>
   signOut: () => Promise<boolean>
   exitApp: () => Promise<boolean>
   onAppClosed: (cb: (kind: string) => void) => () => void

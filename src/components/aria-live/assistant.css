@@ -1,0 +1,56 @@
+/* ARIA-LIVE-1 — Aria as an assistant over the dashboard and the Canopy desktop. Names start with al-, so no other page is touched. */
+.al-desk{--b:#12261e;--b2:#1c382c;--t:#eef6f0;--s:#a9c3b4;--h:#f2c37e;font:400 15px/1.45 var(--font-body,Outfit),system-ui,sans-serif;color:var(--t);text-align:left}
+.al-desk *{box-sizing:border-box}
+.al-stage{position:fixed;inset:0;z-index:10002;pointer-events:none;overflow:hidden}
+.al-ground{position:fixed;right:0;bottom:0;width:min(420px,40vw);height:0;pointer-events:none}
+/* Under the page's own pop-ups (they start at 50), over everything else. */
+.al-dashboard .al-stage{z-index:49}.al-dashboard .al-panel{z-index:48;right:88px}
+.al-dashboard .al-ground{right:84px;bottom:5px}
+/* In Canopy she wears the theme: under the app list and the dock, over the windows. */
+.al-canopy{--b:rgba(20,18,44,.95);--b2:rgba(255,255,255,.1);--t:#f4f3fb;--s:#c9cee6;--h:var(--c-hot,#ff7f6e)}.al-canopy .al-stage{z-index:54}.al-canopy .al-panel{z-index:58;box-shadow:0 30px 80px #0009,0 0 0 1px var(--c-hot,#ffffff24)}.al-canopy .al-panel>* .hot{color:var(--c-hot-ink,#17342a)}.al-canopy .al-ask .hot{color:#fff}
+.al-canopy .al-ground{bottom:calc(var(--dock,88px) + 10px);right:12vw}.os[data-dock=left] .al-canopy .al-ground{bottom:4px}
+.al-desk .al-hit{width:70px;height:82px;margin:-82px 0 0 -35px}
+.al-panel{position:fixed;z-index:10001;right:24px;bottom:92px;width:min(410px,calc(100vw - 32px));max-height:min(600px,calc(100dvh - 250px));display:flex;flex-direction:column;background:var(--b);border-radius:28px;box-shadow:0 30px 80px #0009,0 0 0 1px #ffffff14;animation:al-up .4s cubic-bezier(.2,1.2,.35,1)}
+.al-canopy .al-panel{right:auto;left:50%;margin-left:-205px;bottom:calc(var(--dock,88px) + 26px)}.os[data-dock=left] .al-canopy .al-panel{bottom:24px}@media (max-width:719px){.al-canopy .al-panel{left:16px;right:16px;margin:0;width:auto}}
+@keyframes al-up{from{opacity:0;transform:translateY(26px) scale(.94)}}
+.al-panel header{display:flex;align-items:center;gap:10px;padding:16px 10px 6px 20px}
+.al-panel h2{margin:0;flex:1;font:600 24px/1.1 var(--font-display,Cormorant),Georgia,serif;color:var(--t)}
+.al-panel button{font:inherit;color:inherit;border:0;background:var(--b2);border-radius:22px;min-height:44px;padding:0 16px;cursor:pointer}
+.al-panel header button{width:44px;padding:0;background:none}.al-panel header svg{width:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.al-panel button:disabled{opacity:.5;cursor:default}.al-panel :focus-visible{outline:3px solid var(--h);outline-offset:2px}
+.al-panel .hot{background:var(--h);color:#17342a;font-weight:600}.al-panel .link{background:none;padding:0 6px;color:var(--s);text-decoration:underline;text-underline-offset:3px;font-size:14px}
+.al-panel .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.al-scroll{overflow-y:auto;padding:6px 16px 4px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
+.al-card{background:var(--b2);border-radius:20px;padding:14px 16px}.al-card p{margin:4px 0 0;color:var(--s)}.al-card p.t{margin:0;color:var(--t);font-weight:600}
+.al-ask{background:#f6e6c9;--t:#17342a;--s:#4d5f55;--b2:#e6d3b0;color:#17342a}.al-ask .hot{background:#17342a;color:#fff}
+.al-said{margin:0;color:var(--s)}
+.al-panel .al-job{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;padding:8px 0 0;border-radius:12px;min-height:44px}.al-job span{min-width:0}.al-job b{display:block;font-weight:500;overflow-wrap:anywhere}.al-job small{color:var(--s);font-size:13px}
+.al-job i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--h);animation:al-beat .8s infinite alternate}.al-job.done i{background:#74d6a0;animation:none}.al-job.failed i{background:#e8745f;animation:none}@keyframes al-beat{to{opacity:.25;transform:scale(.7)}}
+.al-turn{border-radius:20px;padding:11px 15px;overflow-wrap:anywhere}.al-turn.user{align-self:flex-end;background:#3b6a53;max-width:86%}.al-turn.assistant{background:var(--b2)}.al-turn.assistant p{margin:0 0 8px}.al-turn.assistant p:last-child{margin:0}.al-turn table{display:block;overflow-x:auto}
+.al-panel .al-more{background:#ffffff14;margin-top:10px}
+.al-panel form{padding:10px 16px 4px}.al-panel input{width:100%;height:48px;border:0;border-radius:24px;padding:0 18px;font:inherit;font-size:16px;background:#fff;color:#17342a}.al-panel input::placeholder{color:#5b6f64}
+.al-panel footer{display:flex;flex-wrap:wrap;justify-content:space-between;padding:0 14px 8px}
+/* What she found: a ring round the row it is about, and a small card beside it. */
+.al-mark{display:none;position:fixed;z-index:47;pointer-events:none;border-radius:14px;box-shadow:0 0 0 3px #f2c37e,0 0 0 9px #f2c37e33;transition:box-shadow .3s}.al-mark.ok{box-shadow:0 0 0 3px #4bbf86,0 0 0 400px #4bbf8600;background:#4bbf8622}
+.al-canopy .al-mark{z-index:53}.al-tag{position:fixed;z-index:48;right:112px;bottom:116px;width:318px;max-width:calc(100vw - 24px);background:#fffdf8;color:#17342a;border-radius:22px;padding:14px 16px 8px;box-shadow:0 18px 50px #0007;animation:al-up .35s cubic-bezier(.2,1.2,.35,1)}.al-canopy .al-tag{z-index:55;bottom:calc(var(--dock,88px) + 112px);right:calc(12vw - 40px)}
+.al-hush .al-tag{opacity:0;pointer-events:none;transition:opacity .25s}button.al-tag.small{width:auto;display:flex;align-items:center;gap:12px;border:0;padding:7px 7px 7px 16px;border-radius:26px;font:600 15px/1.25 var(--font-body,Outfit),system-ui,sans-serif;text-align:left;cursor:pointer;min-height:48px}.al-tag.small span{flex:none;background:#17342a;color:#fff;border-radius:20px;padding:9px 14px;font-size:14px}
+.al-chip{position:absolute;left:0;top:0;width:56px;height:44px;border-radius:14px;background:#4bbf86;color:#fff;font:700 26px/44px system-ui,sans-serif;text-align:center;box-shadow:0 8px 18px #0005;pointer-events:none}
+.al-tag p{margin:4px 0 0;color:#4d5f55;font-size:14px;overflow-wrap:anywhere}.al-tag p.t{margin:0;color:#17342a;font-weight:600;font-size:16px;line-height:1.25}.al-tag p.no{color:#b3352f}.al-tag p.s{font-size:13px}
+.al-tag label{display:block;margin-top:10px;font-weight:600;font-size:14px}.al-tag input,.al-tag textarea{display:block;width:100%;margin-top:5px;border:0;border-radius:14px;background:#eef3ee;color:#17342a;padding:0 14px;height:46px;font:inherit;font-weight:400;font-size:16px;color-scheme:light}.al-tag textarea{height:auto;padding:11px 14px;resize:vertical;line-height:1.4}
+.al-tag button{font:inherit;color:inherit;border:0;background:#e6ede7;border-radius:22px;min-height:44px;padding:0 16px;cursor:pointer}.al-tag button.hot{background:#17342a;color:#fff;font-weight:600}.al-tag button:disabled{opacity:.55;cursor:default}.al-tag .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.al-tag .ft{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:13px;color:#4d5f55}.al-tag .ft span{margin-left:auto}.al-tag .link{background:none;padding:0 8px 0 0;text-decoration:underline;text-underline-offset:3px;font-size:13px}.al-tag :focus-visible{outline:3px solid #c98a35;outline-offset:2px}
+html[data-aria-found] .os-orb-btn::after,html[data-aria-found] .al-still::after{content:var(--aria-found);position:absolute;right:-2px;top:-8px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#e8503f;color:#fff;font:600 13px/22px var(--font-body,Outfit),system-ui,sans-serif;text-align:center;z-index:3;box-sizing:border-box}
+@media (max-width:767px){button.al-tag.small{left:auto!important;max-width:calc(100vw - 24px)}.al-tag,.al-canopy .al-tag{right:12px;left:12px;width:auto;bottom:96px}.al-canopy .al-tag{bottom:calc(var(--dock,70px) + 84px)}body:has(.nx-tabs) .al-tag{bottom:calc(148px + env(safe-area-inset-bottom))}}
+/* The whole day, in a box: beside the page on a computer, the whole screen on a phone. */
+.al-daybox{position:fixed;z-index:60;right:24px;bottom:20px;width:400px;height:min(780px,calc(100dvh - 40px));border-radius:36px;box-shadow:0 30px 80px #0009;animation:al-up .4s cubic-bezier(.2,1.2,.35,1)}.al-daybox .al-app{height:100%;max-height:none;max-width:none;outline:0}
+.al-canopy .al-daybox{z-index:58;right:auto;left:50%;margin-left:-200px;bottom:calc(var(--dock,88px) + 26px);height:min(780px,calc(100dvh - var(--dock,88px) - 74px))}.os[data-dock=left] .al-canopy .al-daybox{bottom:20px;height:min(780px,calc(100dvh - 76px))}
+.al-dashboard .al-daybox{right:88px}
+@media (max-width:767px){.al-daybox,.al-dashboard .al-daybox{inset:0;z-index:10003;width:auto;height:auto;border-radius:0}.al-daybox .al-app{border-radius:0;box-shadow:none}.al-canopy .al-daybox{inset:44px 0 calc(var(--dock,70px) + 12px);margin:0;width:auto;height:auto}}
+/* Her picture, while the live one loads or where it cannot be drawn. */
+.al-still{position:fixed;z-index:54;right:calc(12vw + 90px);bottom:calc(var(--dock,88px) + 6px);border:0;background:none;padding:0;cursor:pointer;animation:al-nod 2.4s ease-in-out infinite alternate;transform-origin:50% 100%}.al-still img{display:block}.os[data-dock=left] .al-still{bottom:0}
+.al-dashboard .al-still{z-index:49;right:150px;bottom:2px}.al-still:focus-visible{outline:3px solid var(--h);outline-offset:2px;border-radius:24px}@keyframes al-nod{from{transform:rotate(-2deg)}to{transform:rotate(2deg) scaleY(1.02)}}
+.al-stand{position:relative;width:min(320px,90vw);margin:0 auto}.al-stand>img{position:absolute;left:50%;bottom:0;transform:translateX(-50%)}.al-stand-stage{position:absolute;inset:0}.al-stand-stage>.al-gl{width:100%;height:100%}.al-stand-floor{position:absolute;left:0;right:0;bottom:6px;height:0}
+@media (max-width:767px){.al-desk .al-hit{width:54px;height:64px;margin:-64px 0 0 -27px}.al-dashboard .al-ground{right:64px}.al-dashboard .al-panel{left:12px;right:12px;width:auto}.al-dashboard .al-still{right:84px}.al-still img{width:76px;height:76px}.al-still{right:calc(12vw + 30px)}
+body:has(.nx-tabs) .al-dashboard .al-ground{bottom:calc(66px + env(safe-area-inset-bottom))}body:has(.nx-tabs) .al-dashboard .al-still{bottom:calc(64px + env(safe-area-inset-bottom))}body:has(.nx-tabs) .al-dashboard .al-panel{bottom:calc(150px + env(safe-area-inset-bottom))}}
+@media (prefers-reduced-motion:reduce){.al-desk *{animation:none!important;transition:none!important}}
+html[data-aria-motion=reduced] .al-desk *{animation:none!important;transition:none!important}
