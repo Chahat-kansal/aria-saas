@@ -13,7 +13,7 @@ import { allRows, orStop } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, businessToday, toAESTStart, toAESTEnd } from '@/lib/date-au'
 import { sendExtras, sendOnce } from '@/lib/reports/deliveries-store'
-import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
+import { REPORTABLE_STATUSES, sumSales } from '@/lib/pos/revenue'
 import { isDeliverableSchedule, STAFF_REPORT } from '@/lib/reports/schedule-due'
 
 function computeNextSend(freq: string, dayOfWeek: number | null, dayOfMonth: number | null, hourAest: number): Date {
@@ -208,11 +208,10 @@ async function metricsAt(businessId: string, at: Date): Promise<Metrics> {
   const [ytdRes, monthRes] = await Promise.all([
     // INTEL-COMPUTE-3 — was neq('voided') + hardcoded UTC boundary. status='completed' +
     // toAESTStart/toAESTEnd matches getRevenueSnapshot()'s canonical rule.
-    orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).in('status', REPORTABLE_STATUSES).gte('created_at', toAESTStart(yday)).lte('created_at', toAESTEnd(yday)).order('id'))),
-    orStop(allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).in('status', REPORTABLE_STATUSES).gte('created_at', thirtyDaysAgo).lte('created_at', at.toISOString()).order('id'))),
+    orStop(allRows(supabaseAdmin.from('pos_sales').select('status, total_amount').eq('business_id', businessId).in('status', REPORTABLE_STATUSES).gte('created_at', toAESTStart(yday)).lte('created_at', toAESTEnd(yday)).order('id'))),
+    orStop(allRows(supabaseAdmin.from('pos_sales').select('status, total_amount').eq('business_id', businessId).in('status', REPORTABLE_STATUSES).gte('created_at', thirtyDaysAgo).lte('created_at', at.toISOString()).order('id'))),
   ])
-  const sum = (rows: Array<{ total_amount?: unknown }> | null) => (rows ?? []).reduce((t, r) => t + Number(r.total_amount ?? 0), 0)
-  return { yesterday_revenue: sum(ytdRes.data), monthly_revenue: sum(monthRes.data), yesterday_count: (ytdRes.data ?? []).length }
+  return { yesterday_revenue: sumSales(ytdRes.data ?? []).net, monthly_revenue: sumSales(monthRes.data ?? []).net, yesterday_count: (ytdRes.data ?? []).length }
 }
 
 interface Biz { id: string; name: string | null; trading_name: string | null; city: string | null }

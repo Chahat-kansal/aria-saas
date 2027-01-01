@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { schemaDb, type SchemaDb } from '@/lib/testing/schema-db'
 const h = vi.hoisted(() => ({ db: null as unknown as SchemaDb, texts: [] as Array<[string, string]>, pushes: [] as unknown[], smsOk: true }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t) } }))
-vi.mock('@/lib/clicksend', () => ({ sendSMS: async (to: string, body: string) => { h.texts.push([to, body]); return h.smsOk ? { ok: true, message_id: 'M' + h.texts.length } : { ok: false, error: 'ClickSend message status: INSUFFICIENT_CREDIT' } } }))
+vi.mock('@/lib/clicksend', () => ({ smsReceipt: async () => null, sendSMS: async (to: string, body: string) => { h.texts.push([to, body]); return h.smsOk ? { ok: true, message_id: 'M' + h.texts.length } : { ok: false, error: 'ClickSend message status: INSUFFICIENT_CREDIT' } } }))
 vi.mock('@/lib/push/notifyOwner', () => ({ pushToDevices: async (...a: unknown[]) => { h.pushes.push(a); return { status: 'sent', delivered: 1, pruned: 0 } } }))
 vi.mock('@sparticuz/chromium', () => ({ default: { args: [], executablePath: async () => '/x' } }))
 vi.mock('puppeteer-core', () => ({ default: { launch: async () => ({ newPage: async () => ({ setContent: async () => {}, pdf: async () => new Uint8Array([1]) }), close: async () => {} }) } }))
