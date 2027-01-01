@@ -442,6 +442,12 @@ Read the real figures with your tools FIRST. Row 1 is the headers, so the first 
       required: [],
     },
   },
+  // MS-MONEY — the Made today card's own figure. The same function, so the chat and the card cannot disagree.
+  {
+    name: 'get_money_made',
+    description: 'What the business MADE (profit): sales less GST, cost of goods, wages, super, the day\'s share of monthly costs and card fees. Gives today so far, yesterday, this week so far and the same weekday last week, each with its lines and sources, how many days the cash lasts, bills due, super to keep aside and what is safe to spend. Use for "how much did I make", "did we make money today", "profit today/yesterday/this week", "can I afford", "safe to spend", "how long will my cash last". Repeat `headline` exactly, including "at most", "at least" or "not known yet", and name what is missing. NEVER work out a profit yourself from other tools.',
+    input_schema: { type: 'object', properties: {}, required: [] },
+  },
   {
     name: 'get_summary',
     description: 'Business performance summary for a period: total revenue, sale count, average ticket, unique customers. Use for overview or "how did we do" questions.',
@@ -1654,6 +1660,11 @@ export async function executePOSTool(name: string, input: unknown, businessId: s
       return runCalculation(inp);
     case 'generate_pdf':
       return generatePdf(inp, businessId);
+    case 'get_money_made': {
+      const { loadPhoneMoney } = await import('@/lib/money/load')
+      const m = await loadPhoneMoney(businessId), say = (p: typeof m.today) => ({ when: p.label, from: p.from, to: p.to, headline: p.headline, made: p.made, certain: p.certain, lines: p.lines, missing: p.missing.map(x => ({ says: x.says, fix: x.fix })), notes: p.notes })
+      return { today: say(m.today), yesterday: say(m.yesterday), this_week: say(m.week), same_day_last_week: say(m.last_week), day_note: m.day_note, shops: m.shops.map(s => ({ shop: s.name, before_monthly_costs: s.today.headline })), cash: m.cash, cash_lasts: m.cash_days, bills_due_14_days: m.parts.bills_due, bills: m.bills.slice(0, 10), super_to_keep_aside: m.super_aside, super_next: m.super_next, safe_to_spend: m.safe, page: '/dashboard/cash-flow' }
+    }
     case 'query_bank_balance':
       return queryBankBalance(inp as { metric?: string }, businessId);
     case 'query_bookings': {
