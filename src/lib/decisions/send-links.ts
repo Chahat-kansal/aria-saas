@@ -16,7 +16,7 @@ export async function sendApproveLinks(bid: string, now = new Date()): Promise<S
   const since = (h: number) => new Date(now.getTime() - h * 3_600_000).toISOString()
   const [w, sent] = await Promise.all([
     supabaseAdmin.from('aria_autopilot_actions').select('id, business_id, domain, kind, action_type, title, description, amount_cents, requires_stepup, expires_at, action_data, priority, created_at').eq('business_id', bid).eq('status', 'pending').gte('created_at', since(25)).order('created_at', { ascending: false }).limit(100),
-    supabaseAdmin.from('owner_notifications').select('subject_id').eq('business_id', bid).eq('subject_type', 'job').eq('reason', 'job_needs_input').gte('created_at', since(24)).like('title', SAID + '%'),
+    supabaseAdmin.from('owner_notifications').select('subject_id').eq('business_id', bid).eq('subject_type', 'job').eq('reason', 'job_needs_input').gte('sent_at', since(24)).like('title', SAID + '%'),
   ])
   if (w.error || sent.error) throw new Error((w.error ?? sent.error)!.message)
   const key = (id: unknown) => runKey('approve-link', bid, String(id)), had = new Set((sent.data ?? []).map(r => String(r.subject_id)))

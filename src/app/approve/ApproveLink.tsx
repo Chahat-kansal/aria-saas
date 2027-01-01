@@ -2,6 +2,7 @@
 /** M188 — what will happen, then one press. The token is read from after the # and taken out of the address. */
 import { useCallback, useEffect, useState } from 'react'
 import { BG, BORDER, INK, SUBTEXT, formatDollars } from '@/app/owner/theme'
+import { saveFetch } from '@/lib/api/save-fetch'
 import type { Look } from '@/lib/decisions/approve-link'
 
 type View = Look | { state: 'looking' | 'approved' | 'failed' | 'unsure' }
@@ -16,7 +17,7 @@ const WORDS: Partial<Record<View['state'], [string, string]>> = {
 export function ApproveLink() {
   const [token, setToken] = useState(''), [view, setView] = useState<View>({ state: 'looking' }), [busy, setBusy] = useState(false)
   const ask = useCallback(async (t: string, press: boolean) => {
-    const r = await fetch('/api/public/approve-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t, press }) })
+    const r = await saveFetch('/api/public/approve-link', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t, press }) })
     if (r.status === 400) return { state: 'over' } as View
     if (!r.ok) throw new Error(String(r.status))
     return await r.json() as View
