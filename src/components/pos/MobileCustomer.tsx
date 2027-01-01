@@ -1,0 +1,26 @@
+'use client'
+/** MS-PRICE — who is buying, on the phone till. Shown only in a shop where a customer, a group or members have their own price. */
+import { useEffect, useState } from 'react'
+
+export interface MobileBuyer { id: string; name: string }
+export default function MobileCustomer({ buyer, onPick, businessId }: { buyer: MobileBuyer | null; onPick: (b: MobileBuyer | null) => void; businessId: string | null }) {
+  const [q, setQ] = useState(''), [found, setFound] = useState<MobileBuyer[]>([]), [said, setSaid] = useState<string | null>(null)
+  useEffect(() => {
+    setSaid(null); if (q.trim().length < 2) { setFound([]); return }
+    let gone = false
+    const t = setTimeout(() => {
+      fetch(`/api/pos/customers?q=${encodeURIComponent(q.trim())}${businessId ? '&business_id=' + businessId : ''}`).then(async r => { if (!r.ok) throw new Error(String(r.status)); const d = await r.json() as { customers?: MobileBuyer[] }; if (!gone) { setFound((d.customers ?? []).slice(0, 6)); if (!d.customers?.length) setSaid('Nobody found.') } })
+        .catch(() => { if (!gone) { setFound([]); setSaid('Customers cannot be looked up without a connection. The normal price is charged.') } })
+    }, 250)
+    return () => { gone = true; clearTimeout(t) }
+  }, [q, businessId])
+  const row = 'w-full min-h-[44px] px-4 rounded-xl text-sm text-white text-left flex items-center justify-between', line = { background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)' }
+  if (buyer) return <div className="px-4 pt-3"><div className={row} style={line}><span className="truncate">{buyer.name}</span><button type="button" onClick={() => onPick(null)} className="min-h-[44px] px-2 underline">Take off</button></div></div>
+  return (
+    <div className="px-4 pt-3 space-y-1">
+      <input aria-label="Customer" placeholder="Customer: name or phone" value={q} onChange={e => setQ(e.target.value)} className={row + ' outline-none placeholder:text-gray-400'} style={{ ...line, fontSize: 16 }} />
+      {found.map(c => <button key={c.id} type="button" onClick={() => { onPick({ id: c.id, name: c.name }); setQ('') }} className={row} style={line}>{c.name}</button>)}
+      {said && <p role="status" className="text-sm text-gray-300 px-1">{said}</p>}
+    </div>
+  )
+}
