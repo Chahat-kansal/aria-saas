@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
 import { loadPeople, makeHandOver, mayWords, privateIn } from '@/lib/owner-app/hand-over'
 import { ownerMember } from '@/lib/staff/chat'
 import { HANDOVER, sendStaffMessage } from '@/lib/staff/messages'
@@ -13,6 +13,7 @@ import { pushToStaff } from '@/lib/staff/staff-push'
 
 /** M276 — GET makes the hand-over and sends nothing. POST sends exactly the words the owner had on screen, to the one person they chose. */
 const Body = z.object({ business_id: z.string().uuid(), id: z.string().uuid(), to: z.string().uuid(), body: z.string().trim().min(1).max(12_000), /** The "what you may approve" part that was on screen. */ may: z.string().max(2000) })
+const Query = z.object({ business_id: z.string().uuid() })
 const say = (error: string, status: number) => NextResponse.json({ error }, { status })
 /** The owner of this business. A till login or a staff login of it is not. */
 async function owner(businessId: string | null): Promise<string | NextResponse> {
@@ -23,7 +24,8 @@ async function owner(businessId: string | null): Promise<string | NextResponse> 
   return data ? user.id : say('Only the owner can do this.', 403)
 }
 async function _GET(req: Request) {
-  const id = new URL(req.url).searchParams.get('business_id'), me = await owner(id)
+  const q = validateQuery(req, Query); if ('error' in q) return q.error
+  const id = q.params.get('business_id'), me = await owner(id)
   if (me instanceof NextResponse) return me
   const h = await makeHandOver(id!, me)
   return NextResponse.json({ today: h.today, body: h.body, people: h.people.map(({ may, ...p }) => ({ ...p, may_text: mayWords(p.name, may) })) }, { headers: { 'Cache-Control': 'no-store' } })

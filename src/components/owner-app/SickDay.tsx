@@ -2,6 +2,8 @@
 /** M276 — "I can't come in today". It is made in one go, read and changed here, and only then sent, to one person. */
 import { useCallback, useEffect, useState } from 'react'
 import { BORDER, INK, SUBTEXT } from '@/app/owner/theme'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { runRead } from '@/lib/query/client'
 import { newId } from '@/lib/staff/offline-clock'
 
 interface Person { id: string; name: string; position: string | null; app: boolean; may_text: string }
@@ -13,7 +15,7 @@ export default function SickDay({ businessId }: { businessId: string }) {
   const [d, setD] = useState<Made | null>(null), [bad, setBad] = useState<string | null>(null), [to, setTo] = useState(''), [body, setBody] = useState(''), [id] = useState(newId), [busy, setBusy] = useState(false), [said, setSaid] = useState<string | null>(null), [sent, setSent] = useState<string | null>(null)
   const load = useCallback(async () => {
     setBad(null)
-    try { const r = await fetch('/api/owner/hand-over?business_id=' + businessId), j = await r.json(); if (!r.ok || !j.people) throw new Error(j.error ?? 'It could not be made just now.'); setD(j); setBody(j.body) } catch (e) { setBad(e instanceof TypeError ? 'No connection. Try again when there is one.' : (e as Error).message) }
+    try { const j = await runRead<Made>('/api/owner/hand-over?business_id=' + businessId, { what: 'the hand-over', timeoutMs: 30_000 }); setD(j); setBody(j.body) } catch (e) { setBad((e as Error).message) }
   }, [businessId])
   useEffect(() => { void load() }, [load])
   const person = d?.people.find(p => p.id === to) ?? null, whole = person ? `${body.trim()}\n\n${person.may_text}` : ''
@@ -21,7 +23,7 @@ export default function SickDay({ businessId }: { businessId: string }) {
     if (!person) return
     setBusy(true); setSaid(null)
     try {
-      const r = await fetch('/api/owner/hand-over', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId, id, to, body: body.trim(), may: person.may_text }) }), j = await r.json().catch(() => ({})) as { error?: string; buzzed?: boolean }
+      const r = await saveFetch('/api/owner/hand-over', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId, id, to, body: body.trim(), may: person.may_text }) }), j = await r.json().catch(() => ({})) as { error?: string; buzzed?: boolean }
       if (r.ok) setSent(`Sent to ${person.name}. It is in their staff app, under Inbox.${j.buzzed ? '' : ' Their phone may not have buzzed, so let them know.'}`); else setSaid(j.error ?? 'It was not sent. Please try again.')
     } catch { setSaid('No connection. It was not sent.') }
     setBusy(false)

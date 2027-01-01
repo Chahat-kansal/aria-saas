@@ -38,3 +38,6 @@ stock unit not divided; setting always on; another shop's item accepted; ids in 
 2. Print the record from a real browser with the menu around it.
 3. Send a hand-over to a test person and read it in their Inbox.
 4. Edit a recipe's ingredients and open it again.
+
+## Gates
+Type check 0. Canon rail clean before each commit. Full suite once: 10,044 passed, 3 repo rules failed (query schema, direct log writer, raw fetch). All three fixed, and those rules with the food and hand-over tests run again: 170 passed. The full suite was not run a second time. Screens were drawn with made-up answers at 384 and 1280, not in the running app.

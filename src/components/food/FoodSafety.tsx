@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { kept as allKept, forgetCheck, readToday, sendKept, waitingEntries, writeCheck, type FoodAnswer, type Kept } from '@/lib/food/keep'
 import { buildRecord, judge, limitWords, listOn, live, missing, NOT_A_GUARANTEE, openCooling, type Check, type Entry, type RecordRow } from '@/lib/food/record'
+import { runRead } from '@/lib/query/client'
 import { fromTypedTime, toTypedTime, venueTime, venueYmd } from '@/lib/ui/venue-time'
 import { newId } from '@/lib/staff/offline-clock'
 import FoodList from './FoodList'
@@ -142,7 +143,7 @@ function TheRecord({ first, waiting }: { first: FoodAnswer; waiting: number }) {
   const [span, setSpan] = useState({ from: first.from, to: first.today }), [d, setD] = useState<FoodAnswer | null>(null), [bad, setBad] = useState<string | null>(null)
   useEffect(() => {
     let on = true; setBad(null); setD(null)
-    fetch(`/api/food-record?from=${span.from}&to=${span.to}`).then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error ?? 'The record could not be read.'); if (on) setD(j) }).catch(e => { if (on) setBad(e instanceof TypeError ? 'The record needs a connection. Try again when there is one.' : (e as Error).message) })
+    runRead<FoodAnswer>(`/api/food-record?from=${span.from}&to=${span.to}`, { what: 'the record', timeoutMs: 30_000 }).then(j => { if (on) setD(j) }).catch(e => { if (on) setBad((e as Error).message) })
     return () => { on = false }
   }, [span])
   // Only the record prints; the menu around it stays off the paper.

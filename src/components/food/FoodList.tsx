@@ -2,6 +2,7 @@
 /** M33 — what this shop checks. Saving makes a new list from today; earlier days keep the list they had. */
 import { useState } from 'react'
 import { LIMITS, type ListVersion, type Place, type Side, type Task } from '@/lib/food/record'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { newId } from '@/lib/staff/offline-clock'
 import s from './food.module.css'
 
@@ -14,7 +15,7 @@ export default function FoodList({ current, onSaved }: { current: ListVersion | 
     if (places.some(p => !p.name.trim() || p.limit.trim() === '' || Number.isNaN(Number(p.limit))) || tasks.some(t => !t.name.trim())) { setSaid('Give every line a name, and every place a temperature.'); return }
     setBusy(true); setSaid(null)
     try {
-      const r = await fetch('/api/food-record', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ places: places.map(p => ({ ...p, name: p.name.trim(), limit: Number(p.limit) })), tasks: tasks.map(t => ({ ...t, name: t.name.trim() })) }) }), j = await r.json().catch(() => null) as { versions?: ListVersion[]; error?: string } | null
+      const r = await saveFetch('/api/food-record', { inline: true, method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ places: places.map(p => ({ ...p, name: p.name.trim(), limit: Number(p.limit) })), tasks: tasks.map(t => ({ ...t, name: t.name.trim() })) }) }), j = await r.json().catch(() => null) as { versions?: ListVersion[]; error?: string } | null
       if (r.ok && j?.versions) onSaved(j.versions); else setSaid(j?.error ?? 'That did not save. Please try again.')
     } catch { setSaid('No connection. The list was not changed.') }
     setBusy(false)
