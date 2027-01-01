@@ -6,7 +6,7 @@ import { bcp47 } from '@/lib/voice/languages'
 
 /** GAPS-1 (#42) — "Play today's minute": Aria reads the day's few facts aloud, and shows the same words. Uses the
  *  connected voice when there is one, else the phone's own. Nothing plays until it is tapped. */
-export default function DailyMinute({ light = false }: { light?: boolean }) {
+export default function DailyMinute({ light = false, closedAt }: { light?: boolean; /** MS-WATCH — the minute of the day that was closed then, not this morning's. */ closedAt?: string }) {
   const [lines, setLines] = useState<string[] | null>(null)
   const [state, setState] = useState<'idle' | 'loading' | 'playing'>('idle')
   const [note, setNote] = useState<string | null>(null)
@@ -23,7 +23,7 @@ export default function DailyMinute({ light = false }: { light?: boolean }) {
     try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis?.speak(u) } catch { /* no device voice */ }
     let words = lines
     if (!words) {
-      const j = await fetch('/api/aria/episode').then(r => (r.ok ? r.json() : null)).catch(() => null) as { lines?: string[] } | null
+      const j = await fetch('/api/aria/episode' + (closedAt ? '?close=' + encodeURIComponent(closedAt) : '')).then(r => (r.ok ? r.json() : null)).catch(() => null) as { lines?: string[] } | null
       if (my !== run.current) return
       if (!j?.lines?.length) { setState('idle'); setNote('Today’s minute couldn’t be read just now. Try again.'); return }
       words = j.lines; setLines(words)

@@ -22,3 +22,19 @@ describe('GAPS-1 (K11) — one approvals list', () => {
     expect(approvalRequest({ queue: 'idea' }, 'x', 'b', false)).toEqual({ url: '/api/aria/actions/x', method: 'PATCH', body: { status: 'ignored' } })
   })
 })
+
+// M54 — a total for each kind, out of the same rows as the one total.
+describe('by kind', () => {
+  const row = (id: string, title: string, o: Record<string, unknown> = {}) => ({ id, title, created_at: `2026-12-${id.padStart(2, '0')}T00:00:00Z`, priority: null, kind: 'money', domain: 'money', amount_cents: null, requires_stepup: false, ...o })
+  it('the kinds add up to the total, and what gives no amount is named, not counted as $0', () => {
+    const a = mergeApprovals([
+      row('10', 'Order milk', { kind: 'purchase_order', domain: 'supply', amount_cents: 84000 }), row('11', 'Order beans', { kind: 'purchase_order', domain: 'supply' }), row('12', 'Order cups', { kind: 'purchase_order', domain: 'supply', amount_cents: 1050 }),
+      row('13', 'Refund still owed', { kind: 'refund_owed', amount_cents: 2550 }), row('14', 'A guess', { kind: 'hypothesis', amount_cents: 999 }), row('15', 'Odd one', { kind: 'never_seen', domain: null }),
+    ], [{ id: '9', title: 'Raise lattes', created_at: '2026-12-09T00:00:00Z', status: 'pending' }], 0)
+    expect(a.groups).toEqual([
+      { sort: 'Stock orders', count: 3, amount_cents: 85050, unpriced: ['Order beans'] }, { sort: 'Refunds to send back', count: 1, amount_cents: 2550, unpriced: [] },
+      { sort: 'Ideas', count: 2, amount_cents: 0, unpriced: ['A guess', 'Raise lattes'] }, { sort: 'Other', count: 1, amount_cents: 0, unpriced: ['Odd one'] },
+    ])
+    expect([a.groups.reduce((n, g) => n + g.amount_cents, 0), a.groups.reduce((n, g) => n + g.count, 0), a.groups.reduce((n, g) => n + g.unpriced.length, 0)]).toEqual([a.amount_cents, a.total, a.without_amount])
+  })
+})

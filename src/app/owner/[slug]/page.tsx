@@ -78,6 +78,8 @@ export default function OwnerTodayPage() {
           </div>
         </div>
       </div>
+      {/* MS-WATCH (M96) — opened by choice. It pushes nothing unless the owner turns that on in there. */}
+      <Link href={'/owner/' + business.slug + '/live'} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: INK, fontSize: 14, fontWeight: 600, textDecoration: 'underline' }}>See each sale</Link>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, marginBottom: 10 }}>
         <div style={{ fontFamily: FONT_MONO, fontSize: 11, color: SUBTEXT, letterSpacing: '0.06em', textTransform: 'uppercase' }}>Needs a decision</div>

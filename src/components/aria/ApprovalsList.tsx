@@ -68,6 +68,20 @@ export default function ApprovalsList({ light = false, onAsk, onChanged }: { lig
         </>}
         {data.older > 0 && <> {data.older} from more than two weeks ago are in <a href="/owner?to=decisions" style={{ color: 'inherit' }}>Decisions</a>.</>}
       </p>
+      {/* M54 — the same total, split by kind. What gives no amount is named, never counted as $0. */}
+      {(data.groups?.length ?? 0) > 1 && (
+        <dl aria-label="Waiting, by kind" style={{ margin: '0 0 18px', fontSize: 14, lineHeight: 1.5 }}>
+          {data.groups.map(g => (
+            <div key={g.sort} style={{ padding: '8px 0', borderTop: '1px solid ' + line }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                <dt>{g.sort} <span style={{ color: soft }}>({g.count})</span></dt>
+                <dd style={{ margin: 0, whiteSpace: 'nowrap', fontWeight: g.unpriced.length < g.count ? 600 : 400, color: g.unpriced.length < g.count ? ink : soft, fontVariantNumeric: 'tabular-nums' }}>{g.unpriced.length < g.count ? money(g.amount_cents) : 'No amount given'}</dd>
+              </div>
+              {g.unpriced.length > 0 && g.unpriced.length < g.count && <dd style={{ margin: 0, fontSize: 13, color: soft, overflowWrap: 'anywhere' }}>Not in that amount, because none is given: {g.unpriced.slice(0, 3).join('; ')}{g.unpriced.length > 3 ? ` and ${g.unpriced.length - 3} more` : ''}.</dd>}
+            </div>
+          ))}
+        </dl>
+      )}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
         {data.items.slice(0, shown).map(a => (
           <li key={a.key} style={{ padding: '14px 0', borderTop: '1px solid ' + line }}>
