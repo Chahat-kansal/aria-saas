@@ -56,7 +56,9 @@ async function book(o: Order, r: { id: string; cents: number }, whole: number, o
   const { data: rows, error } = await allRows<{ total_amount: number; idempotency_key: string | null }>(supabaseAdmin.from('pos_sales').select('id, total_amount, idempotency_key').eq('business_id', bid).eq('original_sale_id', o.sale_id).eq('status', 'refunded').order('id'))
   if (error) throw new Error('refunds not read: ' + error.message)
   if (rows!.some(x => x.idempotency_key === key)) return
-  const left = whole - rows!.reduce((n, x) => n + Math.round(Math.abs(Number(x.total_amount)) * 100), 0), cents = Math.min(r.cents, left); if (cents <= 0) return
+  let back = 0
+  for (const x of rows!) back += Math.round(Math.abs(Number(x.total_amount)) * 100)
+  const left = whole - back, cents = Math.min(r.cents, left); if (cents <= 0) return
   const { data: sale, error: saleErr } = await supabaseAdmin.from('pos_sales').select('id, total_amount, tax_amount, outlet_id, customer_id').eq('id', o.sale_id).eq('business_id', bid).maybeSingle()
   if (saleErr || !sale) throw new Error('sale not read: ' + (saleErr?.message ?? o.sale_id))
   // An order that was called off and refunded whole goes through the refund engine, which also puts unmade goods back on the shelf.

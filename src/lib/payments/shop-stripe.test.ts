@@ -202,7 +202,7 @@ describe('calling off an order that was paid', () => {
   const press = async (b: Row = {}) => { const r = await orderPatch(new Request('http://x', { method: 'PATCH', body: JSON.stringify({ status: 'rejected', ...b }) }), { params: { id: O } } as never); return (await r.json()) as { ok: boolean; refund?: { state: string; cents: number; says: string } } }
   const waiting = () => (T().aria_autopilot_actions ?? []).filter(d => d.status === 'pending' && d.kind === 'refund_owed')
   const inStripe = (id: string, type: string, o: Row = {}) => say({ type, account: id, livemode: false, data: { object: { payment_intent: 'pi_1' } }, ...o })
-  const minus = () => T().pos_sales.filter(s => s.status === 'refunded').reduce((n, s) => n + Number(s.total_amount), 0)
+  const minus = () => { let n = 0; for (const s of T().pos_sales) if (s.status === 'refunded') n += Number(s.total_amount); return n }
 
   it('one press rejects it and sends the money, and two presses at once send it once', async () => {
     await paid(); const [a] = await Promise.all([press({ refund: true }), press({ refund: true })]); expect(a).toMatchObject({ ok: true, refund: { state: 'refunded', cents: 2550 } })
