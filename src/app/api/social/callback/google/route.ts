@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { sealNewToken, tokensCanBeLocked, TOKEN_KEY_MISSING } from '@/lib/integrations/token-store'
 import { verifyOAuthState } from '@/lib/integrations/signed-oauth-state';
 
 async function _GET(req: Request) {
@@ -34,6 +35,8 @@ async function _GET(req: Request) {
       return NextResponse.redirect(`${appUrl}/dashboard/social?error=no_business`);
     }
     if (!biz) return NextResponse.redirect(`${appUrl}/dashboard/social?error=no_business`);
+    // With no key nothing may be saved, so nothing is exchanged.
+    if (!tokensCanBeLocked()) return NextResponse.redirect(`${appUrl}/dashboard/social?error=${TOKEN_KEY_MISSING}`)
 
     // Exchange code for tokens
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
@@ -99,7 +102,7 @@ async function _GET(req: Request) {
       platform_page_id: locationName,
       account_handle: profile.email ?? null,
       profile_picture: profile.picture ?? null,
-      access_token: tokens.refresh_token ?? tokens.access_token,
+      access_token: sealNewToken(tokens.refresh_token ?? tokens.access_token, biz.id),
       token_expires_at: tokens.expires_in
         ? new Date(Date.now() + tokens.expires_in * 1000).toISOString()
         : null,

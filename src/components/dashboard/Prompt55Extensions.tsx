@@ -141,7 +141,7 @@ export function FeaturesExtensions({ items }: { items: FeatureRow[] }) {
 
 interface SupplierScore { id: string; name: string; total_orders: number; received: number; fulfilment_rate: number; on_time_rate: number; avg_lead_days: number | null; spend_month: number; spend_year: number }
 interface SavingOpp { product: string; cheapest: { supplier_name: string; avg_cost_cents: number }; dearest: { supplier_name: string; avg_cost_cents: number }; saving_per_unit_cents: number }
-interface ReorderDraft { supplier: { id: string; name: string }; draft: Array<{ product_id: string; product_name: string; current_stock: number; suggested_qty: number; estimated_cost_cents: number; reason: string }>; total_cents: number; ai_note: string }
+interface ReorderDraft { supplier: { id: string; name: string }; draft: Array<{ product_id: string; product_name: string; current_stock: number; suggested_qty: number; estimated_cost_cents: number; cost_unknown?: boolean; reason: string }>; total_cents: number; ai_note: string }
 
 export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: string; name: string }> }) {
   const [scorecards, setScorecards] = useState<SupplierScore[]>([])
@@ -268,7 +268,7 @@ export function SuppliersExtensions({ suppliers }: { suppliers: Array<{ id: stri
                       <td style={{ padding: '6px 8px' }}>{d.product_name}</td>
                       <td style={{ padding: '6px 8px', color: 'rgba(255,255,255,0.5)' }}>{d.current_stock}</td>
                       <td style={{ padding: '6px 8px', color: '#7FB897', fontWeight: 700 }}>{d.suggested_qty}</td>
-                      <td style={{ padding: '6px 8px', color: '#7FB897' }}>A${(d.estimated_cost_cents / 100).toFixed(2)}</td>
+                      <td style={{ padding: '6px 8px', color: '#7FB897' }}>{d.cost_unknown ? 'No cost on file' : `A$${(d.estimated_cost_cents / 100).toFixed(2)}`}</td>
                       <td style={{ padding: '6px 8px', fontSize: 11, color: 'rgba(255,255,255,0.55)' }}>{d.reason}</td>
                     </tr>
                   ))}

@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
+import { resolveCostFor } from '@/lib/inventory/resolve-cost'
 import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -24,11 +25,11 @@ async function _POST(req: Request) {
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const { data: product } = await supabase.from('pos_products')
-    .select('id,name,price,cost_price').eq('id', product_id).eq('business_id', business_id).maybeSingle()
+    .select('id,name,price').eq('id', product_id).eq('business_id', business_id).maybeSingle()
   if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 })
 
   const currentPrice = Number(product.price)
-  const costPrice = Number(product.cost_price) || 0
+  const costPrice = (await resolveCostFor(supabase, business_id, product_id, null)).cost ?? 0
   const newMargin = costPrice > 0 ? ((suggested_price - costPrice) / suggested_price * 100).toFixed(1) : null
   const pctChange = ((suggested_price - currentPrice) / Math.max(currentPrice, 0.01) * 100).toFixed(1)
 

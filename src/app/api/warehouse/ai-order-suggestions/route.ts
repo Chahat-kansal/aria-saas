@@ -52,7 +52,7 @@ async function _POST(req: Request) {
   // Fetch products for this supplier
   const { data: products } = await allRows(supabaseAdmin
     .from('pos_products')
-    .select('id, name, sku, stock_quantity, cost_price, case_quantity, reorder_point, reorder_qty')
+    .select('id, name, sku, stock_quantity, case_quantity, reorder_point, reorder_qty')
     .eq('business_id', business_id)
     .eq('supplier_id', supplier_id)
     .eq('is_active', true)

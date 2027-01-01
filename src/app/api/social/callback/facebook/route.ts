@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { sealNewToken, tokensCanBeLocked, TOKEN_KEY_MISSING } from '@/lib/integrations/token-store'
 import { verifyOAuthState } from '@/lib/integrations/signed-oauth-state';
 
 async function _GET(req: Request) {
@@ -40,6 +41,8 @@ async function _GET(req: Request) {
       return NextResponse.redirect(`${appUrl}/dashboard/social?error=no_business`);
     }
     if (!biz) return NextResponse.redirect(`${appUrl}/dashboard/social?error=no_business`);
+    // With no key nothing may be saved, so nothing is exchanged.
+    if (!tokensCanBeLocked()) return NextResponse.redirect(`${appUrl}/dashboard/social?error=${TOKEN_KEY_MISSING}`)
 
     // Exchange code for short-lived token
     const tokenRes = await fetch('https://graph.facebook.com/v19.0/oauth/access_token', {
@@ -87,7 +90,7 @@ async function _GET(req: Request) {
       platform: 'facebook',
       platform_page_id: page.id,
       platform_account_name: page.name,
-      access_token: page.access_token,
+      access_token: sealNewToken(page.access_token, biz.id),
       token_expires_at: expiresAt,
       is_active: true,
     }, { onConflict: 'business_id,platform' });
@@ -101,7 +104,7 @@ async function _GET(req: Request) {
         instagram_account_id: igAccountId,
         platform_account_name: igUsername,
         platform_page_id: page.id,
-        access_token: page.access_token,
+        access_token: sealNewToken(page.access_token, biz.id),
         token_expires_at: expiresAt,
         is_active: true,
       }, { onConflict: 'business_id,platform' });

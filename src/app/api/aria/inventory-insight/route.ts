@@ -16,7 +16,7 @@ import { guardOutput } from '@/lib/aria/ground-guard';
 // demoted pos_products.stock_quantity cache (which summed to a fabricated A$234,523 for Sip vs the real
 // A$11,476). The computed valuation is also injected as the ONLY dollar figures the LLM may cite.
 
-interface Product { id: string; name: string; cost_price: number | null; low_stock_threshold: number | null }
+interface Product { id: string; name: string; low_stock_threshold: number | null }
 interface Sale { product_id: string; quantity: number | null }
 interface InvRow { product_id: string; items_on_hand: number | null }
 
@@ -37,7 +37,7 @@ async function _POST(_req: Request, _context: unknown, { supabase, businessId: b
   for (const r of (invRows ?? []) as InvRow[]) onHand[r.product_id] = (onHand[r.product_id] ?? 0) + (Number(r.items_on_hand) || 0);
 
   const { data: products } = await allRows(supabase.from('pos_products')
-    .select('id, name, cost_price, low_stock_threshold')
+    .select('id, name, low_stock_threshold')
     .eq('business_id', bid).eq('track_stock', true).not('track_inventory', 'is', false).order('id'));
   const prods = (products ?? []) as Product[];
 

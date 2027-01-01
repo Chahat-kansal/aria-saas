@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { Health } from '@/lib/aria/health-score';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { saveFetch } from '@/lib/api/save-fetch';
 import { useReader } from '@/lib/query/use-read';
@@ -72,6 +73,7 @@ type BrainObservation = {
 type BrainOutput = {
   summary: string;
   business_health_score: number | null;
+  business_health?: Health;
   data_status: DataStatus | null;
   observations: BrainObservation[];
   recommendations: BrainRecommendation[];
@@ -479,14 +481,7 @@ export function MorningCommandCentre() {
         <div className="grid gap-4 xl:grid-cols-[.8fr_1.2fr]">
           <Panel>
             <SectionTitle icon={<ShieldCheck className="h-4 w-4" />} title="Business Health Score" />
-            {typeof data.business_health_score === 'number' ? (
-              <div>
-                <p className="text-5xl font-semibold text-white">{data.business_health_score}</p>
-                <p className="mt-2 text-sm text-white/55">Calculated from connected business records.</p>
-              </div>
-            ) : (
-              <EmptyMessage text={loading ? CHECKING : "Connect sales, product and inventory data to calculate business health."} />
-            )}
+            <HealthPanel health={data.business_health ?? null} loading={loading} />
           </Panel>
 
           <Panel>
@@ -636,6 +631,27 @@ function Panel({ children }: { children: React.ReactNode }) {
 }
 
 const CHECKING = 'Checking your records…'
+
+// M77 — the score is never shown without what it is made of, and a shop with too little to measure gets words, not a number.
+function HealthPanel({ health, loading }: { health: Health | null; loading: boolean }) {
+  if (!health) return <EmptyMessage text={loading ? CHECKING : 'The health score could not be read just now.'} />;
+  return (
+    <div>
+      {health.score !== null
+        ? <p className="text-5xl font-semibold text-white">{health.score}<span className="ml-2 text-sm font-normal text-white/55">out of 100</span></p>
+        : <p className="text-sm text-white">{health.insufficient_data ? 'Not enough data yet' : health.line}</p>}
+      <ul className="mt-3 space-y-2">
+        {health.parts.map(p => (
+          <li key={p.key} className="flex items-baseline justify-between gap-3 text-sm">
+            <span className="text-white/70"><span className="text-white">{p.label}.</span> {p.text}</span>
+            <span className="shrink-0 tabular-nums text-white/70">{p.state === 'off' ? `−${p.points_off}` : p.state === 'ok' ? '0' : 'not counted'}</span>
+          </li>
+        ))}
+      </ul>
+      {health.score !== null && <p className="mt-3 text-xs text-white/55">Starts at 100. The numbers on the right are taken off.</p>}
+    </div>
+  );
+}
 
 // PHONE-PASS — while the check is still running it said "Not connected" for everything, which reads as a fault.
 function StatusPill({ label, connected, checking }: { label: string; connected: boolean; checking?: boolean }) {

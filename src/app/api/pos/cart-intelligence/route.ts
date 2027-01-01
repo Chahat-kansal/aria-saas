@@ -1,3 +1,4 @@
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { allRowsFor } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { NextRequest, NextResponse } from 'next/server';
@@ -37,11 +38,13 @@ async function _POST(req: NextRequest) {
 
   const productsRes = await allRowsFor(productIds, some => supabase
     .from('pos_products')
-    .select('id, name, price, cost_price, stock_quantity, low_stock_threshold, track_stock, track_inventory, category')
+    .select('id, name, price, stock_quantity, low_stock_threshold, track_stock, track_inventory, category')
     .in('id', some)
     .eq('business_id', business_id).order('id'));
 
   const products = productsRes.data ?? [];
+  // Only a discounted line can be below cost by a discount, so only those are looked up.
+  const costs = await resolveCostBatch(supabase, business_id, null, cart_items.filter((i: any) => i.discount_percent > 0).map((i: any) => i.product_id ?? i.product?.id).filter(Boolean)).catch(() => new Map());
 
   let promotions: any[] = [];
   try {
@@ -116,11 +119,12 @@ async function _POST(req: NextRequest) {
   for (const i of cart_items) {
     const pid = i.product_id ?? i.product?.id;
     const p = productMap[pid];
-    if (!p || !p.cost_price || !p.price) continue;
+    const cost = costs.get(pid)?.cost ?? null;
+    if (!p || cost === null || !p.price) continue;
     const effectivePrice = i.discount_percent > 0
       ? Number(p.price) * (1 - Number(i.discount_percent) / 100)
       : Number(p.price);
-    if (effectivePrice < Number(p.cost_price)) {
+    if (effectivePrice < cost) {
       warnings.push({
         type: 'margin',
         priority: 'high',

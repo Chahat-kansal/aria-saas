@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
@@ -18,9 +19,9 @@ const SupplierReorderBody = z.object({
   lead_days: zNumeric.nullish(),
 }).passthrough();
 
-interface Product { id: string; name: string; stock_quantity: number | null; low_stock_threshold: number | null; cost_price: number | null; supplier_id: string | null }
+interface Product { id: string; name: string; stock_quantity: number | null; low_stock_threshold: number | null; supplier_id: string | null }
 interface SaleItem { product_id: string; quantity: number | null }
-interface DraftLine { product_id: string; product_name: string; current_stock: number; suggested_qty: number; estimated_cost_cents: number; reason: string }
+interface DraftLine { product_id: string; product_name: string; current_stock: number; suggested_qty: number; estimated_cost_cents: number; cost_unknown: boolean; reason: string }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const parsed = await validateBody(req, SupplierReorderBody);
@@ -36,7 +37,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   if (!supplier) return NextResponse.json({ error: 'supplier not found' }, { status: 404 });
 
   const { data: products, error: prodErr } = await allRows(supabase.from('pos_products')
-    .select('id, name, stock_quantity, low_stock_threshold, cost_price, supplier_id')
+    .select('id, name, stock_quantity, low_stock_threshold, supplier_id')
     .eq('business_id', bid)
     .eq('supplier_id', supplier_id)
     .eq('track_stock', true).not('track_inventory', 'is', false).order('id'));
@@ -59,6 +60,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     velocity[r.product_id] = (velocity[r.product_id] ?? 0) + Number(r.quantity ?? 0);
   }
 
+  const costs = await resolveCostBatch(supabase, bid, null, prods.map(p => p.id));
   const lead = Number(lead_days ?? 7);
   const cover = lead + 14; // lead + 2 weeks buffer
   const draft: DraftLine[] = prods.map(p => {
@@ -73,7 +75,8 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
       product_name: p.name,
       current_stock: current,
       suggested_qty: suggested,
-      estimated_cost_cents: Math.round(suggested * Number(p.cost_price ?? 0) * 100),
+      estimated_cost_cents: Math.round(suggested * (costs.get(p.id)?.cost ?? 0) * 100),
+      cost_unknown: costs.get(p.id)?.cost == null,
       reason: daily > 0 ? `${daily.toFixed(1)}/day sold · cover ${cover}d` : 'stock low',
     };
   }).filter((l): l is DraftLine => l !== null);
@@ -89,7 +92,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
       max_tokens: 200,
       temperature: 0.2,
       system: 'You are a smart reorder advisor. One short sentence summarising this draft purchase order. No preamble.',
-      messages: [{ role: 'user', content: `Supplier: ${supplier.name}\nLead: ${lead} days, cover ${cover} days\nLines:\n${JSON.stringify(draft.slice(0, 10))}\nTotal: A$${(totalCents / 100).toFixed(2)}` }],
+      messages: [{ role: 'user', content: `Supplier: ${supplier.name}\nLead: ${lead} days, cover ${cover} days\nLines:\n${JSON.stringify(draft.slice(0, 10))}\nTotal: A$${(totalCents / 100).toFixed(2)}${draft.some(l => l.cost_unknown) ? `, leaving out ${draft.filter(l => l.cost_unknown).length} lines with no cost on file` : ''}` }],
     });
     aiNote = res.content.filter((b: { type: string; text?: string }) => b.type === 'text').map((b: { type: string; text?: string }) => b.text ?? '').join('').trim();
     inputTokens = res.usage.input_tokens;

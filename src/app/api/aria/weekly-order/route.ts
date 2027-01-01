@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { allRows } from '@/lib/pos/read-all'
 import { must } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -9,7 +10,6 @@ import { getWeatherForecast, getUpcomingHolidays, getWeatherUplift } from '@/lib
 import { trackUsage } from '@/lib/track-usage';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { resolveUnitCost } from '@/lib/orders/resolve-unit-cost'
 import { requireSection } from '@/lib/billing/enforce'
 import { z } from 'zod'
 import { validateBody, validateQuery } from '@/lib/api/validate'
@@ -53,7 +53,7 @@ async function _POST(req: Request) {
     weather,
   ] = await Promise.all([
     allRows(supabaseAdmin.from('pos_products')
-      .select('id,name,barcode,sku,stock_quantity,cost_price,track_stock,supplier_id,category_id,pos_categories(name)')
+      .select('id,name,barcode,sku,stock_quantity,track_stock,supplier_id,category_id,pos_categories(name)')
       .eq('business_id', business_id).eq('is_active', true)
       .eq('track_stock', true).not('track_inventory', 'is', false).order('id')),
     allRows(supabaseAdmin.from('pos_sale_items')
@@ -64,6 +64,11 @@ async function _POST(req: Request) {
     supabaseAdmin.from('reorder_settings').select('*').eq('business_id', business_id).maybeSingle(),
     getWeatherForecast(biz.city || 'Melbourne').catch(() => []),
   ]);
+
+  // M112 — one read for every line; it was one look-up a product, and the raw catalogue figure went first.
+  const costs = await resolveCostBatch(supabase, business_id, null);
+  const costCents = (id: string) => Math.round((costs.get(id)?.cost ?? 0) * 100);
+  const noCost = (id: string) => costs.get(id)?.cost == null;
 
   const holidays = getUpcomingHolidays(14, 'VIC');
 
@@ -140,11 +145,8 @@ async function _POST(req: Request) {
       reason = `${holidays[0].name} in ${holidays[0].days_away} days — holiday uplift`;
     else reason = `Regular replenishment — ${Math.ceil(daysOfStock)} days stock`;
 
-    const unitCost = await resolveUnitCost(supabase, product.id, business_id, {
-      productCostPrice: product.cost_price,
-    })
-    const unitCostCents = Math.round(unitCost * 100)
-    const isEstimatedCost = !product.cost_price || product.cost_price === 0
+    const unitCostCents = costCents(product.id)
+    const isEstimatedCost = noCost(product.id)
 
     orderItems.push({
       product_id: product.id,
@@ -192,9 +194,9 @@ async function _POST(req: Request) {
         daily_velocity: 0,
         suggested_qty: 10,
         manual_qty: null,
-        unit_cost_cents: Math.round((p.cost_price || 0) * 100),
-        total_cost_cents: Math.round((p.cost_price || 0) * 100) * 10,
-        is_estimated_cost: !p.cost_price,
+        unit_cost_cents: costCents(p.id),
+        total_cost_cents: costCents(p.id) * 10,
+        is_estimated_cost: noCost(p.id),
         reason: `Low stock (${p.stock_quantity ?? 0} units) — no recent sales data`,
         weather_uplift: null,
         supplier_id: p.supplier_id,

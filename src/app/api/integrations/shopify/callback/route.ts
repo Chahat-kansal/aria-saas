@@ -7,6 +7,7 @@ import crypto from 'crypto'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { exchangeShopifyCode, runShopifyFullSync } from '@/lib/integrations/shopify'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { sealNewToken, tokensCanBeLocked, TOKEN_KEY_MISSING } from '@/lib/integrations/token-store'
 
 // CONNECTOR-VAULT-1a — SSRF / secret-exfiltration fix. Neither Shopify's own callback signature
 // nor the `shop` domain were ever checked, so a crafted callback URL with an attacker-controlled
@@ -50,6 +51,9 @@ async function _GET(req: Request) {
     .eq('auth_state_token', state).maybeSingle()
   if (!oauthRow) return NextResponse.redirect(new URL('/dashboard/integrations?error=state_mismatch', req.url))
 
+  // Asked before the code is spent: with no key nothing may be saved, so nothing is exchanged.
+  if (!tokensCanBeLocked()) return NextResponse.redirect(new URL(`/dashboard/integrations?error=${TOKEN_KEY_MISSING}`, req.url))
+
   const tokens = await exchangeShopifyCode(shop, code)
   if (!tokens) return NextResponse.redirect(new URL('/dashboard/integrations?error=token_exchange_failed', req.url))
 
@@ -58,7 +62,7 @@ async function _GET(req: Request) {
     business_id: businessId,
     store_url: storeUrl,
     shop_name: shop,
-    access_token: tokens.access_token,
+    access_token: sealNewToken(tokens.access_token, businessId),
     sync_status: 'connected',
     connected_at: new Date().toISOString(),
   }, { onConflict: 'business_id' }) // the table allows one store per business

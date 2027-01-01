@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { TOKEN_KEY_MISSING, TOKEN_KEY_MISSING_TEXT } from '@/lib/integrations/token-key'
 import { INTEGRATIONS, OFFICIAL, APPROVED } from '@/lib/integrations/directory'
 import type { Integration, IntegrationKey } from '@/lib/integrations/types'
 
@@ -125,7 +126,7 @@ export default function IntegrationsPage() {
     if (params.get('connected') || params.get('xero') === 'connected') setSuccessMsg('Connected successfully')
     if (params.get('error')) {
       const e = params.get('error')
-      setErrorMsg(e === 'oauth_failed' ? 'OAuth connection failed. Check credentials.' : e === 'invalid_state' ? 'Invalid state token. Please try again.' : 'Connection failed.')
+      setErrorMsg(e === TOKEN_KEY_MISSING ? TOKEN_KEY_MISSING_TEXT : e === 'oauth_failed' ? 'OAuth connection failed. Check credentials.' : e === 'invalid_state' ? 'Invalid state token. Please try again.' : 'Connection failed.')
     }
 
     fetch('/api/pos/integrations').then(r => r.json()).then(d => {

@@ -37,7 +37,7 @@ async function _POST(req: Request) {
 
   const { data: products } = await allRowsFor(product_ids, some => supabase
     .from('pos_products')
-    .select('id, name, price, cost_price, barcode, sku, pos_categories(name)')
+    .select('id, name, price, barcode, sku, pos_categories(name)')
     .eq('business_id', bid)
     .in('id', some).order('id'));
 

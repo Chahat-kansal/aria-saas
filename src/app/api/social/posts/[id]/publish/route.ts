@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { decryptFieldSafe } from '@/lib/encryption'
+import { openTokens } from '@/lib/integrations/token-store'
 import { whyItCannotGo } from '@/lib/social/can-post'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
@@ -84,7 +84,7 @@ async function _POST(req: Request, { params }: Params) {
     return NextResponse.json({ error: blocked }, { status: 400 })
   }
   // The connection is saved encrypted (integrations/facebook/callback); it was sent to Facebook as it was stored.
-  connection.access_token = decryptFieldSafe(connection.access_token as string | null, post.business_id as string)
+  connection.access_token = (await openTokens('social_connections', { business_id: String(post.business_id), platform: String(post.platform) }, String(post.business_id), { access_token: connection.access_token })).access_token
 
   try {
     let platformPostId: string | null = null

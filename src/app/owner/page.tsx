@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
  * its own membership check again; this page only finds the slug, and only for a venue they belong to.
  */
 export default async function OwnerEntry({ searchParams }: {
-  searchParams?: Promise<{ to?: string }> | { to?: string }
+  searchParams?: Promise<{ to?: string; id?: string }> | { to?: string; id?: string }
 }) {
   const sp = searchParams && 'then' in searchParams ? await searchParams : searchParams
   const supabase = createServerSupabaseClient()
@@ -36,5 +36,5 @@ export default async function OwnerEntry({ searchParams }: {
     if (error) console.error('[owner] first venue read failed:', error.message)
     slug = (data?.slug as string | undefined) ?? null
   }
-  redirect(slug ? ownerAppPath(slug, sp?.to) : '/dashboard')
+  redirect(slug ? ownerAppPath(slug, sp?.to, sp?.id) : '/dashboard')
 }

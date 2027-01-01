@@ -1,5 +1,6 @@
 'use client';
 import { saveFetch } from '@/lib/api/save-fetch'
+import { TOKEN_KEY_MISSING, TOKEN_KEY_MISSING_TEXT } from '@/lib/integrations/token-key'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react';
 import SocialConnections from '@/components/dashboard/social/SocialConnections';
@@ -837,7 +838,7 @@ export default function SocialPage() {
         </a>
       </div>
 
-      {urlError && <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 12, padding: '12px 16px', marginBottom: 20, fontSize: 13, color: C.red }}>⚠️ {urlError.replace(/\+/g, ' ')}</div>}
+      {urlError && <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 12, padding: '12px 16px', marginBottom: 20, fontSize: 13, color: C.red }}>⚠️ {urlError === TOKEN_KEY_MISSING ? TOKEN_KEY_MISSING_TEXT : urlError.replace(/\+/g, ' ')}</div>}
       {urlSuccess && <div style={{ background: 'rgba(34,197,94,0.06)', border: '1px solid rgba(34,197,94,0.2)', borderRadius: 12, padding: '12px 16px', marginBottom: 20, fontSize: 13, color: C.green }}>✓ {urlSuccess} connected successfully</div>}
 
       {/* Main tabs */}

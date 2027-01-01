@@ -75,7 +75,7 @@ describe('the allowlist shrank, measurably', () => {
     expect(list).not.toContain('price-intelligence')
   })
 
-  it('the allowlist holds exactly 38 files', () => {
+  it('the allowlist holds exactly 8 files', () => {
     // 53 at MS10 phase 1 → 50 → 48 → 44 after MS11 phase 1 (pos-chat + the three inventory
     // agents: guidance, owner-agent, replenishment-agent) -> 42 after MS11 phase 2 (reports/[type],
     // bundle-builder) -> 38 after SUBSTRATE-1 FIX B (dynamic-pricing, promo-suggest, pricing-agent,
@@ -87,6 +87,7 @@ describe('the allowlist shrank, measurably', () => {
     const i = GUARD.indexOf('COST_READ_ALLOWLIST = [')
     const j = GUARD.indexOf('\n]', i)
     const n = (GUARD.slice(i, j).match(/^  'src\//gm) ?? []).length
-    expect(n).toBe(38)
+    // -> 8 after MS-NET (M112): what is left is the product's own record, or sets a price.
+    expect(n).toBe(8)
   })
 })

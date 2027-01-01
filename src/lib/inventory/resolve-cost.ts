@@ -220,12 +220,16 @@ export async function resolveCostFor(supabase: SupabaseClient, businessId: strin
  * that is larger (products without an outlet cost, rather than products without any cost). On live
  * data that is 73 ids instead of ~10 — one query either way.
  */
-export async function resolveCostBatch(supabase: SupabaseClient, businessId: string, outletId: string | null): Promise<Map<string, ResolvedCost>> {
-  const { data: products } = await allRows(supabase.from('pos_products').select('id, cost_price, price').eq('business_id', businessId).order('id'))
+export async function resolveCostBatch(supabase: SupabaseClient, businessId: string, outletId: string | null, only?: readonly string[]): Promise<Map<string, ResolvedCost>> {
+  // `only` (M112): a cart, a delivery or one supplier's list asks about its own products, not the whole catalogue.
+  if (only && !only.length) return new Map()
+  const { data: products } = only
+    ? await allRowsFor(only, some => supabase.from('pos_products').select('id, cost_price, price').eq('business_id', businessId).in('id', some).order('id'))
+    : await allRows(supabase.from('pos_products').select('id, cost_price, price').eq('business_id', businessId).order('id'))
   const oiMap = new Map<string, { item_cost?: unknown; last_item_cost?: unknown }>()
   if (outletId) {
-    const { data: inv } = await allRows(supabase.from('pos_outlet_inventory').select('product_id, item_cost, last_item_cost')
-      .eq('business_id', businessId).eq('outlet_id', outletId).order('id'))
+    const inventory = () => supabase.from('pos_outlet_inventory').select('product_id, item_cost, last_item_cost').eq('business_id', businessId).eq('outlet_id', outletId)
+    const { data: inv } = only ? await allRowsFor(only, some => inventory().in('product_id', some).order('id')) : await allRows(inventory().order('id'))
     for (const r of inv ?? []) oiMap.set(r.product_id as string, { item_cost: r.item_cost, last_item_cost: r.last_item_cost })
   }
 
