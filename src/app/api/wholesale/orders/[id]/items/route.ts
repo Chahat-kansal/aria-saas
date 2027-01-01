@@ -54,7 +54,8 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   // tax_code_id to check.
   let product: Record<string, unknown> | null = null
   if (product_id) {
-    const { data: p } = await supabaseAdmin.from('pos_products').select('id, name, sku, price, tax_code_id').eq('id', product_id).maybeSingle()
+    const { data: p, error: pErr } = await supabaseAdmin.from('pos_products').select('id, name, sku, price, tax_code_id').eq('id', product_id).eq('business_id', order.business_id).maybeSingle()
+    if (pErr) return NextResponse.json({ error: 'The item could not be read, so it was not added. Try again.' }, { status: 500 })
     product = p
   }
   let gstRatePct = 10 // default GST if no tax_code_id resolvable (matches prior behaviour)
