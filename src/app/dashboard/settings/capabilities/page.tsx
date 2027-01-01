@@ -90,6 +90,11 @@ export default function CapabilitiesSettingsPage() {
         <span><span style={{ fontWeight: 700, fontSize: 15 }}>What Aria decides and what you decide</span><br /><span style={{ ...sub, fontSize: 14 }}>Every decision about your staff, applicants and customers, and who makes it.</span></span><span aria-hidden="true">›</span>
       </Link>
 
+      {/* M92 */}
+      <Link href="/dashboard/customers/privacy" style={{ ...card, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, textDecoration: 'none', color: 'var(--text-primary)' }}>
+        <span><span style={{ fontWeight: 700, fontSize: 15 }}>One customer’s data</span><br /><span style={{ ...sub, fontSize: 14 }}>See everything kept about a person, give them a copy, or remove it.</span></span><span aria-hidden="true">›</span>
+      </Link>
+
       {caps && (
         <section style={card} aria-labelledby="caps-h">
           <h2 id="caps-h" style={h2}>What Aria may do</h2>

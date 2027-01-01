@@ -564,6 +564,9 @@ export default function CustomerDetailPage() {
         )}
       </div>
 
+      {/* M92 */}
+      <div style={{ padding: '0 24px 24px' }}><Link href={`/dashboard/customers/privacy?customer=${id}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'var(--text-secondary)', fontSize: 14, textDecoration: 'underline' }}>What we keep about them: see it, copy it, remove it</Link></div>
+
       {showSmsModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div style={{ background: 'var(--bg-elevated)', borderRadius: 16, padding: 28, maxWidth: 420, width: '92%', boxShadow: 'var(--shadow-lg)' }}>
