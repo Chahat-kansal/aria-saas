@@ -98,4 +98,11 @@ await step('a low screen: nothing scrolls, and a page gets the dock’s room', a
   is('the page has the room', await p.locator('.os-win.front iframe').evaluate(e => e.getBoundingClientRect().height > 480), true); is('the dock waits', await p.locator('.os').getAttribute('data-tuck'), 'true')
   await p.getByRole('button', { name: 'Show the dock' }).click(); await dock('Money').click(); await win('Money').waitFor()
 })
+await step('a phone and a tablet: no card lies over another, and the dock is all there', async () => {
+  for (const [w, h] of [[360, 640], [412, 806], [806, 380], [800, 1180]]) {
+    await p.setViewportSize({ width: w, height: h }); await wait(600); await p.evaluate(() => localStorage.setItem('canopy.windows', '[]')); await p.goto(BASE + '/canopy'); await wait(3500); await p.getByRole('button', { name: 'Just look around' }).click({ timeout: 4000 }).catch(() => {}); await p.locator('.air-home').waitFor(); await wait(800)
+    is(`${w} x ${h}`, await p.evaluate(() => { const c = [...document.querySelectorAll('.air-home :is(.os-card, .os-needs, .air-ask, .air-chips, header)')].filter(e => e.offsetHeight).map(e => [e.className || e.tagName, e.getBoundingClientRect()]), o = []; c.forEach(([a, x], i) => c.slice(i + 1).forEach(([b, y]) => { if (x.left < y.right - 2 && y.left < x.right - 2 && x.top < y.bottom - 2 && y.top < x.bottom - 2) o.push(a + ' over ' + b) })); for (const [a, x] of c) if (x.right > innerWidth + 1 && !a.includes('air-chips')) o.push(a + ' past the edge'); return [c.length > 8, o, document.documentElement.scrollWidth <= innerWidth, document.querySelector('.os-bar').scrollWidth <= document.querySelector('.os-bar').clientWidth] }), [true, [], true, true])
+  }
+  await p.setViewportSize({ width: 412, height: 806 }); await wait(500); is('dock', await p.locator('.os-dock').evaluate(e => e.scrollWidth <= e.clientWidth + 1), true)
+})
 await finish()

@@ -49,3 +49,7 @@ Founder: "yes for the light pages", then with two pictures of his laptop: the sc
 - The black window in his picture was Settings still loading: the preview server took about 7 seconds to wake (logs 14:33:10 to 14:33:17 UTC). A window now says "Opening Settings" on a light ground until there is something to read.
 - Long pages (Settings, Stock) still scroll inside their own window. Charts drawn on a canvas keep their own colours.
 - Not checked: real shop data signed in, a real phone.
+
+## CANOPY-AIR-3 (2 Jan 2027): a phone
+
+Founder opened the preview on his phone: cards lay over each other. Cause: `.air-home > div { min-height:0 }`, written for the laptop, was not limited to wide screens, so the single column squashed. Fixed for 900 px and under. The dock now shows all nine buttons across one phone with no scrollbars, its count is whole, and the ways of working are one row that slides. New step in `canopy-flow.mjs` checks four sizes for cards lying over each other; it fails on the old CSS (5 clashes at 412 x 806).
