@@ -16,6 +16,8 @@
  *
  * Retrying never charges a card: the till records how a sale was paid, it does not take the payment.
  */
+import { isNewer, NEWER_SAID, QUEUE_VERSION, UNREADABLE_SAID } from '@/lib/offline-version'
+
 export const UNSAVED_PREFIX = 'aria_pos_unsaved_sale:'
 /** No answer for this long = not saved yet. The request is left running; a late answer still counts. */
 export const SEND_TIMEOUT_MS = 20_000
@@ -58,6 +60,10 @@ export interface UnsavedSale {
   after: AfterSaleContext
   /** M62 — kept back until its register is on the server. Not sent yet, so it still says when it was made. */
   held?: boolean
+  /** M78 — the shape it was kept in. */
+  v?: number
+  /** M78 — this page cannot send it, and says why. Only ever on what is shown, never written back. */
+  cannot?: true
 }
 
 export type Outcome =
@@ -90,6 +96,15 @@ export interface UnsavedSalesDeps {
   currentBusiness: () => string | null
   /** M62 — a reason to wait: its register was opened with no signal and is not on the server yet. */
   holdBack?: (body: string) => string | null
+}
+
+/** M78 — shown as it is, touched by nothing. Whatever can be told about it is told. */
+function notForUs(ref: string, raw: Partial<UnsavedSale> | null, reason: string): UnsavedSale {
+  const a = (raw?.after ?? {}) as Partial<AfterSaleContext>
+  return {
+    ref, body: typeof raw?.body === 'string' ? raw.body : '{}', sold_at: typeof raw?.sold_at === 'string' ? raw.sold_at : '', state: 'waiting', attempts: 1, last_try: 0, reason, sale: null, cannot: true,
+    after: { business_id: a.business_id ?? null, receipt_id: a.receipt_id ?? '', total: a.total ?? NaN, item_count: a.item_count ?? NaN, payment_method: a.payment_method ?? '', customer: a.customer ?? null, served_by: null, outlet_id: null, table_label: null, redemption: null, bill_id: null },
+  }
 }
 
 export function createUnsavedSales(deps: UnsavedSalesDeps) {
@@ -129,8 +144,11 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
         if (!k?.startsWith(UNSAVED_PREFIX)) continue
         try {
           const s = JSON.parse(st.getItem(k) ?? '') as UnsavedSale
-          if (s && s.ref && s.body) out.set(s.ref, s)
-        } catch { console.error('[unsaved-sales] unreadable entry left in place:', k) }
+          const ref = k.slice(UNSAVED_PREFIX.length)
+          if (isNewer('sale', s)) out.set(ref, notForUs(ref, s, NEWER_SAID))
+          else if (s && s.ref && s.body) out.set(s.ref, s)
+          else out.set(ref, notForUs(ref, s, UNREADABLE_SAID))
+        } catch { console.error('[unsaved-sales] unreadable entry left in place:', k); out.set(k.slice(UNSAVED_PREFIX.length), notForUs(k.slice(UNSAVED_PREFIX.length), null, UNREADABLE_SAID)) }
       }
     } catch { /* storage gone: memory still answers */ }
     memory.forEach((s, ref) => out.set(ref, s))
@@ -146,7 +164,7 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
 
   async function finish(ref: string) {
     const s = read(ref)
-    if (!s || s.state !== 'saved' || !s.sale || finishing.has(ref)) return
+    if (!s || isNewer('sale', s) || s.state !== 'saved' || !s.sale || finishing.has(ref)) return
     finishing.add(ref)
     try { await deps.afterSave(s.sale, s.after); drop(ref) }
     catch (e) {
@@ -165,7 +183,7 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
 
   function attempt(ref: string): void {
     const s = read(ref)
-    if (!s || s.state === 'saved' || live.has(ref)) return
+    if (!s || isNewer('sale', s) || s.state === 'saved' || live.has(ref)) return
     const wait = deps.holdBack?.(s.body) ?? null
     if (wait) { if (s.reason !== wait || s.state !== 'waiting') write({ ...s, state: 'waiting', reason: wait, held: true }); return }
     live.add(ref)
@@ -201,7 +219,7 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
   function tick() {
     const now = Date.now()
     for (const s of readAll()) {
-      if (!mine(s)) continue
+      if (s.cannot || !mine(s)) continue
       if (s.state === 'saved') { void finish(s.ref); continue }
       if (s.state === 'refused' || live.has(s.ref)) continue
       const wait = s.state === 'sending' ? ORPHAN_MS : BACKOFF_MS[Math.min(s.attempts, BACKOFF_MS.length) - 1] ?? 0
@@ -211,7 +229,7 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
   /** The Retry button, and the connection coming back: everything this business has, refused ones only when asked. */
   function retryNow(includeRefused: boolean) {
     for (const s of readAll()) {
-      if (!mine(s)) continue
+      if (s.cannot || !mine(s)) continue
       if (s.state === 'saved') void finish(s.ref)
       else if (s.state === 'waiting' || (s.state === 'refused' && includeRefused)) attempt(s.ref)
     }
@@ -242,7 +260,7 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
   const notInYet = (sessionId: string) => readAll().filter(s => s.state !== 'saved' && registerOf(s) === sessionId).length
   /** M62 — this till's register turned out to be the one already open. Only sales that were never sent are moved. */
   function moveRegister(from: string, to: string) {
-    for (const s of readAll()) if (s.state !== 'saved' && s.attempts === 0 && registerOf(s) === from) write({ ...s, body: JSON.stringify({ ...(JSON.parse(s.body) as Record<string, unknown>), session_id: to }) })
+    for (const s of readAll()) if (!s.cannot && s.state !== 'saved' && s.attempts === 0 && registerOf(s) === from) write({ ...s, body: JSON.stringify({ ...(JSON.parse(s.body) as Record<string, unknown>), session_id: to }) })
   }
 
   return {
@@ -252,7 +270,7 @@ export function createUnsavedSales(deps: UnsavedSalesDeps) {
     moveRegister,
     /** Called by the sale after the receipt is up. Stores, then sends, in the same tick. */
     add(ref: string, body: string, after: AfterSaleContext) {
-      write({ ref, body, sold_at: new Date().toISOString(), state: 'waiting', attempts: 0, last_try: 0, reason: null, sale: null, after })
+      write({ v: QUEUE_VERSION.sale, ref, body, sold_at: new Date().toISOString(), state: 'waiting', attempts: 0, last_try: 0, reason: null, sale: null, after })
       attempt(ref)
     },
     retryNow,

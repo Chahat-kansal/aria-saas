@@ -1,5 +1,7 @@
 // Aria POS offline mode — localStorage persistence for resilience during network issues
 
+import { isNewer, NEWER_SAID, QUEUE_VERSION, UNREADABLE_SAID } from '@/lib/offline-version'
+
 const KEYS = {
   CART: 'aria_pos_cart',
   PRODUCTS: 'aria_pos_products_cache',
@@ -169,6 +171,10 @@ export interface QueuedSale {
   stuck?: boolean
   last_error?: string | null
   body: QueuedSaleBody
+  /** M78 — none = the v2 shape from before the number was written. */
+  v?: number
+  /** M78 — a row this page could not read, whole, so nothing is lost by keeping it in the list. */
+  raw?: unknown
 }
 
 function isV2(row: unknown): row is QueuedSale {
@@ -221,15 +227,22 @@ export function adaptLegacyQueuedSale(row: Record<string, unknown>): QueuedSale 
   }
 }
 
-/** Reads the queue, upgrading any v1 rows in place. Unreadable rows are dropped, never silently. */
+const unreadable = (row: unknown, n: number): QueuedSale => ({ ref: 'unreadable-' + n, queued_at: '', attempts: MAX_SYNC_ATTEMPTS, stuck: true, last_error: UNREADABLE_SAID, body: { items: [], payment_method: 'unknown', subtotal: 0, tax_amount: 0, total_amount: 0 }, raw: row })
+
+/** Reads the queue, upgrading any v1 rows in place. M78 — a row it cannot read used to be dropped; it is kept, whole, and counted as stuck. */
 export function readQueue(): QueuedSale[] {
-  const raw = safeGet<unknown[]>(KEYS.OFFLINE_QUEUE) ?? []
+  let raw = safeGet<unknown[]>(KEYS.OFFLINE_QUEUE)
+  if (!Array.isArray(raw)) {
+    let text: string | null = null
+    try { text = typeof window === 'undefined' ? null : localStorage.getItem(KEYS.OFFLINE_QUEUE) } catch { /* nothing to read */ }
+    raw = text && text !== 'null' ? [text] : []
+  }
   const out: QueuedSale[] = []
   for (const row of raw) {
     if (isV2(row)) { out.push(row); continue }
     const adapted = adaptLegacyQueuedSale((row ?? {}) as Record<string, unknown>)
     if (adapted && adapted.ref) out.push(adapted)
-    else console.error('[pos-offline] unreadable queued sale dropped:', JSON.stringify(row))
+    else { console.error('[pos-offline] unreadable queued sale kept:', JSON.stringify(row)); out.push(unreadable(row, out.length + 1)) }
   }
   return out
 }
@@ -241,7 +254,7 @@ export function writeQueue(queue: QueuedSale[]): void {
 /** Queues a sale in the v2 shape: the exact body that failed to POST, plus its identity. */
 export function queueSaleV2(ref: string, body: QueuedSaleBody): void {
   const queue = readQueue()
-  queue.push({ ref, queued_at: new Date().toISOString(), attempts: 0, body })
+  queue.push({ v: QUEUE_VERSION.phone_sale, ref, queued_at: new Date().toISOString(), attempts: 0, body })
   writeQueue(queue)
 }
 
@@ -276,14 +289,25 @@ export function applySyncResult(
   return next
 }
 
+/** The list to write back after a send: what was sent, settled, and every sale queued while it was on its way. Writing the old list alone would lose those. */
+export function settledQueue(sentFrom: QueuedSale[], synced: string[], failed: Array<{ ref: string; reason: string }>): QueuedSale[] {
+  const had = new Set(sentFrom.map(s => s.ref))
+  return [...applySyncResult(sentFrom, synced, failed), ...readQueue().filter(s => !had.has(s.ref))]
+}
+
 /** Items the till should stop auto-retrying and show the owner instead. Still in the queue. */
 export function stuckSales(queue: QueuedSale[]): QueuedSale[] {
-  return queue.filter(s => s.attempts >= MAX_SYNC_ATTEMPTS)
+  return queue.filter(s => s.attempts >= MAX_SYNC_ATTEMPTS || isNewer('phone_sale', s))
 }
 
 /** What to send this round — everything not yet exhausted. */
 export function syncableSales(queue: QueuedSale[]): QueuedSale[] {
-  return queue.filter(s => s.attempts < MAX_SYNC_ATTEMPTS)
+  return queue.filter(s => s.attempts < MAX_SYNC_ATTEMPTS && !isNewer('phone_sale', s))
+}
+
+/** M78 — why some of it will not go by itself, in words; null when all of it will. */
+export function whyKept(queue: QueuedSale[]): string | null {
+  return queue.some(s => isNewer('phone_sale', s)) ? NEWER_SAID : queue.some(s => s.raw !== undefined) ? UNREADABLE_SAID : null
 }
 
 export function getOfflineQueue(): OfflineSale[] {

@@ -5,7 +5,8 @@ import { P, JAKARTA, HARD_SHADOW, greetWord as pgreet, pipelDate, pfirst } from 
 import { QtyNumber } from '@/components/inventory/ui/QtyNumber'
 import { PipelStatusBar, PipelTopBar, PipelGreeting, PipelTitle, PipelBottomNav, PipelSegment, PipelSectionHead, PipelHero, PipelTile, PipelNeed, PipelButton, PipelStat, PIcon } from '@/components/inventory/ui/pipel'
 import { PipelScanner } from '@/components/inventory/ui/PipelScanner'
-import { enqueueWrite, allWrites, removeWrite, markFailed, mintKey } from '@/lib/inventory/offline-queue'
+import { enqueueWrite, allWrites, removeWrite, markFailed, mintKey, canSend, waitsForNewer } from '@/lib/inventory/offline-queue'
+import { NEWER_SAID } from '@/lib/offline-version'
 import { ForecastText, type ItemForecasts } from '@/components/forecast/ItemForecast'
 import { COST_SOURCE_LABEL } from '@/lib/inventory/resolve-cost'
 
@@ -112,6 +113,7 @@ export default function InventoryStaffApp() {
   // INV-OFFLINE — offline detection + a queue for the safe writes (waste/temp/count). Online path unchanged.
   const [online, setOnline] = useState(true)
   const [pending, setPending] = useState(0)
+  const [newer, setNewer] = useState(0) // M78 — kept by a newer version of this app
   const [syncing, setSyncing] = useState(false)
   const [syncMsg, setSyncMsg] = useState('')
   const [offlineToast, setOfflineToast] = useState('')
@@ -1016,9 +1018,9 @@ export default function InventoryStaffApp() {
   }
 
   // ── INV-OFFLINE — detect offline, queue safe writes, replay on reconnect ──
-  const refreshPending = useCallback(async () => { const w = await allWrites(); setPending(w.filter(x => x.status === 'pending').length) }, [])
+  const refreshPending = useCallback(async () => { const w = await allWrites(); setPending(w.filter(x => x.status === 'pending').length); setNewer(w.filter(waitsForNewer).length) }, [])
   const replayQueue = useCallback(async () => {
-    const w = (await allWrites()).filter(x => x.status === 'pending').sort((a, b) => a.client_ts - b.client_ts)
+    const w = (await allWrites()).filter(canSend).sort((a, b) => a.client_ts - b.client_ts)
     if (w.length) {
       setSyncing(true); let failed = 0
       for (const e of w) {
@@ -1111,6 +1113,7 @@ export default function InventoryStaffApp() {
         : syncing ? `Syncing ${pending} change${pending === 1 ? '' : 's'}…`
           : syncMsg ? syncMsg
             : `${pending} change${pending === 1 ? '' : 's'} pending sync`}
+      {newer > 0 && <div role="alert">{newer === 1 ? '1 of them is' : `${newer} of them are`} not sent. {NEWER_SAID}</div>}
     </div>
   ) : null
   const offlineToastEl = offlineToast ? (
