@@ -224,7 +224,9 @@ describe('POS-INTEGRITY-1 §2.4 · a retry never duplicates tender lines', () =>
     const c = code(CREATE_SALE)
     const calls = c.match(/buildPaymentRows\(/g) ?? []
     expect(calls.length).toBeGreaterThanOrEqual(3) // declaration + normal path + repair path
-    expect(c).toMatch(/const repairRows = buildPaymentRows\(params, String\(existing\.id\), businessId\)/)
+    // M56a — both go through `numbered`, which is buildPaymentRows plus the order each payment was rung up in.
+    expect(c).toMatch(/const numbered = [\s\S]{0,120}buildPaymentRows\(params, saleId, params\.businessId\)/)
+    expect(c).toMatch(/const repairRows = numbered\(params, String\(existing\.id\)\)/)
   })
 
   it('MUTATION PROBE — dropping the existing-lines check is detectable', () => {
