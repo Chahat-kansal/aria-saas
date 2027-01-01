@@ -7,6 +7,8 @@ import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getPosUser, tillStaffId } from '@/lib/pos/check-permission'
+import { ACTS, type Act } from '@/lib/pos/close-day'
+import type { ActBody } from '@/lib/pos/close-day-server'
 import { deviceTime, isUuid, managerWhoMay } from '@/lib/pos/register-sync'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
@@ -47,6 +49,13 @@ const ENTRIES: Record<string, (note: string, amount: string) => string> = {
   register_float_not_used: (_n, amount) => `Register was already open on another till. The float counted here, A$${amount}, was not used`,
   register_count_not_used: (_n, amount) => `Register was already closed. The second count, A$${amount}, was not used`,
   register_late_sales_left: () => 'Sales arrived after the register was closed. Its count was left as it was',
+  // M34 — closing the day. The first five also do the thing (close-day-server.ts).
+  closing_clock_out: note => `At closing, clocked out: ${note}`,
+  closing_collected: note => `At closing, order given out: ${note}`,
+  closing_waste: note => `At closing, waste recorded: ${note}`,
+  closing_temp: note => `At closing, temperature: ${note}`,
+  closing_prep: note => `At closing, prep for tomorrow: ${note}`,
+  day_closed: note => `Day closed. ${note}`,
 }
 async function keepEntry(b: Record<string, unknown>, { supabase, userId, businessId: bid }: BusinessContext) {
   const say = ENTRIES[String(b.entry)], note = String(b.reason ?? '').trim().slice(0, 300)
@@ -57,15 +66,27 @@ async function keepEntry(b: Record<string, unknown>, { supabase, userId, busines
   const allowed = b.entry !== 'drawer_opened' || !who || !!manager || who.permissions?.can_open_cash_drawer !== false
   const amount = b.amount === null || b.amount === undefined || !Number.isFinite(Number(b.amount)) ? null : Number(b.amount)
   const extra = b.metadata && typeof b.metadata === 'object' ? b.metadata as Record<string, unknown> : {}
+  let notDone: string | null = null
+  if ((ACTS as readonly string[]).includes(String(b.entry))) {
+    // `ref` seen before = it was done then.
+    const { data: had, error: hadErr } = await supabaseAdmin.from('pos_audit_log').select('id').eq('id', b.ref).eq('business_id', bid).maybeSingle()
+    if (hadErr) return NextResponse.json({ error: 'Could not log' }, { status: 500 })
+    if (had) return NextResponse.json({ ok: true, already: true })
+    const { runAct } = await import('@/lib/pos/close-day-server')
+    try { notDone = await runAct(supabaseAdmin, { act: b.entry as Act, ref: String(b.ref), at: deviceTime(b.at), businessId: bid, userId, by: { id: staff, name: who?.name ?? 'Staff' }, body: (extra.act ?? {}) as ActBody }) }
+    catch (e) { console.error('[pos/audit-log] closing step failed:', b.entry, (e as Error).message); return NextResponse.json({ error: 'This was not saved. Try again.' }, { status: 500 }) }
+    // Somebody is at the till: they are told. Kept with no signal and sent later: nobody is, so the owner's page says it.
+    if (notDone && !extra.late) return NextResponse.json({ error: notDone }, { status: 409 })
+  }
   const { error } = await supabaseAdmin.from('pos_audit_log').insert({
     id: b.ref, business_id: bid, action: b.entry, reason_note: note || null, amount, pos_user_id: staff, manager_approved_by: manager, performed_by: userId,
-    created_at: deviceTime(b.at), metadata: { ...extra, source: 'till', ...(allowed ? {} : { without_permission: true }) },
+    created_at: deviceTime(b.at), metadata: { ...extra, source: 'till', ...(notDone ? { not_done: notDone } : {}), ...(allowed ? {} : { without_permission: true }) },
   })
   if (error?.code === '23505') return NextResponse.json({ ok: true, already: true })
   if (error) { console.error('[pos/audit-log] till entry not written:', error.message); return NextResponse.json({ error: 'Could not log' }, { status: 500 }) }
   // The page owners read (/pos/audit-log) lists activity_log.
   const { logActivity } = await import('@/lib/aria/brain')
-  await logActivity(bid, String(b.entry), say(note, (amount ?? 0).toFixed(2)) + (who?.name ? ` (${who.name})` : ''), { ref: b.ref, at: deviceTime(b.at), ...extra }).catch(() => {})
+  await logActivity(bid, String(b.entry), (notDone ? `Not done (${notDone}) ` : '') + say(note, (amount ?? 0).toFixed(2)) + (who?.name ? ` (${who.name})` : ''), { ref: b.ref, at: deviceTime(b.at), ...extra }).catch(() => {})
   return NextResponse.json({ ok: true }, { status: 201 })
 }
 

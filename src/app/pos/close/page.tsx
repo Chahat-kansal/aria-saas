@@ -7,6 +7,7 @@ import OpenDrawerDialog from '@/components/pos/OpenDrawerDialog';
 import { sendNotes } from '@/lib/pos/register-outbox';
 import { terminalActions } from '@/lib/pos/terminal-store/actions';
 import { UNSAVED_PREFIX } from '@/lib/pos/unsaved-sales';
+import CloseDayLinks from '@/components/pos/close-day/CloseDayLinks';
 import OpenBillsAtClose from '@/components/pos/open-bills/OpenBillsAtClose';
 
 const C = { bg:'var(--bg-base)', card:'var(--bg-surface)', border:'transparent', text:'var(--text-primary)', muted:'var(--text-secondary)', dim:'var(--text-tertiary)', violet:'#006AFF', green:'#00B140', red:'#EF4444', amber:'#F59E0B', cyan:'#006AFF' };
@@ -204,6 +205,7 @@ export default function CloseRegisterPage() {
       <p style={{ fontSize: 16, fontWeight: 700 }}>No open register session</p>
       <p style={{ fontSize: 13, color: C.muted }}>Open the register first from the POS terminal before closing.</p>
       <Link href="/pos" style={{ color: C.violet, fontSize: 13 }}>← Go to terminal</Link>
+      <CloseDayLinks open={false} />
     </div>
   );
 
@@ -223,6 +225,7 @@ export default function CloseRegisterPage() {
   return (
     <div style={{ minHeight: '100%', background: C.bg, color: C.text, fontFamily: "'Manrope',sans-serif" }}>
       <OpenBillsAtClose style={{ margin: '16px 28px 0' }} />
+      <CloseDayLinks open style={{ padding: '12px 28px 0' }} />
       {/* Header */}
       <div style={{ padding: '18px 28px', borderBottom: '1px solid ' + C.border }}>
         <h1 style={{ fontSize: 20, fontWeight: 800 }}>Close Register</h1>

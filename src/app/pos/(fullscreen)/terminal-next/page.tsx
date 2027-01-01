@@ -94,6 +94,7 @@ import { businessType as toBusinessType, readFeatureChoices, tillServesFood } fr
 import TillOffline from '@/components/pos/TillOffline';
 import { RegisterBar, TillHardwareBar } from '@/components/pos/TillBars';
 import { useTillHardware } from '@/components/pos/useTillHardware';
+import CloseDay, { useCloseDay } from '@/components/pos/close-day/CloseDay';
 import { useCustomerPrices } from '@/components/pos/useCustomerPrices';
 import { heardPolicies, sayBigDiscount } from '@/lib/pos/announce';
 import { sentPrice, type PriceKind } from '@/lib/pos/customer-price';
@@ -463,8 +464,6 @@ export default function TerminalPage() {
   });
   // M107 — prices set for a customer, a group or members. Nothing at all in a shop that has none.
   const pricesRef = useRef<ReturnType<typeof useCustomerPrices<CartItem>> | null>(null);
-  const prices = useCustomerPrices<CartItem>({ cart, setCart, customer, load: id => terminalActions.loadCustomerPrices(id), say: text => showToast(text, 'info') });
-  pricesRef.current = prices;
   const giftRestRef = useRef<'cash' | 'card' | null>(null); // how the part a gift card cannot cover is paid
   const splitRef = useRef<SplitShare[] | null>(null); // who pays what, when the bill is split between people
   const takenOffRef = useRef(new Set<string>()); // promotions staff took off this sale; they stay off until the cart is cleared
@@ -596,6 +595,8 @@ export default function TerminalPage() {
   const [activeOutletId, setActiveOutletId] = posStore.slice<string | null>('activeOutletId', null);
   const [outlets, setOutlets] = posStore.slice<any[]>('outlets', []);
   const day = useDaySurcharge(activeOutletId);
+  const prices = useCustomerPrices<CartItem>({ cart, setCart, customer, load: id => terminalActions.loadCustomerPrices(id), say: text => showToast(text, 'info'), outlet: activeOutletId });
+  pricesRef.current = prices;
 
   // Bill splitting
   const [showSplitModal,   setShowSplitModal]   = posStore.slice('showSplitModal', false);
@@ -1955,6 +1956,7 @@ export default function TerminalPage() {
     } catch { setRegisterError('Failed to open register — check connection'); }
     setOpeningRegister(false);
   }
+  const [closingDay, setClosingDay] = useCloseDay(registerSession); // M34
   async function closeRegister() {
     if (!registerSession) return;
     setClosingRegister(true); setRegisterError(null);
@@ -2339,6 +2341,12 @@ export default function TerminalPage() {
   /* ── Session gate — must open register before using terminal ─── */
   const wide = useWide(1000); // TILL-NEXT
   const scanView = !foodVenue && wide && currentLayout === 'search-first'; // TILL-NEXT — a shop's scan screen: the sale is in the middle
+  // M34 — instead of the till, not on top of it: closing the register takes the till off the screen, and the page to read has to stay.
+  // The two bars send what this till keeps; they stay, so the closing goes out too.
+  if (closingDay) return <><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /><RegisterBar register={registerRef.current} /><CloseDay register={closingDay} businessId={businessId} staff={{ id: posUserId, name: servedBy || null }} items={products} outbox={registerRef.current!}
+    onTables={() => { setClosingDay(null); if (bills.on) bills.setSheet({ view: 'list' }); }} onLeave={() => setClosingDay(null)}
+    onClosed={kept => { setClosingFloat(''); if (kept) setRegisterSession(registerRef.current!.now<RegisterSession>(registerSession)); else void loadRegister(); }} /></>;
+
   if (!registerLoading && !registerIsOpen) {
     return (
       <div className="till-next" style={{ height: '100%', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden' }}>
@@ -4011,6 +4019,7 @@ export default function TerminalPage() {
             </div>
             <div className="px-6 py-5 space-y-4">
               {bills.on && <OpenBillsAtClose />}
+              <button type="button" data-added="m34" onClick={() => { setShowCloseModal(false); setClosingDay(registerSession); }} style={{ width: '100%', minHeight: 44, borderRadius: 12, border: '1px solid var(--border-default)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 15, fontWeight: 600, cursor: 'pointer' }}>Close the day step by step</button>
               <div>
                 <label className="text-xs font-medium text-gray-500 block mb-1.5">Closing float counted (A$)</label>
                 <input type="number" min="0" step="0.01" value={closingFloat}
