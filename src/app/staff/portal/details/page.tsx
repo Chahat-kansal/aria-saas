@@ -53,6 +53,11 @@ export default function DetailsPage() {
         <Btn kind="soft" style={{ width: '100%', marginTop: 12 }} onClick={() => setSheet('tax')}>{tax ? 'Change my answers' : 'Answer the questions'}</Btn>
       </Card>
 
+      <Title>Years here</Title>
+      <Card>
+        <label style={{ display: 'flex', gap: 12, alignItems: 'center', minHeight: 48, fontSize: fs(15.5), color: T.ink, lineHeight: 1.45 }}><input data-testid="years-shown" type="checkbox" checked={d.years_shown !== false} disabled={busy === 'years'} onChange={e => void go('years', { do: 'years', on: e.target.checked }, e.target.checked ? 'On. Your team sees it on the day.' : 'Off. Nobody is told.')} style={{ width: 22, height: 22, flexShrink: 0 }} />Tell the team when I have been here another year</label>
+      </Card>
+
       {sheet === 'bank' && <Bank err={err} busy={busy === 'bank'} onClose={shut} onSave={b => void go('bank', { do: 'bank', ...b }, 'Asked. Your pay goes to the old account until your manager confirms it.')} />}
       {sheet === 'super' && <Super err={err} busy={busy === 'super'} onClose={shut} onSave={b => void go('super', { do: 'super', ...b }, 'Asked. It changes when your manager confirms it.')} />}
       {sheet === 'tax' && <Tax err={err} busy={busy === 'tax'} onClose={shut} onSave={b => void go('tax', { do: 'tax', ...b }, 'Sent to your manager.')} />}

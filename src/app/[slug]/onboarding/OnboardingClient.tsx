@@ -1,5 +1,6 @@
 'use client'
 
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useEffect, useRef } from 'react'
 import TurnstileWidget from '@/components/security/TurnstileWidget'
 
@@ -180,11 +181,7 @@ export function OnboardingClient({ slug, bizName, logoUrl }: {
 
       {/* Logo + biz name */}
       <div style={{ marginBottom: 36, textAlign: 'center' }}>
-        <div style={{
-          width: 80, height: 80, borderRadius: '50%', margin: '0 auto 16px',
-          background: logoUrl ? ('url(' + logoUrl + ') center/cover no-repeat #f0ede8') : '#f0ede8',
-          border: '2px solid rgba(0,0,0,0.08)',
-        }} />
+        <ShopLogo src={logoUrl} name={bizName} size={80} round style={{ margin: '0 auto 16px', border: '2px solid rgba(0,0,0,0.08)' }} />
         <h1 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 32, margin: '0 0 4px', color: INK }}>
           {bizName}
         </h1>

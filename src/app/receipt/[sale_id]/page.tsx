@@ -63,7 +63,7 @@ export default function ReceiptPortalPage() {
       <div style={{ width: '100%', maxWidth: 420, background: '#FFFFFF', borderRadius: 16, boxShadow: '0 4px 24px rgba(0,0,0,0.08)', overflow: 'hidden' }}>
         {/* Header */}
         <div style={{ background: '#1A1A1A', padding: '24px 24px 20px', textAlign: 'center' }}>
-          <ShopLogo src={business?.logo_url} size={64} style={{ margin: '0 auto 12px' }} />
+          <ShopLogo name={business?.name} src={business?.logo_url} size={64} style={{ margin: '0 auto 12px' }} />
           <div style={{ fontSize: 24, fontWeight: 800, color: '#FFFFFF', marginBottom: 4 }}>{business?.name ?? 'Receipt'}</div>
           {(invoice?.abn ?? business?.abn) && <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)' }}>ABN {invoice?.abn ?? business?.abn}</div>}
           {business?.address && <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.7)' }}>{business.address}</div>}

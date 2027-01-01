@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { isKountaConfigured } from '@/lib/integrations/kounta'
 import { isShopfrontConfigured } from '@/lib/integrations/shopfront-config'
+import { tokensCanBeLocked } from '@/lib/integrations/token-store'
 
 async function _GET(_req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const [squareConn, shopifyConn, lsXConn, kountaConn] = await Promise.all([
@@ -38,6 +39,8 @@ async function _GET(_req: Request, _context: unknown, { supabase, businessId: bi
       : { connected: false, kounta_available: isKountaConfigured() },
     csv: { product_count: csvCount.count ?? 0 },
     // FIX-ROUND-8 P1 (audit 6 W1) — additive: whether Shopfront can connect here (a flag, never the value).
+    // M80 — additive: whether a new sign-in can be kept locked (a flag, never the key).
+    can_keep_sign_ins: tokensCanBeLocked(),
     shopfront: { available: isShopfrontConfigured() },
   })
 }

@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { track } from '@/lib/analytics';
 
 interface PricingData { product_id: string; product_name: string; current_price: number; suggested_price: number; direction: 'drop' | 'lift'; focus: string; market: { median: number; p25: number; p75: number; position_pct: number; competitor_count?: number }; velocity: { recent_14d: number; trend_pct: number }; competitors?: { cheapest?: { name: string; price: number }; most_expensive?: { name: string; price: number } }; }
-interface Decision { id: string; reasoning: string; projected_impact_cents: number; confidence_score: number; created_at: string; status: string; decision_data: PricingData; }
+interface Decision { id: string; reasoning: string; projected_impact_cents: number; confidence_score: number; created_at: string; status: string; decision_data: PricingData; cost_words?: string | null; }
 
 export default function PricingAgentPage() {
   const [decisions, setDecisions] = useState<Decision[]>([]);
@@ -202,6 +202,7 @@ export default function PricingAgentPage() {
               <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 20 }}>
                 Set <strong>{dec.decision_data.product_name ?? '—'}</strong> to <strong>A${(dec.decision_data.suggested_price ?? 0).toFixed(2)}</strong> effective {tomorrow}.
               </p>
+              {dec.cost_words && <p role="note" style={{ fontSize: 14, color: '#FBBF24', lineHeight: 1.5, marginBottom: 20 }}>{dec.cost_words}</p>}
               <div style={{ display: 'flex', gap: 10 }}>
                 <button onClick={() => setConfirmId(null)} style={{ flex: 1, padding: '10px', borderRadius: 9, border: '1px solid var(--border-default)', background: 'transparent', color: 'var(--text-primary)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
                 <button onClick={() => doAction(confirmId, 'approve')} style={{ flex: 2, padding: '10px', borderRadius: 9, border: 'none', background: '#34D399', color: '#000', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Apply price</button>

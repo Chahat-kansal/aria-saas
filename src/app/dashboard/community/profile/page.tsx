@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
@@ -209,14 +210,7 @@ export default function CommunityProfileDashboard() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Identity card */}
           <section style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 14, padding: 18, display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div style={{
-              width: 52, height: 52, borderRadius: 14,
-              background: profile.logo_url ? `url(${profile.logo_url}) center/cover` : C.sage,
-              color: C.green, display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontWeight: 700, fontSize: 22, flexShrink: 0,
-            }}>
-              {!profile.logo_url && (profile.name?.[0] ?? '?')}
-            </div>
+            <ShopLogo src={profile.logo_url} name={profile.name} size={52} style={{ borderRadius: 14 }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <p style={{ fontSize: 16, fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: 6 }}>
                 {profile.name}

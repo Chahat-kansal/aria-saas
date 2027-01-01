@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { refuseUnpriced } from '@/lib/wholesale/unpriced'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { put } from '@vercel/blob'
@@ -202,6 +203,10 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     .in('business_id', bizIds)
     .maybeSingle()
   if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+  // Before the invoice number is taken.
+  const waiting = await refuseUnpriced(params.id)
+  if (waiting) return waiting
 
   // Fetch items
   const { data: items } = await supabaseAdmin

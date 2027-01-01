@@ -1,5 +1,7 @@
 import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { allRows } from '@/lib/pos/read-all'
+import { blockedTargets, isTarget, mayBeShown, open18 } from './challenge-items'
 import { runActionPlanner } from '@/lib/aria/grounded'
 
 // LOY-CHALLENGES — AI-personalised loyalty missions from REAL purchase history.
@@ -16,35 +18,28 @@ const THIN_HISTORY = 3 // fewer than this many total items bought → generic ch
 interface TopItem { name: string; qty: number }
 
 // ── progress is always recomputed from real pos_sale_items (the single source of truth) ──
+// Nothing 18+ ever counts towards one, and nothing 18+ is ever asked for (challenge-items.ts).
+type SaleLine = { product_id: string | null; product_name: string | null; quantity: number | string | null; line_total: number | string | null }
+async function linesOf(customerId: string, businessId: string, sinceISO: string | null) {
+  const q = supabaseAdmin.from('pos_sale_items').select('id, product_id, product_name, quantity, line_total').eq('customer_id', customerId).eq('business_id', businessId)
+  const { data, error } = await allRows((sinceISO ? q.gte('created_at', sinceISO) : q).order('id'))
+  if (error) throw new Error('pos_sale_items read failed: ' + error.message)
+  return open18(businessId, (data ?? []) as unknown as SaleLine[])
+}
 async function computeMetric(customerId: string, businessId: string, metric: string, item: string | null, sinceISO: string): Promise<number> {
-  if (metric === 'item_count' && item) {
-    const { data } = await supabaseAdmin.from('pos_sale_items')
-      .select('quantity').eq('customer_id', customerId).eq('business_id', businessId)
-      .ilike('product_name', item).gte('created_at', sinceISO)
-    return (data ?? []).reduce((s, r) => s + (Number(r.quantity) || 0), 0)
-  }
+  if (metric === 'item_count' && item) return (await linesOf(customerId, businessId, sinceISO)).filter(l => isTarget(l, item)).reduce((s, l) => s + (Number(l.quantity) || 0), 0)
   if (metric === 'visit_count') {
     const { data } = await supabaseAdmin.from('pos_sale_items')
       .select('sale_id').eq('customer_id', customerId).eq('business_id', businessId).gte('created_at', sinceISO)
     return new Set((data ?? []).map(r => r.sale_id as string)).size
   }
-  if (metric === 'spend') {
-    const { data } = await supabaseAdmin.from('pos_sale_items')
-      .select('line_total').eq('customer_id', customerId).eq('business_id', businessId).gte('created_at', sinceISO)
-    return Math.round((data ?? []).reduce((s, r) => s + (Number(r.line_total) || 0), 0))
-  }
+  if (metric === 'spend') return Math.round((await linesOf(customerId, businessId, sinceISO)).reduce((s, l) => s + (Number(l.line_total) || 0), 0))
   return 0
 }
 
 async function topItems(customerId: string, businessId: string, limit = 5): Promise<TopItem[]> {
-  const { data } = await supabaseAdmin.from('pos_sale_items')
-    .select('product_name, quantity').eq('customer_id', customerId).eq('business_id', businessId)
-    .not('product_name', 'is', null)
   const tally: Record<string, number> = {}
-  for (const r of data ?? []) {
-    const n = (r.product_name as string | null)?.trim()
-    if (n) tally[n] = (tally[n] ?? 0) + (Number(r.quantity) || 0)
-  }
+  for (const l of await linesOf(customerId, businessId, null)) { const n = l.product_name?.trim(); if (n) tally[n] = (tally[n] ?? 0) + (Number(l.quantity) || 0) }
   return Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([name, qty]) => ({ name, qty }))
 }
 
@@ -74,12 +69,13 @@ async function aiProposeChallenges(businessId: string, items: TopItem[], reward:
 
 /** Generate 1-3 grounded challenges for a member. Skips if they already have active ones. */
 export async function generateChallengesForMember(customerId: string, businessId: string, identityId: string | null, rewardPoints: number): Promise<{ created: number; reason?: string }> {
-  const { count } = await supabaseAdmin.from('loyalty_challenges')
-    .select('id', { count: 'exact', head: true }).eq('customer_id', customerId).eq('status', 'active')
-  if ((count ?? 0) > 0) return { created: 0, reason: 'has_active' }
+  const { data: active, error: activeErr } = await supabaseAdmin.from('loyalty_challenges').select('id, target_item').eq('customer_id', customerId).eq('status', 'active')
+  if (activeErr) return { created: 0, reason: 'unread' }
+  // One kept from the customer (18+) does not stop them getting another.
+  if ((await mayBeShown(businessId, active ?? [])).length > 0) return { created: 0, reason: 'has_active' }
 
   const reward = Math.max(10, Math.min(500, Math.round(rewardPoints) || 50))
-  const items = await topItems(customerId, businessId, 5)
+  const items = await topItems(customerId, businessId, 5).catch((e: unknown) => { console.error('[challenges] purchases not read, so no item is asked for:', (e as Error).message); return [] as TopItem[] })
   const totalQty = items.reduce((s, i) => s + i.qty, 0)
   const now = new Date()
   const expires = new Date(now.getTime() + WEEK_MS).toISOString()
@@ -135,12 +131,16 @@ export async function evaluateChallenges(customerId: string, businessId: string)
     .select('id, target_metric, target_item, target_count, starts_at, expires_at, reward_points')
     .eq('customer_id', customerId).eq('business_id', businessId).eq('status', 'active')
   const now = new Date()
+  // Could not be checked = leave every item challenge as it is until next time.
+  const blocked = await blockedTargets(businessId, (challenges ?? []).map(c => c.target_item as string | null)).catch((e: unknown) => { console.error('[challenges] items not checked:', (e as Error).message); return null })
   for (const ch of challenges ?? []) {
     if (ch.expires_at && new Date(ch.expires_at as string) < now) {
       await supabaseAdmin.from('loyalty_challenges').update({ status: 'expired' }).eq('id', ch.id).eq('status', 'active')
       continue
     }
-    const cur = await computeMetric(customerId, businessId, ch.target_metric as string, (ch.target_item as string | null), ch.starts_at as string)
+    if (ch.target_item && (!blocked || blocked.has(ch.target_item as string))) continue // 18+: kept from the customer, so it does not move either
+    let cur: number
+    try { cur = await computeMetric(customerId, businessId, ch.target_metric as string, (ch.target_item as string | null), ch.starts_at as string) } catch (e) { console.error('[challenges] progress not read:', (e as Error).message); continue }
     const target = Number(ch.target_count) || 0
     await supabaseAdmin.from('loyalty_challenges').update({ progress: Math.min(cur, target) }).eq('id', ch.id).eq('status', 'active')
     if (cur >= target && target > 0) {

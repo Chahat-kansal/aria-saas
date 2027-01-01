@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { memoryDb, type MemoryDb } from '@/lib/aria/test-fakes/memory-db'
 
 type Row = Record<string, unknown>
-const h = vi.hoisted(() => ({ db: null as unknown as MemoryDb, docs: {} as Record<string, unknown>, calls: [] as Array<[string, unknown, unknown?]>, accounts: {} as Record<string, Record<string, unknown>>, pis: {} as Record<string, Record<string, unknown>>, fail: null as unknown, cards: [] as Array<Record<string, unknown>>, owner: true, kds: [] as string[], returned: [] as Array<Record<string, unknown>>, back: [] as Array<Record<string, unknown>>, limit: false, session: { identity_id: 'i1' } as unknown, n: 0 }))
+const h = vi.hoisted(() => ({ alerts: {} as Record<string, Record<string, unknown>>, db: null as unknown as MemoryDb, docs: {} as Record<string, unknown>, calls: [] as Array<[string, unknown, unknown?]>, accounts: {} as Record<string, Record<string, unknown>>, pis: {} as Record<string, Record<string, unknown>>, fail: null as unknown, cards: [] as Array<Record<string, unknown>>, owner: true, kds: [] as string[], returned: [] as Array<Record<string, unknown>>, back: [] as Array<Record<string, unknown>>, limit: false, session: { identity_id: 'i1' } as unknown, n: 0 }))
 const gone = (c = 'resource_missing') => Object.assign(new Error('gone'), { code: c, type: 'StripeInvalidRequestError' })
 vi.mock('stripe', () => ({ default: class {
   accounts = { create: async (p: Row, o: Row) => { h.calls.push(['account', p, o]); if (h.fail) throw h.fail; const id = 'acct_' + ++h.n; h.accounts[id] = { id, metadata: p.metadata, charges_enabled: false, details_submitted: false, requirements: { currently_due: ['x'] } }; return h.accounts[id] }, retrieve: async (id: string) => { if (!h.accounts[id]) throw gone('account_invalid'); return h.accounts[id] } }
@@ -17,6 +17,9 @@ vi.mock('stripe', () => ({ default: class {
   paymentMethods = { retrieve: async (...a: unknown[]) => { h.calls.push(['method', a[0], a[2]]); return { type: 'card', card: {} } } }
   checkout = { sessions: { create: async (p: Row, o: Row) => { h.calls.push(['checkout', p, o]); return { url: 'https://checkout.stripe.com/x' } } } }
   refunds = { create: async (p: Row, o: Row) => { h.calls.push(['refund', p, o]); if (h.fail) throw h.fail; if (!h.back.some(r => r.key === o.idempotencyKey)) h.back.push({ id: 're_a' + h.back.length, amount: p.amount, status: 'succeeded', metadata: p.metadata, key: o.idempotencyKey }); return { id: 're_1', status: 'succeeded' } }, list: async () => ({ data: h.back }) }
+  charges = { retrieve: async (id: string) => { if (!h.pis['charge:' + id]) throw gone(); return h.pis['charge:' + id] } }
+  disputes = { retrieve: async (id: string, _p?: unknown, o?: unknown) => { h.calls.push(['dispute', id, o]); if (!h.alerts[id]) throw gone(); return h.alerts[id] } }
+  radar = { earlyFraudWarnings: { retrieve: async (id: string, _p?: unknown, o?: unknown) => { h.calls.push(['warning', id, o]); if (!h.alerts[id]) throw gone(); return h.alerts[id] } } }
   webhooks = { constructEvent: (b: string, sig: string, secret: string) => { if (sig !== 'signed-with-' + secret) throw new Error('bad signature'); return JSON.parse(b) } }
 } }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.client.from(t), rpc: (f: string, a: Row) => h.db.client.rpc(f, a) } }))
@@ -60,7 +63,7 @@ const say = (e: Row, sig = 'signed-with-whsec_c') => connectHook(post(e, sig))
 const order = () => T().pos_online_orders[0]
 beforeEach(() => {
   Object.assign(process.env, { STRIPE_SECRET_KEY: 'sk_test_x', NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: 'pk_test_x', STRIPE_CONNECT_WEBHOOK_SECRET: 'whsec_c', STRIPE_WEBHOOK_SECRET_ORDERS: 'whsec_o', STRIPE_WEBHOOK_SECRET_PRELOAD: 'whsec_p', MANAGER_TOKEN_SECRET: 'test-secret' }); delete process.env.STRIPE_CONNECT_CLIENT_ID
-  Object.assign(h, { docs: {}, calls: [], accounts: {}, pis: {}, fail: null, cards: [], owner: true, kds: [], returned: [], back: [], limit: false, n: 0 })
+  Object.assign(h, { alerts: {}, docs: {}, calls: [], accounts: {}, pis: {}, fail: null, cards: [], owner: true, kds: [], returned: [], back: [], limit: false, n: 0 })
   h.db = memoryDb({
     pos_outlets: [{ id: 'oa', business_id: A, stripe_account_id: null, is_default: true }, { id: 'ob', business_id: B, stripe_account_id: null, is_default: true }],
     businesses: [{ id: A, timezone: 'Australia/Melbourne' }], pos_loyalty_config: [{ business_id: A, preload_enabled: true, preload_amounts: [50] }],
@@ -242,4 +245,52 @@ describe('calling off an order that was paid', () => {
     process.env.STRIPE_SECRET_KEY = 'sk_live_x'; await inStripe('acct_1', 'refund.created'); expect(minus()).toBe(0)
   })
   it('a payment on Aria’s account refunded there is read back through the older address', async () => { await paid(); h.pis = { 'aria:pi_1': payment() }; h.back = [{ id: 're_x', amount: 2550, status: 'succeeded', metadata: {} }]; expect((await ariaHook(post({ type: 'charge.refunded', livemode: false, data: { object: { payment_intent: 'pi_1' } } }, 'signed-with-whsec_o'))).status).toBe(200); expect(minus()).toBe(-25.5) })
+})
+
+// MS-WATCH (M102b) — Stripe's fraud warnings and disputes.
+describe('a fraud warning or a dispute', () => {
+  const warn = (o: Row = {}) => ({ id: 'issfr_1', payment_intent: 'pi_1', actionable: true, fraud_type: 'made_with_stolen_card', ...o }), fight = (o: Row = {}) => ({ id: 'dp_1', payment_intent: 'pi_1', amount: 2550, currency: 'aud', reason: 'product_not_received', status: 'needs_response', evidence_details: { due_by: Date.parse('2027-01-12T12:59:00Z') / 1000 }, ...o })
+  const alert = async (account: string | null, type: string, x: Row, o: Row = {}) => { h.alerts[x.id as string] = x; return (await say({ type, livemode: false, ...(account ? { account } : {}), data: { object: { id: x.id, payment_intent: x.payment_intent, status: 'whatever the message says' } }, ...o })).json() }
+  const waiting = () => (T().aria_autopilot_actions ?? []).filter(a => a.status === 'pending').map(a => a.kind)
+  it('a warning is raised once, says what can be done, and nothing is refunded', async () => {
+    const id = await join(); expect(await alert(id, 'radar.early_fraud_warning.created', warn())).toMatchObject({ result: 'raised' }); expect(await alert(id, 'radar.early_fraud_warning.updated', warn())).toMatchObject({ result: 'known' })
+    expect(h.cards).toHaveLength(1); expect(h.cards[0]).toMatchObject({ business_id: A, kind: 'card_fraud_warning', amount_cents: 2550, domain: 'money', priority: 'urgent' }); expect(h.cards[0].subtitle).toMatch(/order ONL-1 \(Sam\).*a stolen card.*not proof.*hold it.*no set date/); expect(on('refund')).toEqual([]); expect(on('warning')[0][2]).toEqual({ stripeAccount: id })
+    await alert(id, 'radar.early_fraud_warning.updated', warn({ actionable: false })); expect(waiting()).toEqual([]) // refunded, or disputed since
+  })
+  it('a dispute says by when in the shop’s own time, replaces the warning, and closes when the bank decides', async () => {
+    const id = await join(); await alert(id, 'radar.early_fraud_warning.created', warn()); await alert(id, 'charge.dispute.created', fight()); expect(waiting()).toEqual(['card_dispute'])
+    expect(h.cards[1].subtitle).toMatch(/^Answer by Tuesday,? 12 January(,| at) 11:59\s?pm\. .*never got the order.*Do not refund it as well/); expect(on('refund')).toEqual([])
+    await alert(id, 'charge.dispute.updated', fight({ status: 'under_review' })); expect(waiting()).toEqual([]); expect(h.cards).toHaveLength(2)
+  })
+  it('a bank’s question that becomes a full dispute is a new thing to be told', async () => {
+    const id = await join(); await alert(id, 'charge.dispute.created', fight({ status: 'warning_needs_response', evidence_details: { due_by: null }, reason: 'never_heard_of_it' })); expect(h.cards[0].subtitle).toMatch(/^Stripe gives no date.*no clear reason.*No money has been taken/)
+    await alert(id, 'charge.dispute.updated', fight()); expect(h.cards).toHaveLength(2); expect(waiting()).toEqual(['card_dispute'])
+  })
+  it('another shop’s account, a practice message and an unsigned message raise nothing; a failed look is asked for again', async () => {
+    const id = await join(), other = await join(B); await alert(other, 'charge.dispute.created', fight()); await alert(id, 'charge.dispute.created', fight(), { livemode: true })
+    expect((await say({ type: 'charge.dispute.created', account: id, livemode: false, data: { object: fight() } }, 'nobody')).status).toBe(400); expect(h.cards).toEqual([])
+    h.alerts = {}; expect((await say({ type: 'charge.dispute.created', account: id, livemode: false, data: { object: fight() } })).status).toBe(500)
+  })
+  const other = (account: string, metadata: Row, o: Row = {}) => { h.pis[account + ':pi_2'] = { object: 'payment_intent', id: 'pi_2', amount_received: 5000, currency: 'aud', created: Date.parse('2027-01-03T02:00:00Z') / 1000, metadata, ...o } }, last = () => h.cards.at(-1)!
+  it('an invoice, a payment link, a booking deposit, a gift card and a top-up: each says what it was for', async () => {
+    const id = await join(); T().invoices = [{ id: 'i1', business_id: A, invoice_number: 'INV-7', bill_to_name: 'Kim' }]; T().bookings = [{ id: 'b1', business_id: A, customer_name: 'Lee', booking_date: '2027-02-05' }]; T().pos_customers = [{ id: C, business_id: A, name: 'Ana' }]; h.docs[A + 'payment_links'] = { links: [{ id: 'l1', what: 'Cake for Saturday', cents: 5000 }] }
+    const say2 = async (m: Row) => { h.cards = []; T().aria_autopilot_actions = []; other(id, { business_id: A, ...m }); await alert(id, 'charge.dispute.created', fight({ payment_intent: 'pi_2', amount: 5000 })); const d = last(); await alert(id, 'radar.early_fraud_warning.created', warn({ payment_intent: 'pi_2' })); expect(last().title).toBe(String(d.title).replace('Card payment disputed', 'Possible stolen card')); return [d.title, d.amount_cents, /about (.*?): the customer/.exec(String(d.subtitle))![1], /refund it yourself (.*?), before/.exec(String(last().subtitle))![1]] }
+    const inAria = 'in Settings, Payments (only what has not been spent goes back)'
+    expect(await say2({ kind: 'invoice_payment', invoice_id: 'i1' })).toEqual(['Card payment disputed: $50.00 for invoice INV-7', 5000, 'invoice INV-7 (Kim)', 'in your Stripe account'])
+    expect(await say2({ kind: 'payment_link', link_id: 'l1' })).toEqual(['Card payment disputed: $50.00 for payment link “Cake for Saturday”', 5000, 'payment link “Cake for Saturday”', 'in your Stripe account'])
+    expect(await say2({ kind: 'booking_deposit', booking_id: 'b1' })).toEqual(['Card payment disputed: $50.00 for a booking deposit for 5 February', 5000, 'a booking deposit for 5 February (Lee)', 'in Bookings'])
+    expect(await say2({ kind: 'gift_card', recipient: 'Mia' })).toEqual(['Card payment disputed: $50.00 for a gift card', 5000, 'a gift card (for Mia)', inAria])
+    expect(await say2({ kind: 'loyalty_preload', customer_id: C })).toEqual(['Card payment disputed: $50.00 for a balance top-up', 5000, 'a balance top-up (Ana)', inAria])
+    expect(await say2({ kind: 'invoice_payment', invoice_id: 'gone' })).toEqual(['Card payment disputed: a card payment of $50.00 on 3 January 2027', 5000, 'a card payment of $50.00 on 3 January 2027 (Aria cannot match it to anything, so look it up in Stripe)', 'in your Stripe account'])
+  })
+  it('one that fits nothing is still shown to the shop whose account it is; words naming another shop are not believed', async () => {
+    const id = await join(); other(id, { business_id: B, kind: 'gift_card', recipient: 'Mia' }); await alert(id, 'charge.dispute.created', fight({ payment_intent: 'pi_2', amount: 5000 })); expect(last()).toMatchObject({ business_id: A, title: 'Card payment disputed: a card payment of $50.00 on 3 January 2027' })
+    h.pis['charge:ch_1'] = { object: 'charge', id: 'ch_1', amount: 700, currency: 'usd', created: Date.parse('2027-01-03T02:00:00Z') / 1000, metadata: {} }; h.alerts.dp_2 = fight({ id: 'dp_2', payment_intent: null, amount: 700, currency: 'usd' }); await say({ type: 'charge.dispute.created', account: id, livemode: false, data: { object: { id: 'dp_2', payment_intent: null, charge: 'ch_1' } } })
+    expect(last().title).toMatch(/USD\s7\.00 on 3 January 2027$/); expect(last().amount_cents ?? null).toBeNull() // never counted as Australian dollars
+  })
+  it('on Aria’s own account: a shop’s top-up is shown and says who can answer; Aria’s own billing is nobody’s', async () => {
+    h.alerts.dp_1 = fight({ payment_intent: 'pi_2', amount: 5000 }); const go = () => ariaHook(post({ type: 'charge.dispute.created', livemode: false, data: { object: { id: 'dp_1', payment_intent: 'pi_2' } } }, 'signed-with-whsec_o'))
+    other('aria', {}); await go(); expect(h.cards).toEqual([]); other('aria', { business_id: A, kind: 'loyalty_preload' }); await go(); expect(last().title).toBe('Card payment disputed: $50.00 for a balance top-up'); expect(last().subtitle).toMatch(/contact Aria now with what you have/); expect(last().subtitle).not.toMatch(/In your Stripe account/)
+  })
+  it('a payment on Aria’s account comes through the older address', async () => { h.alerts.dp_1 = fight(); await ariaHook(post({ type: 'charge.dispute.created', livemode: false, data: { object: { id: 'dp_1', payment_intent: 'pi_1' } } }, 'signed-with-whsec_o')); expect(waiting()).toEqual(['card_dispute']) })
 })

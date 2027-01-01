@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { tokensCanBeLocked, TOKEN_KEY_MISSING } from '@/lib/integrations/token-store'
 import { verifyOAuthState } from '@/lib/integrations/signed-oauth-state'
 import { encryptFieldSafe } from '@/lib/encryption'
 
@@ -34,6 +35,8 @@ async function _GET(req: Request) {
   if (!biz) {
     return NextResponse.redirect(`${appUrl}/dashboard/social?error=invalid_business`)
   }
+  // With no key nothing may be saved, so nothing is exchanged.
+  if (!tokensCanBeLocked()) return NextResponse.redirect(`${appUrl}/dashboard/social?error=${TOKEN_KEY_MISSING}`)
 
   try {
     const appId      = process.env.META_APP_ID ?? process.env.FACEBOOK_APP_ID ?? ''

@@ -7,6 +7,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { runSquareFullSync, writeSquareTokens } from '@/lib/integrations/square'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { tokensCanBeLocked, TOKEN_KEY_MISSING } from '@/lib/integrations/token-store'
 import { verifyBusinessAccess } from '@/lib/auth/verify-business-access'
 
 const SQUARE_BASE = process.env.SQUARE_ENVIRONMENT === 'production'
@@ -43,6 +44,9 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.redirect(`${appUrl}/dashboard/integrations?error=not_authenticated`)
   const denied = await verifyBusinessAccess(user.id, businessId)
   if (denied) return NextResponse.redirect(`${appUrl}/dashboard/integrations?error=forbidden_business`)
+
+  // With no key nothing may be saved, so nothing is exchanged.
+  if (!tokensCanBeLocked()) return NextResponse.redirect(`${appUrl}/dashboard/integrations?error=${TOKEN_KEY_MISSING}`)
 
   // Exchange code for tokens
   const tokenRes = await fetch(`${SQUARE_BASE}/oauth2/token`, {

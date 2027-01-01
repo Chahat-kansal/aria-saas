@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { costWords } from '@/lib/pricing/cost-words';
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost';
 import { must } from '@/lib/db/saved'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone';
 import { publishStoredWeek } from '@/lib/staff/roster-store';
@@ -205,7 +207,14 @@ async function _GET(req: Request, { params }: Params) {
       roster = rosterRows;
     }
 
-    return NextResponse.json({ decisions: decisions ?? [], last_run: lastRun, settings, roster });
+    // A price waiting for a yes says, before the press, when it is below cost or when there is no real cost to compare with.
+    let listed = decisions ?? [];
+    if (type === 'pricing' && listed.length) {
+      const about = (x: { decision_data?: unknown }) => (x.decision_data ?? {}) as { product_id?: string; suggested_price?: number };
+      const costs = await resolveCostBatch(supabase, bid, null, [...new Set(listed.map(x => about(x).product_id).filter((v): v is string => !!v))]);
+      listed = listed.map(x => ({ ...x, cost_words: costWords(Number(about(x).suggested_price), costs.get(String(about(x).product_id))) }));
+    }
+    return NextResponse.json({ decisions: listed, last_run: lastRun, settings, roster });
   } catch (err) {
     const e = err as Error;
     console.error(`[agents/GET] ${reqId} unhandled:`, { message: e?.message, name: e?.name, stack: e?.stack });

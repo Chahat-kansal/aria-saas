@@ -106,6 +106,14 @@ describe('translate', () => {
   })
 })
 describe('thanks, mood and polls', () => {
+  it('thanks to one person is seen by the two of them and the owner, who can take it down; nothing else they write is', async () => {
+    expect(await chat.giveKudos(sam, 's2', 'closing for me', NOW, true)).toEqual({ ok: true }); await chat.say(sam, 'dm:s2', 'And a secret')
+    expect((await open(alex, 'dm:s1')).map(m => [m.kind, m.body])).toEqual([['kudos', 'Thank you, Alex W.: closing for me'], ['text', 'And a secret']]); expect((await open(sam, 'dm:s2'))[0].kind).toBe('kudos')
+    expect(await open(kim, 'team')).toEqual([]); expect(await open(kim, 'dm:s1')).toEqual([]); expect((await chat.chatHome(kim, NOW)).thanks).toBeUndefined()
+    const seen = (await chat.chatHome(owner, NOW)).thanks!; expect(seen.map(t => [t.from, t.to, t.body])).toEqual([['Sam L.', 'Alex W.', 'Thank you, Alex W.: closing for me']])
+    expect(await chat.removeMessage(kim, seen[0].id)).toMatchObject({ ok: false, status: 404 }); expect(await chat.removeMessage(alex, seen[0].id)).toMatchObject({ ok: false, status: 403 })
+    expect(await chat.removeMessage(owner, seen[0].id)).toEqual({ ok: true }); expect((await chat.chatHome(owner, NOW)).thanks).toEqual([]); expect((await open(alex, 'dm:s1'))[0].removed).toBe(true)
+  })
   it('one thank-you a day, said to everyone', async () => {
     expect(await chat.giveKudos(sam, 's2', 'the lunch rush', NOW)).toEqual({ ok: true })
     expect(await chat.giveKudos(sam, 's3', '', NOW)).toMatchObject({ ok: false, error: 'You have already thanked someone today. Tomorrow you can again.' })

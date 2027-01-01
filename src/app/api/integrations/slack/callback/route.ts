@@ -7,6 +7,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { redeemOAuthState } from '@/lib/integrations/oauth-state'
 import { writeSlackToken, SLACK_KEY } from '@/lib/integrations/slack'
+import { tokensCanBeLocked, TOKEN_KEY_MISSING } from '@/lib/integrations/token-store'
 
 async function _GET(req: Request) {
   const { searchParams } = new URL(req.url)
@@ -39,6 +40,9 @@ async function _GET(req: Request) {
   if (!clientId || !clientSecret) {
     return NextResponse.redirect(appUrl + '/dashboard/integrations?error=slack_not_configured')
   }
+
+  // With no key nothing may be saved, so nothing is exchanged.
+  if (!tokensCanBeLocked()) return NextResponse.redirect(`${appUrl}/dashboard/integrations?error=${TOKEN_KEY_MISSING}`)
 
   const redirectUri = appUrl + '/api/integrations/slack/callback'
 

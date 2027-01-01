@@ -33,7 +33,7 @@ function BottomNav() {
     { href: '/staff/portal/messages', label: 'Inbox', icon: 'inbox' },
     { href: '/staff/portal/more', label: 'More', icon: 'more' },
   ]
-  const here = pathname === '/staff/portal/chat' ? '/staff/portal/messages' : pathname.startsWith('/staff/payslip') ? '/staff/portal/wallet' : tabs.find(t => t.href === pathname)?.href ?? '/staff/portal/more'
+  const here = pathname === '/staff/portal/chat' || pathname === '/staff/portal/posts' ? '/staff/portal/messages' : pathname.startsWith('/staff/payslip') ? '/staff/portal/wallet' : tabs.find(t => t.href === pathname)?.href ?? '/staff/portal/more'
   // TEAM-8 — the number the Inbox and Home give. Whoever reads it says it (new-count.ts).
   const [fresh, setFresh] = useState(0)
   const size = tabSize(tabs.map(t => w(t.label)))

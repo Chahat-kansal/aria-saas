@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { describeUtcCron, WEEKLY_REPORT_UTC_CRON, SCHEDULED_REPORTS_UTC_CRON } from '@/lib/cron/describe-schedule'
 import { loadJson } from '@/lib/ui/load-json'
+import { ReportWays, SentReports } from '@/components/reports/ReportWays'
 
 interface Recipient { name: string; email: string }
 interface ScheduledReport {
@@ -320,10 +321,12 @@ export default function ScheduledReportsPage() {
                   <button onClick={() => remove(report.id)} style={{ padding: '5px 12px', borderRadius: 7, border: '1px solid rgba(239,68,68,0.2)', background: 'rgba(239,68,68,0.05)', color: '#F87171', fontSize: 11, cursor: 'pointer', fontFamily: 'inherit' }}>Delete</button>
                 </div>
               </div>
+              <ReportWays id={report.id} />
             </div>
           ))}
         </div>
       )}
+      <SentReports timezone={(business as unknown as { timezone?: string | null } | null)?.timezone ?? null} />
     </div>
   )
 }

@@ -58,7 +58,7 @@ describe('where it is sent and kept', () => {
     for (const bad of [() => new Response('x', { status: 500, headers: html }), () => new Response(null, { status: 307, headers: { location: '/login' } }), () => new Response('{}', { headers: { 'content-type': 'application/json' } }), () => { throw new TypeError('no way through') }]) { const r = await ask(bad); expect([r.status, r.headers.get('location'), r.headers.get('vary')]).toEqual([307, `${HOME_PATH}?from=x&${PLAIN}=1`, '*']) }
   })
   it('only a browser opening Home, on a phone without the app’s worker, is answered with it', async () => {
-    const conf = (await import(/* @vite-ignore */ path.resolve(SRC, '../next.config.mjs'))).default as { rewrites: () => Promise<{ beforeFiles: unknown[] } & Record<string, unknown>> }
+    const conf = await ((await import(/* @vite-ignore */ path.resolve(SRC, '../next.config.mjs'))).default as (phase: string, ctx: object) => Promise<{ rewrites: () => Promise<{ beforeFiles: unknown[] } & Record<string, unknown>> }>)('phase-production-server', {})
     expect(await conf.rewrites()).toEqual({ beforeFiles: [{ source: HOME_PATH, destination: SEND_PATH, has: [{ type: 'header', key: 'sec-fetch-dest', value: 'document' }], missing: [{ type: 'cookie', key: WORKER_COOKIE }, { type: 'query', key: PLAIN }] }] })
     expect([FIRST_PATH, '/staff/portal/schedule', null].map(seenPath)).toEqual([HOME_PATH, '/staff/portal/schedule', '']); expect(read('app/staff/portal/page.tsx')).not.toMatch(/firstAnswer|cookies|headers/)
   })

@@ -51,7 +51,7 @@ describe('send by itself', () => {
     expect(await sweep(B, later(14))).toBe(1); expect([await state(big.id), await state(a.id), await state(b.id)]).toEqual(['waiting', 'lapsed', 'offered']); expect(h.db.tables.bookings.map(x => x.status)).toEqual(['cancelled', 'pending'])
   })
   it('not about another day in the night', async () => { await online('Ann', '0400000001'); h.free[`${D} 19:00`] = 1; expect(await sweep(B, new Date('2027-01-08T15:00:00Z'))).toBe(0); expect(await sweep(B, new Date('2027-01-08T22:00:00Z'))).toBe(1) })
-  it('no by the guest passes it on', async () => { const a = await online('Ann', '0400000001'), b = await online('Bea', '0400000002', 2, '19:00', later(1)); h.free[`${D} 19:00`] = 1; await sweep(B, later(2)); await answer(a.token, 'no', null, later(3)); await sweep(B, later(3)); expect(await state(b.id)).toBe('offered') })
+  it('no by the guest passes it on', async () => { const a = await online('Ann', '0400000001'), b = await online('Bea', '0400000002', 2, '19:00', later(1)); h.free[`${D} 19:00`] = 1; await sweep(B, later(2)); await answer(a.token, 'no', null, later(3)); await sweep(B, later(3)); await vi.waitFor(async () => expect(await state(b.id)).toBe('offered')) /* saying no also offers it on in the background, by the real clock: by day the two run side by side */; expect(h.texts.map(x => x[0])).toEqual(['+61400000001', '+61400000002']) })
   it('two sweeps at once text one person', async () => { await online('Ann', '0400000001'); h.free[`${D} 19:00`] = 1; await new Promise(r => setTimeout(r, 5)) /* the store tells two writes apart by the millisecond */; await Promise.all([sweep(B, later(1)), sweep(B, later(1))]); expect(h.texts).toHaveLength(1) })
 })
 describe('at the door', () => {

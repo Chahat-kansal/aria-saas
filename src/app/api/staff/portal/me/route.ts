@@ -11,7 +11,7 @@ import { saveOwnField } from '@/lib/staff/own-fields'
 import { noticeNow } from '@/lib/staff/notices-store'
 import { askBank, askSuper, myDetails, saveDetails, saveTaxForm, withdraw } from '@/lib/staff/self-service'
 
-const Body = z.object({ do: z.enum(['details', 'bank', 'super', 'tax', 'withdraw', 'on_call']) }).passthrough()
+const Body = z.object({ do: z.enum(['details', 'bank', 'super', 'tax', 'withdraw', 'on_call', 'years']) }).passthrough()
 
 async function _GET(_req: Request) {
   const identity = await resolvePortalIdentity()
@@ -32,6 +32,10 @@ async function _POST(req: Request) {
   if ('tax_file_number' in b || 'tfn' in b) return NextResponse.json({ error: 'Do not send a tax file number here. Give it to your manager in person.' }, { status: 400 })
   if (b.do === 'on_call') {
     const e = await saveOwnField(...x, 'on_call', { on: b.on === true, at: new Date().toISOString() })
+    return e ? NextResponse.json({ error: e }, { status: 500 }) : NextResponse.json({ ok: true })
+  }
+  if (b.do === 'years') {
+    const e = await saveOwnField(...x, 'years', { off: b.on !== true, at: new Date().toISOString() })
     return e ? NextResponse.json({ error: e }, { status: 500 }) : NextResponse.json({ ok: true })
   }
   const r = b.do === 'details' ? await saveDetails(...x, b) : b.do === 'bank' ? await askBank(...x, b) : b.do === 'super' ? await askSuper(...x, b) : b.do === 'tax' ? await saveTaxForm(...x, b) : await withdraw(...x, b.what === 'super' ? 'super' : 'bank')

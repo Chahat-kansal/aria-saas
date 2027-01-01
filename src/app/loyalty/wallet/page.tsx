@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useEffect, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 
@@ -120,9 +121,7 @@ export default function WalletPage() {
               <a key={m.business_id} href={`/loyalty/${m.business_id}/signin`} style={{ textDecoration: 'none', color: INK }}>
                 <div style={{ ...card, padding: 18 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                    <div style={{ width: 40, height: 40, borderRadius: 10, border: BORDER, background: ACCENT, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0, fontFamily: DISPLAY, fontStyle: 'italic', fontWeight: 800 }}>
-                      {m.logo_url ? <img src={m.logo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (m.business_name?.[0] ?? '★')}
-                    </div>
+                    <ShopLogo src={m.logo_url} name={m.business_name} size={40} style={{ border: BORDER, borderRadius: 10 }} />
                     <p style={{ fontSize: 17, fontWeight: 800, margin: 0, flex: 1, minWidth: 0 }}>{m.business_name}</p>
                     {m.tier && <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999, border: BORDER, color: m.tier.current_color }}>{m.tier.current_label}</span>}
                   </div>

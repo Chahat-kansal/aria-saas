@@ -16,6 +16,8 @@ const UpdatePostBody = z.object({
   scheduled_for: z.string().nullish(),
   caption: z.string().nullish(),
   approval_status: z.string().nullish(),
+  image_url: z.string().nullish(),
+  image_credit: z.string().nullish(),
 }).passthrough()
 
 async function _GET(req: Request) {
@@ -63,7 +65,7 @@ async function _PATCH(req: Request) {
   const parsed = await validateBody(req, UpdatePostBody);
   if ('error' in parsed) return parsed.error;
   const body = parsed.data;
-  const { id, scheduled_for, caption, approval_status } = body;
+  const { id, scheduled_for, caption, approval_status, image_url, image_credit } = body;
 
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
 
@@ -90,7 +92,12 @@ async function _PATCH(req: Request) {
     if (why) return NextResponse.json({ error: why, not_ready: true }, { status: 409 });
   }
 
+  if (image_url !== undefined && (post.status === 'published' || post.status === 'generating')) return NextResponse.json({ error: 'This post has already gone out, or is going out now.' }, { status: 409 });
+
   const updates: Record<string, unknown> = {};
+  // A picture chosen for a post changes the picture and nothing else: it never approves.
+  if (image_url !== undefined) updates.image_url = image_url;
+  if (image_credit !== undefined) updates.image_credit = image_credit;
   if (approvesTimed) updates.status = 'scheduled';
   if (scheduled_for !== undefined) {
     updates.scheduled_for = scheduled_for;

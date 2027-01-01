@@ -10,6 +10,8 @@ import { applyPolicyToPending } from '@/lib/aria/proactive/rules-store'
 import { loadPrefs, savePrefs, deliverToOwner, inQuietHours } from '@/lib/aria/proactive/channels'
 import { todaysBrief, shortBrief, buildWeeklyRecap } from '@/lib/aria/proactive/recap'
 import { venueClock } from '@/lib/aria/proactive/schedule'
+import { sendApproveLinks } from '@/lib/decisions/send-links'
+import { needsSignIn } from '@/lib/decisions/link-rule'
 import { runKey } from '@/lib/aria/proactive/run-key'
 import { checkConditionAlerts } from '@/lib/aria/intelligence/alerts'
 import { runInboxFlowsTick } from '@/lib/inbox/flow-runner'
@@ -35,7 +37,7 @@ async function _GET(req: Request) {
   const denied = verifyCronAuth(req)
   if (denied) return denied
   const now = new Date()
-  const report = { policy: 0, watchers: 0, inbox_flows: 0, nudged: 0, held_quiet: 0, briefs: 0, recaps: 0, errors: [] as string[] }
+  const report = { policy: 0, watchers: 0, inbox_flows: 0, nudged: 0, links: 0, held_quiet: 0, briefs: 0, recaps: 0, errors: [] as string[] }
 
   // ── 1 · policy ──────────────────────────────────────────────────────────────────────────────────
   const [{ data: ruleBiz, error: rErr }, { data: grantBiz, error: gErr }] = await Promise.all([
@@ -80,11 +82,15 @@ async function _GET(req: Request) {
       const clock = venueClock(tz, now)
       const quiet = inQuietHours(prefs.quiet, tz, now)
 
+      // ── 1d · M188: a link for each thing that may be approved without signing in, when the owner has asked for them.
+      const linked = prefs.approve_links.on && !quiet ? await sendApproveLinks(bid, now).catch((e: Error) => { report.errors.push('links ' + bid + ': ' + e.message); return new Set<string>() }) : new Set<string>()
+      report.links += linked.size
+
       // ── 2 · nudges ──
       if (prefs.nudges.on && !quiet) {
         const since = new Date(now.getTime() - 25 * 3_600_000).toISOString()
         const { data: waiting, error: wErr } = await supabaseAdmin.from('aria_autopilot_actions')
-          .select('id, title, domain, kind, amount_cents, requires_stepup').eq('business_id', bid).eq('status', 'pending').gte('created_at', since).limit(100)
+          .select('id, title, description, domain, kind, action_type, action_data, amount_cents, requires_stepup').eq('business_id', bid).eq('status', 'pending').gte('created_at', since).limit(100)
         if (wErr) report.errors.push('waiting ' + bid + ': ' + wErr.message)
         const rows = ((waiting ?? []) as Array<Record<string, unknown>>).filter(r => !INFORMATIONAL_KINDS.has(String(r.kind ?? '')))
         if (rows.length) {
@@ -92,12 +98,12 @@ async function _GET(req: Request) {
             .eq('subject_type', 'decision').eq('reason', 'decision_waiting').in('subject_id', rows.map(r => r.id as string))
           if (sErr) report.errors.push('ledger ' + bid + ': ' + sErr.message)
           const done = new Set((sent ?? []).map(x => x.subject_id as string))
-          const fresh = sErr ? [] : rows.filter(r => !done.has(r.id as string))
+          const fresh = sErr ? [] : rows.filter(r => !done.has(r.id as string) && !linked.has(r.id as string))
           if (fresh.length) {
             const first = fresh[0]
             const single = fresh.length === 1
             // Approve-by-text only for a single decision that is not money and needs no step-up (R1).
-            const approvable = single && first.domain !== 'money' && first.requires_stepup !== true
+            const approvable = single && !needsSignIn(first)
             const amount = typeof first.amount_cents === 'number' ? ' ($' + (Number(first.amount_cents) / 100).toFixed(2) + ')' : ''
             const title = single ? String(first.title ?? 'A decision needs you') : fresh.length + ' decisions need you'
             const r = await deliverToOwner({

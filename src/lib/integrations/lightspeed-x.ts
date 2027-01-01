@@ -1,5 +1,6 @@
 import { CUSTOMER_INSERT_ONLY, saveImported } from './save-imported'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { openTokens, sealRenewedToken } from '@/lib/integrations/token-store'
 import { logSyncStart, logSyncComplete } from './sync-logger'
 
 const LS_OAUTH_BASE = 'https://secure.retail.lightspeed.app'
@@ -59,7 +60,7 @@ export async function refreshLightspeedXToken(businessId: string, refreshToken: 
   const data = await r.json() as { access_token: string; expires_in: number }
   const expiresAt = new Date(Date.now() + (data.expires_in * 1000)).toISOString()
   await supabaseAdmin.from('lightspeed_connections').update({
-    access_token: data.access_token,
+    access_token: sealRenewedToken(data.access_token, businessId),
     token_expires_at: expiresAt,
     updated_at: new Date().toISOString(),
   }).eq('business_id', businessId).eq('integration_type', 'x_series')
@@ -72,18 +73,20 @@ async function getValidToken(businessId: string): Promise<{ token: string; domai
     .eq('business_id', businessId).eq('integration_type', 'x_series').maybeSingle()
   if (!conn) return null
 
+  const held = await openTokens('lightspeed_connections', { business_id: businessId, integration_type: 'x_series' }, businessId, { access_token: conn.access_token, refresh_token: conn.refresh_token })
+
   const prefix = (conn.domain_prefix ?? conn.account_id) as string | null
   if (!prefix) return null
 
   if (conn.token_expires_at) {
     const expiresAt = new Date(conn.token_expires_at as string).getTime()
-    if (Date.now() > expiresAt - 300_000 && conn.refresh_token) {
-      const newToken = await refreshLightspeedXToken(businessId, conn.refresh_token as string)
+    if (Date.now() > expiresAt - 300_000 && held.refresh_token) {
+      const newToken = await refreshLightspeedXToken(businessId, held.refresh_token)
       if (newToken) return { token: newToken, domainPrefix: prefix }
     }
   }
 
-  return { token: conn.access_token as string, domainPrefix: prefix }
+  return { token: held.access_token ?? '', domainPrefix: prefix }
 }
 
 export async function syncLightspeedXProducts(businessId: string): Promise<number> {

@@ -1,3 +1,5 @@
+import { bulkCostLines } from '@/lib/pricing/cost-words'
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { checkPromoDraft } from '@/lib/promotions/promo-check-load'
 import { isPromoKind } from '@/lib/promotions/promo-check'
 import { callModel } from '@/lib/ai/gateway'
@@ -135,7 +137,7 @@ export async function planAction(
 ): Promise<PlannedAction | null> {
   const [productsQ, staffQ, categoriesQ, weightsQ] = await Promise.all([
     supabaseAdmin.from('pos_products')
-      .select('id,name,category,brand,price,cost_price,stock_quantity,is_active,age_restricted')
+      .select('id,name,category,brand,price,stock_quantity,is_active,age_restricted')
       .eq('business_id', businessId).eq('is_active', true).limit(200),
     supabaseAdmin.from('staff_members')
       .select('id,first_name,last_name,position')
@@ -153,6 +155,8 @@ export async function planAction(
   ])
 
   const products = productsQ.data ?? []
+  const sample = products.slice(0, 20)
+  const costs = await resolveCostBatch(supabaseAdmin, businessId, null, sample.map(p => p.id as string)).catch(() => null)
   const staff = staffQ.data ?? []
   const categories = (categoriesQ.data ?? []) as Array<{ id: string; name: string }>
   const weights = weightsQ.data ?? []
@@ -169,7 +173,7 @@ export async function planAction(
   // "yesterday", and a promo it staged "from today" started a day early).
   const todayISO = todayAEST(await resolveBusinessTimezone(businessId))
   const contextSummary = `Today's date: ${todayISO}
-Current products (sample): ${JSON.stringify(products.slice(0, 20))}
+Current products (sample): ${JSON.stringify(sample.map(p => ({ ...p, cost_price: costs?.get(p.id as string)?.cost ?? null })))}
 Total active products: ${products.length}
 Categories: ${[...new Set(products.map((p: Record<string,unknown>) => p.category).filter(Boolean))].join(', ')}
 Brands: ${[...new Set(products.map((p: Record<string,unknown>) => p.brand).filter(Boolean))].slice(0, 10).join(', ')}
@@ -215,6 +219,11 @@ ${ctx.recentTurns.slice(-10).join('\n')}` : ''}`
   if (isPromoKind(planned.type) && planned.payload && (planned.payload as Record<string, unknown>).active !== false) {
     const check = await checkPromoDraft(businessId, { payload: planned.payload as Record<string, unknown> })
     planned.preview = [...(Array.isArray(planned.preview) ? planned.preview : []), ...check.says]
+  }
+
+  // Said on the card before anybody presses anything: which of these prices would be below cost, and by how much.
+  if (planned.type === 'bulk_price_update' && planned.payload) {
+    planned.preview = [...(Array.isArray(planned.preview) ? planned.preview : []), ...await bulkCostLines(supabaseAdmin, businessId, planned.payload as Record<string, unknown>)]
   }
 
   return { ...(planned as PlannedAction), requires_confirmation: true }

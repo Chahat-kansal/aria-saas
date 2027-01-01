@@ -14,6 +14,16 @@ export interface RefereeContext {
   phone: string | null
 }
 
+/** The owner's switch and what each side gets. Off when it cannot be read. */
+export async function readReferralConfig(businessId: string): Promise<{ enabled: boolean; referrer: number; referee: number }> {
+  const { data, error } = await supabaseAdmin.from('pos_loyalty_config')
+    .select('referrals_enabled, referral_bonus_points, referee_bonus_points').eq('business_id', businessId).maybeSingle()
+  if (error) console.error('[referrals] setting could not be read:', error.message)
+  return { enabled: !!data?.referrals_enabled, referrer: Number(data?.referral_bonus_points ?? 100), referee: Number(data?.referee_bonus_points ?? 50) }
+}
+/** The one link a member shares. The page it opens records who sent them. */
+export const referralUrl = (origin: string, businessId: string, code: string) => `${origin}/loyalty/${businessId}/signin?ref=${encodeURIComponent(code)}`
+
 function normCode(raw: string | null | undefined): string {
   return (raw ?? '').trim().toUpperCase()
 }

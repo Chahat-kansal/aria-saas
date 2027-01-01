@@ -1,6 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { needsPrice, wholesalePrice } from '@/lib/wholesale/price'
+import { allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { z } from 'zod'
@@ -77,9 +79,21 @@ async function _POST(req: Request) {
 
   if (orderErr) return NextResponse.json({ error: orderErr.message }, { status: 500 })
 
-  // Duplicate items
-  if (lastItems && lastItems.length > 0) {
-    const newItems = lastItems.map((item: Record<string, unknown>, idx: number) => ({
+  // Duplicate items. A price somebody agreed is kept. One that is exactly the cost on file was put there by the old rule, so the new order asks
+  // what this customer pays instead. The old order is not touched.
+  const { data: now, error: nowErr } = await allRowsFor((lastItems ?? []).map(i => i.product_id), some => supabaseAdmin.from('pos_products').select('id, price, cost_price').eq('business_id', business_id).in('id', some).order('id'))
+  const { data: tier, error: tierErr } = await supabaseAdmin.from('customers').select('wholesale_tier').eq('id', customer_id).maybeSingle()
+  if (nowErr || tierErr) console.error('[from-last] prices not read:', (nowErr ?? tierErr)!.message)
+  const product = new Map((now ?? []).map(r => [r.id as string, r]))
+  const copied = (lastItems ?? []).map((i: Record<string, unknown>) => {
+    const r = product.get(String(i.product_id)), cost = Number(r?.cost_price)
+    if (!r || !(cost > 0) || Number(i.unit_price) !== cost) return i
+    const unit = wholesalePrice(r.price, tier?.wholesale_tier), old = Number(i.line_total) || 0
+    const line_total = Math.round((unit ?? 0) * Number(i.quantity) * (1 - (Number(i.discount_pct) || 0) / 100) * 100) / 100
+    return { ...i, unit_price: unit ?? 0, retail_price: unit === null ? null : r.price, line_total, discount_amount: Math.round(((unit ?? 0) * Number(i.quantity) - line_total) * 100) / 100, gst_amount: old > 0 ? Math.round(line_total * ((Number(i.gst_amount) || 0) / old) * 100) / 100 : 0 }
+  })
+  if (copied.length > 0) {
+    const newItems = copied.map((item: Record<string, unknown>, idx: number) => ({
       order_id: (newOrder as { id: string }).id,
       product_id: item.product_id ?? null,
       sku: item.sku ?? null,
@@ -87,18 +101,19 @@ async function _POST(req: Request) {
       description: item.description ?? null,
       quantity: item.quantity,
       unit_price: item.unit_price,
-      retail_price: item.retail_price ?? item.unit_price,
+      retail_price: needsPrice(item) ? null : item.retail_price ?? item.unit_price,
       discount_pct: item.discount_pct ?? 0,
       discount_amount: item.discount_amount ?? 0,
       line_total: item.line_total,
       gst_amount: item.gst_amount ?? 0,
       position: idx,
     }))
-    await supabaseAdmin.from('wholesale_order_items').insert(newItems)
+    const { error: itemsErr } = await supabaseAdmin.from('wholesale_order_items').insert(newItems)
+    if (itemsErr) return NextResponse.json({ error: 'The order was made, but its lines were not copied: ' + itemsErr.message }, { status: 500 })
   }
 
   // Recalculate totals
-  const subtotal = (lastItems ?? []).reduce((s: number, i: Record<string, unknown>) => s + (Number(i.line_total) || 0), 0)
+  const subtotal = copied.reduce((s: number, i: Record<string, unknown>) => s + (Number(i.line_total) || 0), 0)
   const freight = Number(lastOrder.freight) || 0
 
   // Get customer discount

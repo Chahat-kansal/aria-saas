@@ -1,7 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { senderMatches } from './identity'
-import { recordEvent } from '@/lib/moat/recordEvent'
-import { auditDecisionAction } from '@/lib/owner-app/decisions'
+import { answerDecision } from '@/lib/decisions/answer'
+import { needsSignIn } from '@/lib/decisions/link-rule'
 import { limit } from '@/lib/rate-limit'
 import { normalisePrefs, savePrefs, hashCode, pruneCodes, type ChannelPrefs } from './channels'
 import { askAriaText } from './ask-text'
@@ -62,26 +62,16 @@ async function applyCode(o: Owner, verb: 'approve' | 'decline', code: string, ch
   await savePrefs(o.businessId, o.prefs)
 
   const { data: row, error } = await supabaseAdmin.from('aria_autopilot_actions')
-    .select('id, status, domain, requires_stepup, title, created_at, amount_cents, kind, action_type, expires_at').eq('id', found.ref).eq('business_id', o.businessId).maybeSingle()
+    .select('id, status, domain, requires_stepup, title, description, action_data, created_at, amount_cents, kind, action_type, expires_at').eq('id', found.ref).eq('business_id', o.businessId).maybeSingle()
   if (error || !row) return { reply: 'I could not find that decision. Open Aria to review it.', businessId: o.businessId, handled: 'code_rejected' }
   if (row.status !== 'pending' || (row.expires_at && new Date(row.expires_at as string).getTime() < now.getTime())) {
     return { reply: 'That one is no longer waiting (' + String(row.status) + ').', businessId: o.businessId, handled: 'code_rejected' }
   }
-  if (verb === 'approve' && (row.domain === 'money' || row.requires_stepup === true)) {
-    return { reply: 'Money decisions need you to confirm it is you — open Aria to approve this one.', businessId: o.businessId, handled: 'code_rejected' }
+  if (verb === 'approve' && needsSignIn(row)) {
+    return { reply: 'This one needs you to sign in. Open Aria to approve it.', businessId: o.businessId, handled: 'code_rejected' }
   }
-  const after = verb === 'approve' ? 'approved' : 'rejected'
-  const at = now.toISOString()
-  const { data: updated, error: upErr } = await supabaseAdmin.from('aria_autopilot_actions')
-    .update({ status: after, resolved_by: o.userId, resolved_at: at, ...(verb === 'approve' ? { approved_at: at } : {}), outcome_note: (verb === 'approve' ? 'Approved' : 'Declined') + ' by ' + channel + ' reply' })
-    .eq('id', row.id).eq('business_id', o.businessId).eq('status', 'pending').select('id').maybeSingle()
-  if (upErr || !updated) return { reply: 'That one changed before your reply arrived. Open Aria to check it.', businessId: o.businessId, handled: 'code_rejected' }
-  await auditDecisionAction({ business_id: o.businessId, actor_user_id: o.userId, decision_id: row.id as string, verb, before_status: 'pending', after_status: after })
-  await recordEvent({
-    business_id: o.businessId, entity_type: 'decision', entity_id: row.id as string, event_type: verb === 'approve' ? 'approved' : 'declined',
-    domain: (row.domain as string) ?? null, amount_cents: (row.amount_cents as number) ?? null, actor: 'owner',
-    payload_summary: { kind: (row.kind as string) ?? (row.action_type as string) ?? undefined, domain: (row.domain as string) ?? null, amount_cents: (row.amount_cents as number) ?? null, decided_vs_proposed: false, latency_seconds: Math.round((now.getTime() - new Date(row.created_at as string).getTime()) / 1000) },
-  })
+  const saved = await answerDecision({ businessId: o.businessId, userId: o.userId, row, yes: verb === 'approve', note: 'by ' + channel + ' reply', now })
+  if (!saved) return { reply: 'That one changed before your reply arrived. Open Aria to check it.', businessId: o.businessId, handled: 'code_rejected' }
   return { reply: (verb === 'approve' ? 'Approved: ' : 'Declined: ') + String(row.title ?? 'decision') + '.', businessId: o.businessId, handled: verb === 'approve' ? 'approved' : 'declined' }
 }
 

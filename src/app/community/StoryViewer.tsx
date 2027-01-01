@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { X, BadgeCheck, ChevronLeft, ChevronRight, Send } from 'lucide-react'
@@ -174,14 +175,7 @@ export function StoryViewer({ bubbles, startIndex, onClose }: Props) {
       <div style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 10px) + 16px)', left: 14, right: 14, display: 'flex', alignItems: 'center', gap: 10, zIndex: 10 }}>
         <Link href={`/community/businesses/${bubble.business_id}`} onClick={e => e.stopPropagation()}
           style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#fff', textDecoration: 'none', flex: 1, minWidth: 0 }}>
-          <div style={{
-            width: 32, height: 32, borderRadius: '50%',
-            background: bubble.business?.logo_url ? `url(${bubble.business.logo_url}) center/cover` : C.accentDeep,
-            color: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 13, fontWeight: 700, border: '1px solid rgba(255,255,255,0.3)', flexShrink: 0,
-          }}>
-            {!bubble.business?.logo_url && (bubble.business?.name?.[0] ?? '?')}
-          </div>
+          <ShopLogo src={bubble.business?.logo_url} name={bubble.business?.name} size={32} round on="#000000" style={{ border: '1px solid rgba(255,255,255,0.3)' }} />
           <span style={{ fontSize: 14, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {bubble.business?.name}
             {bubble.business?.community_verified && <BadgeCheck size={14} style={{ color: C.accent }} />}

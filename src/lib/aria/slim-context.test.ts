@@ -105,7 +105,8 @@ describe('slim path — the cached prefix', () => {
     // SUBSTRATE move 1 (19 Dec 2026): 2268 → 2290. +22 tokens from query_business_data's sales column
     // list now naming tax_amount (the GST column writers fill) and marking tax_total as never populated.
     // MS-MONEY (1 Jan 2027): + get_money_made, so "what did I make today" gets the card's own figure.
-    expect(toolTokens).toBe(2480)
+    // MS-NET (2 Jan 2027): 2480 → 2518, get_summary says it carries the one business health score.
+    expect(toolTokens).toBe(2518)
     expect(sysTokens).toBe(1413)
     expect(estimateTokens(prefix())).toBeLessThan(MIN_CACHEABLE_TOKENS['claude-haiku-4-5-20251001'])
   })

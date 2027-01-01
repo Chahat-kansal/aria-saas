@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import TurnstileWidget from '@/components/security/TurnstileWidget'
@@ -207,9 +208,7 @@ export default function LoyaltyEntryPage() {
               {businesses.map(b => (
                 <a key={b.id} href={`/loyalty/${b.slug || b.id}/signin`} style={{ textDecoration: 'none', color: INK }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14, background: SURFACE, border: BORDER, borderRadius: 16, padding: 16, boxShadow: '3px 3px 0 #0a0a0a' }}>
-                    <div style={{ width: 48, height: 48, borderRadius: 12, border: BORDER, background: ACCENT, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0, fontFamily: DISPLAY, fontStyle: 'italic', fontWeight: 800, fontSize: 22 }}>
-                      {b.logo_url ? <img src={b.logo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (b.name?.[0] ?? '★')}
-                    </div>
+                    <ShopLogo src={b.logo_url} name={b.name} size={48} style={{ border: BORDER, borderRadius: 12 }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>{b.name}</p>
                       {(b.industry || b.suburb) && <p style={{ fontSize: 13, color: INK_SOFT, margin: '2px 0 0' }}>{[b.industry, b.suburb].filter(Boolean).join(' · ')}</p>}

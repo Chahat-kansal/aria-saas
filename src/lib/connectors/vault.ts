@@ -3,6 +3,7 @@ import { getConnectorTokens } from '@/lib/integrations/connector-tokens'
 import { getSquareTokens } from '@/lib/integrations/square'
 import { getSlackAccessToken } from '@/lib/integrations/slack'
 import { connectorForIntegrationKey, type ConnectorDef } from './catalog'
+import { openTokens } from '@/lib/integrations/token-store'
 import { refreshTokens, type TokenSet } from './oauth'
 
 /**
@@ -157,7 +158,9 @@ export async function resolveCredential(businessId: string, integrationKey: stri
     }
     const { data, error } = await supabaseAdmin.from('shopify_connections').select('store_url, access_token').eq('business_id', businessId).limit(1).maybeSingle()
     if (error) throw new Error('could not read Shopify connection: ' + error.message)
-    return data?.access_token ? { accessToken: String(data.access_token), context: { store_url: String(data.store_url ?? '') } } : null
+    if (!data?.access_token) return null
+    const { access_token } = await openTokens('shopify_connections', { business_id: businessId }, businessId, { access_token: data.access_token })
+    return access_token ? { accessToken: access_token, context: { store_url: String(data.store_url ?? '') } } : null
   }
 
   const row = await getConnection(businessId, integrationKey)

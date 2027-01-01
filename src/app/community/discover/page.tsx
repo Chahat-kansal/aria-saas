@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { ChevronLeft, BadgeCheck, MapPin, Users, Sparkles } from 'lucide-react'
@@ -96,14 +97,7 @@ function DiscoverCard({ biz }: { biz: BusinessCard }) {
       display: 'flex', flexDirection: 'column', gap: 10,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div style={{
-          width: 44, height: 44, borderRadius: '50%',
-          background: biz.logo_url ? `url(${biz.logo_url}) center/cover` : C.accentDeep,
-          color: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontWeight: 700, fontSize: 16, border: `1.5px solid ${C.border}`, flexShrink: 0,
-        }}>
-          {!biz.logo_url && (biz.name?.[0] ?? '?')}
-        </div>
+        <ShopLogo src={biz.logo_url} name={biz.name} size={44} round style={{ border: `1.5px solid ${C.border}` }} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <p style={{ fontSize: 13, fontWeight: 700, margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{biz.name}</span>

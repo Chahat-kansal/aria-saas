@@ -2,6 +2,8 @@
 import { useRef, useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import JsBarcode from 'jsbarcode'
+import { NearbyShops } from '@/components/cx/ShopExtras'
+import type { NearbyShop } from '@/lib/cx/extras'
 import { CxTabBar } from '../CxTabBar'
 import { useVenue } from '@/components/public/venue'
 import { GrowingCard } from '@/components/loyalty/GrowingCard'
@@ -519,7 +521,7 @@ function TxnRow({ date, label, itemName, kind, bizName }: {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, tier: tierProp, walletBal, pointsBalance, programEnabled, preloadEnabled, pointValueCents, identityId, earnTxns, preloadTxns, topUpUrl, progress, walletPass }: {
+export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, tier: tierProp, walletBal, pointsBalance, programEnabled, preloadEnabled, pointValueCents, identityId, earnTxns, preloadTxns, topUpUrl, progress, walletPass, nearby = [] }: {
   slug: string
   bizName: string
   heroImageUrl?: string | null
@@ -538,6 +540,7 @@ export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, ti
   topUpUrl: string | null
   progress?: RewardProgress | null
   walletPass?: { apple: boolean; google: boolean }
+  nearby?: NearbyShop[]
 }) {
   const { words } = useVenue()
   const isLoggedIn = isSignedIn
@@ -715,6 +718,7 @@ export function WalletClient({ slug, bizName, heroImageUrl, isSignedIn, name, ti
             bizName={bizName}
           />
         ))}
+        {nearby.length > 0 && <div style={{ marginTop: 28 }}><NearbyShops shops={nearby} /></div>}
       </div>
 
       <CxTabBar slug={slug} active="wallet" />
