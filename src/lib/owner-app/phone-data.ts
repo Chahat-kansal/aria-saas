@@ -28,9 +28,11 @@ export interface TileData {
   weekday: string
   waiting_decisions: number
   alerts: number
+  /** ARIA-PHONE-2 — takings of the last seven days, oldest first, today so far last. Only when asked for. */
+  days?: number[]
 }
 
-export async function loadTile(businessId: string, now: Date = new Date()): Promise<TileData> {
+export async function loadTile(businessId: string, now: Date = new Date(), opts: { days?: boolean } = {}): Promise<TileData> {
   const tz = await resolveBusinessTimezone(businessId)
   const today = todayAEST(tz)
   const dayStart = toAESTStart(today, tz)
@@ -44,6 +46,7 @@ export async function loadTile(businessId: string, now: Date = new Date()): Prom
       return getRevenueForWindow(businessId, s, new Date(Date.parse(s) + elapsed).toISOString())
     }),
   ])
+  const before = opts.days ? await Promise.all([6, 5, 4, 3, 2, 1].map(n => getRevenueForWindow(businessId, toAESTStart(addDaysYmd(today, -n), tz), toAESTStart(addDaysYmd(today, -n + 1), tz)))) : null
   const typical = typicalSoFar(prior.map(p => (p.transaction_count > 0 ? p.revenue : null)))
 
   const [waiting, leaks] = await Promise.all([
@@ -57,6 +60,7 @@ export async function loadTile(businessId: string, now: Date = new Date()): Prom
 
   return {
     as_of: now.toISOString(),
+    ...(before ? { days: [...before, todayRev].map(r => Math.round(r.revenue * 100) / 100) } : {}),
     takings: Math.round(todayRev.revenue * 100) / 100,
     sales_count: todayRev.transaction_count,
     typical_by_now: typical === null ? null : Math.round(typical * 100) / 100,

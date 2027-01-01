@@ -4,6 +4,8 @@
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- The small tick under the thumb when an icon is picked up. -->
+  <uses-permission android:name="android.permission.VIBRATE" />
   <!-- Scanning barcodes, photographing invoices, talking to Aria. Asked for at the moment of use. -->
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />

@@ -43,3 +43,16 @@ He rejected a cartoon look ("beautiful not childish"), then asked for iOS's rule
 - Android app: the wallpaper now runs behind the phone's own bars.
 - Found while testing: at 3x Chrome left the corners behind a rounded sheet undrawn; a hold menu closed when the thumb lifted.
 - Pages inside apps keep their present look.
+
+## ARIA-PHONE-2: an OS, and the two designs he chose (1 Jan 2027)
+He sent a video of ten Android launchers ("a combo of all these... features, animations, smoothness and functionality like a real OS"), then two pictures: the lilac one is the final design, the green one is the second, with a way to switch. "Just design": what the pictures show that Aria does not do was not built.
+- Designs: Lilac (default), Green, and the look before them (Canopy) in the control panel, with light and dark of each. Each keeps its own arrangement. The flower and the ribbon are cut from his own pictures (`scripts/aria-phone/art-from-design.py`).
+- Movement (`motion.ts`, `use-drag.ts`): the lock screen, search, decisions and the control panel follow the thumb on springs and can be sent back half way. Respects reduced motion.
+- Open apps (`windows.ts`): an app grows out of its icon; on the bottom bar, flick up is home, hold half way shows everything open, slide left goes to the last app. Previews are copies of the page in this tab's memory only, with passwords blanked, and are dropped for another shop or person.
+- Home screen as Grid, List or Tiles; drag to arrange, across pages; card sizes; undo; the apps usually opened at this time of day (counted on the phone only).
+- Decisions: push aside for Later, or answer there. Anything with money, a PIN or a sign-in warning can only be opened, never approved from the list. "Later" is kept on this phone only; the Android alert does not know about it.
+- New read-only route `/api/owner/phone-search` (products, customers, staff by name; owner only). `/api/weather?mode=now` and `/api/owner/tile?days=1` are additions; the old answers are unchanged. No schema change, no AI call, till untouched.
+- Android app: torch, Wi-Fi, Bluetooth and mobile data states, volume, brightness (Aria's own screen only), back shuts panels first, dark status bar icons on light wallpapers. Android does not let an app switch Wi-Fi or Bluetooth itself, so those open Android's own panel.
+- Left out of his pictures on purpose: music player, hotspot, screen record, focus and privacy buttons, and the laptop screen. Nothing on the phone is a dummy.
+- Found while testing: moving the touched icon in the page makes the browser drop the touch, so icons are positioned and never re-ordered while being arranged.
+- Gates: `next build` exit 0 with types and lint; vitest 10,083; touch test 81 of 81 at 390x800 and 360x640 (pretend database, Chromium). Not run on a physical phone, with a real login, or with `check:live`.

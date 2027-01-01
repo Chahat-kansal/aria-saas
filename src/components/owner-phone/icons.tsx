@@ -12,6 +12,7 @@ const TONE: Record<Tone, [string, string]> = {
   Money: ['#3cc585', '#0f854d'], Marketing: ['#b176f0', '#7530c8'], Warehouse: ['#8f9db3', '#54617a'], Visa: ['#58b0ee', '#1a6fc4'], Settings: ['#a3abb8', '#646b78'], Phone: ['', ''],
 }
 /** The plain colour a page opens with. */
+export const toneTop = (t: Tone) => TONE[t][0]
 export const toneColor = (t: Tone) => (t === 'Phone' ? '#3a3f47' : TONE[t][1])
 
 const SQ = (() => { const f = (v: number) => Math.sign(v) * Math.abs(v) ** 0.4; let p = ''; for (let i = 0; i < 96; i++) { const t = (i / 96) * 2 * Math.PI; p += (i ? 'L' : 'M') + (50 + 50 * f(Math.cos(t))).toFixed(1) + ' ' + (50 + 50 * f(Math.sin(t))).toFixed(1) } return p + 'Z' })()
@@ -20,7 +21,7 @@ export function IconDefs() {
   return (
     <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true"><defs>
       <path id="ap-sq" d={SQ} />
-      {(Object.keys(TONE) as Tone[]).filter(t => t !== 'Phone').map(t => <linearGradient key={t} id={'ap-t-' + t} x2="0" y2="1"><stop stopColor={TONE[t][0]} /><stop offset="1" stopColor={TONE[t][1]} /></linearGradient>)}
+      {(Object.keys(TONE) as Tone[]).filter(t => t !== 'Phone').map(t => <linearGradient key={t} id={'ap-t-' + t} x2="0" y2="1"><stop stopColor={'var(--a-' + t + ',' + TONE[t][0] + ')'} /><stop offset="1" stopColor={'var(--b-' + t + ',' + TONE[t][1] + ')'} /></linearGradient>)}
       <linearGradient id="ap-edge" x2=".4" y2="1"><stop stopColor="#fff" stopOpacity=".7" /><stop offset=".35" stopColor="#fff" stopOpacity=".06" /><stop offset="1" stopColor="#fff" stopOpacity=".26" /></linearGradient>
       <linearGradient id="ap-gold" x2="0" y2="1"><stop stopColor="#ffe3a6" /><stop offset="1" stopColor="#e0a84e" /></linearGradient>
     </defs></svg>
@@ -42,6 +43,7 @@ const G: Record<string, (k: string) => ReactNode> = {
   compliance: k => <><path opacity=".72" d="M12 2.300c2.300 1.600 4.700 2.400 7.400 2.600.6 0 1 .5 1 1.100 0 7.300-2.700 12.500-8.400 15.700z" /><path d="M12 2.300C9.700 3.900 7.300 4.700 4.600 4.900c-.6 0-1 .5-1 1.100 0 7.300 2.700 12.500 8.400 15.700z" /><path d="m8.300 12 2.600 2.600 4.900-5.100" fill="none" stroke={k} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" /></>,
   settings: () => <><path d="M4 8h16M4 16h16" stroke="currentColor" strokeOpacity=".62" strokeWidth="2.2" strokeLinecap="round" /><circle cx="15.4" cy="8" r="3.3" /><circle cx="8.6" cy="16" r="3.3" /></>,
   aria: () => <><path fill="url(#ap-gold)" d="M11 3.200c.9 5 2.800 6.900 7.800 7.800-5 .9-6.900 2.800-7.800 7.800-.9-5-2.800-6.900-7.800-7.800 5-.9 6.900-2.800 7.800-7.800z" /><path d="M18.300 14.900c.4 2.100 1.200 2.900 3.300 3.300-2.100.4-2.900 1.200-3.300 3.300-.4-2.100-1.200-2.900-3.300-3.300 2.100-.4 2.900-1.200 3.300-3.300z" /></>,
+  ariaos: () => <g transform="translate(2.600 3.400) scale(.188)"><path opacity=".82" d="M37 13Q50-9 63 13L97 78Q102 90 89 91H77Q71 91 68 85L50 44 32 85Q29 91 23 91H11Q-2 90 3 78Z" /><path d="M50 2Q58 3 63 13L97 78Q102 90 89 91H77Q71 91 68 85L50 44Z" /><path opacity=".6" d="M32 85Q40 62 62 72L68 85Q48 66 32 85Z" /></g>,
   messages: k => <><path d="M12 3.400c5.300 0 9.500 3.500 9.500 7.900s-4.200 7.900-9.500 7.900c-1 0-2-.1-2.900-.4-1.300 1-3 1.700-4.900 1.800-.4 0-.6-.4-.4-.7.700-1 1.200-2 1.300-3.100-1.600-1.400-2.600-3.300-2.600-5.500 0-4.400 4.200-7.900 9.500-7.900z" /><path d="M7.800 9.700h8.400M7.800 13h5" stroke={k} strokeWidth="1.6" strokeLinecap="round" /></>,
   today: () => <><circle cx="12" cy="12" r="4.7" />{[0, 1, 2, 3, 4, 5, 6, 7].map(i => <rect key={i} x="11" y="1.800" width="2" height="3.600" rx="1" transform={'rotate(' + i * 45 + ' 12 12)'} />)}</>,
   till: () => <><rect x="6.400" y="3" width="11.200" height="7" rx="1.900" opacity=".72" /><path d="M5.600 11.300h12.800c.8 0 1.500.5 1.700 1.300l1.100 4.200H2.800l1.100-4.200c.2-.8.9-1.300 1.700-1.300z" /><rect x="2.800" y="17.800" width="18.400" height="3.400" rx="1.300" opacity=".62" /></>,
@@ -60,12 +62,17 @@ const OF_AREA: Record<Area, string> = { Home: 'aria', Till: 'till', Stock: 'stoc
 export function PhoneIcon({ id, tone, size }: { id?: string; tone: Tone; size?: number }) {
   const draw = G[id ?? ''] ?? G[tone === 'Phone' ? 'sys-web' : OF_AREA[tone]], plain = tone === 'Phone'
   return (
-    <svg className="ap-i" viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+    <svg className={'ap-i' + (id ? ' i-' + id.replace(/[^a-z-]/gi, '') : '')} viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
       <use href="#ap-sq" fill={plain ? 'var(--tile)' : 'url(#ap-t-' + tone + ')'} />
       <use href="#ap-sq" fill="none" stroke="url(#ap-edge)" strokeWidth="1.5" transform="translate(.75 .75) scale(.985)" />
-      <g transform="translate(20 20) scale(2.5)" fill="currentColor" color={plain ? 'var(--glyph)' : '#fff'}>{draw(plain ? 'var(--tile)' : toneColor(tone))}</g>
+      <g transform="translate(20 20) scale(2.5)" fill="currentColor" color={plain ? 'var(--glyph)' : 'var(--g-' + tone + ',#fff)'}>{draw(plain ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')')}</g>
     </svg>
   )
+}
+/** The drawing alone, for a tile that is already the colour of its area. */
+export function Glyph({ id, tone, size }: { id?: string; tone: Tone; size?: number }) {
+  const draw = G[id ?? ''] ?? G[tone === 'Phone' ? 'sys-web' : OF_AREA[tone]]
+  return <svg className="ap-g" viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">{draw(tone === 'Phone' ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')')}</svg>
 }
 /** Aria at work: the ring round her icon fills with the job's own steps. With no steps to count it only turns. */
 export function WorkRing({ part }: { part: number | null }) {

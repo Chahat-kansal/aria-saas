@@ -8,6 +8,12 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,6 +22,7 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
@@ -73,6 +80,7 @@ public class MainActivity extends Activity {
   private PermissionRequest pageAsk;
   private Insets bars = Insets.NONE;
   private int keyboard = 0;
+  private boolean torch = false, darkIcons = false;
   private final ExecutorService work = Executors.newSingleThreadExecutor();
 
   @Override protected void onCreate(Bundle b) {
@@ -199,6 +207,16 @@ public class MainActivity extends Activity {
       case "link": return link(s);
       case "isHome": return isHome();
       case "setHome": askHome(); return true;
+      case "can": { JSONArray c = new JSONArray(); c.put("panel"); c.put("level"); if (torchId() != null) c.put("torch"); return c; }
+      case "torchOn": return torch;
+      case "torch": return setTorch(!torch);
+      case "panel": return panel(s);
+      case "bars": darkIcons = "dark".equals(s); fitBars(); return true;
+      case "net": return net();
+      case "levels": return levels();
+      case "level":
+        if (arg instanceof JSONObject) setLevel(((JSONObject) arg).optString("which"), ((JSONObject) arg).optInt("value"));
+        return true;
       case "watch":
         if (arg instanceof JSONObject) {
           JSONObject o = (JSONObject) arg;
@@ -212,6 +230,56 @@ public class MainActivity extends Activity {
         return true;
       default: return null;
     }
+  }
+
+  /* ── the phone's own switches. An app may not turn Wi-Fi on by itself, so Android's own panel is opened for it. ── */
+  private String torchId() {
+    CameraManager m = getSystemService(CameraManager.class);
+    if (m == null) return null;
+    try { for (String id : m.getCameraIdList()) if (Boolean.TRUE.equals(m.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE))) return id; }
+    catch (CameraAccessException | RuntimeException ignored) { /* no camera to ask */ }
+    return null;
+  }
+  private boolean setTorch(boolean on) {
+    String id = torchId();
+    if (id != null) try { getSystemService(CameraManager.class).setTorchMode(id, on); torch = on; } catch (CameraAccessException | RuntimeException ignored) { /* the camera is in use: it stays as it was */ }
+    return torch;
+  }
+  private boolean panel(String which) {
+    boolean panels = Build.VERSION.SDK_INT >= 29;
+    switch (which) {
+      case "internet": return PhoneApps.start(this, new Intent(panels ? Settings.Panel.ACTION_INTERNET_CONNECTIVITY : Settings.ACTION_WIRELESS_SETTINGS));
+      case "bluetooth": return PhoneApps.start(this, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+      case "sound": return PhoneApps.start(this, new Intent(panels ? Settings.Panel.ACTION_VOLUME : Settings.ACTION_SOUND_SETTINGS));
+      case "settings": return PhoneApps.start(this, new Intent(Settings.ACTION_SETTINGS));
+      default: return false;
+    }
+  }
+
+  /** What is on, as Android itself reports it. */
+  private JSONObject net() {
+    boolean wifi = false, mobile = false;
+    ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+    NetworkCapabilities n = cm == null ? null : cm.getNetworkCapabilities(cm.getActiveNetwork());
+    if (n != null) { wifi = n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI); mobile = n.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR); }
+    JSONObject o = new JSONObject();
+    try { o.put("wifi", wifi).put("mobile", mobile).put("bluetooth", Settings.Global.getInt(getContentResolver(), "bluetooth_on", 0) == 1); } catch (JSONException ignored) { /* plain booleans */ }
+    return o;
+  }
+  /** Brightness is changed for Aria's own screen only: changing the whole phone's needs a permission this does not ask for. */
+  private JSONObject levels() {
+    AudioManager am = getSystemService(AudioManager.class);
+    float b = getWindow().getAttributes().screenBrightness;
+    if (b < 0) b = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) / 255f;
+    JSONObject o = new JSONObject();
+    try { o.put("bright", Math.min(100, Math.round(b * 100))).put("volume", am == null ? 0 : Math.round(100f * am.getStreamVolume(AudioManager.STREAM_MUSIC) / am.getStreamMaxVolume(AudioManager.STREAM_MUSIC))); } catch (JSONException ignored) { /* plain numbers */ }
+    return o;
+  }
+  private void setLevel(String which, int v) {
+    float p = Math.max(0, Math.min(100, v)) / 100f;
+    if ("bright".equals(which)) { WindowManager.LayoutParams a = getWindow().getAttributes(); a.screenBrightness = Math.max(.02f, p); getWindow().setAttributes(a); }
+    AudioManager am = getSystemService(AudioManager.class);
+    if ("volume".equals(which) && am != null) try { am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(p * am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0); } catch (SecurityException ignored) { /* do not disturb is on: it stays as it was */ }
   }
 
   private boolean link(String id) {
@@ -326,6 +394,8 @@ public class MainActivity extends Activity {
   private void fitBars() {
     boolean full = offline == null && onPhoneScreen();
     root.setPadding(full ? 0 : bars.left, full ? 0 : bars.top, full ? 0 : bars.right, full ? keyboard : Math.max(keyboard, bars.bottom));
+    WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(full && darkIcons);
+    WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightNavigationBars(full && darkIcons);
     float d = getResources().getDisplayMetrics().density;
     if (full) web.evaluateJavascript("document.documentElement.style.setProperty('--aria-top','" + Math.round(bars.top / d) + "px');document.documentElement.style.setProperty('--aria-bottom','" + (keyboard > 0 ? 0 : Math.round(bars.bottom / d)) + "px')", null);
   }
@@ -342,8 +412,8 @@ public class MainActivity extends Activity {
 
   @Override @SuppressWarnings("deprecation") public void onBackPressed() {
     if (onPhoneScreen()) {
-      // A home screen has nothing behind it.
-      if (isHome()) web.evaluateJavascript("window.dispatchEvent(new Event('aria-home'))", null); else moveTaskToBack(true);
+      // Back shuts whatever is open on the phone screen first. A home screen has nothing behind it.
+      web.evaluateJavascript("!!(window.ariaBack&&window.ariaBack())", r -> { if (!"true".equals(r) && !isHome()) moveTaskToBack(true); });
     } else if (web.canGoBack()) web.goBack();
     else web.loadUrl(Aria.home());
   }

@@ -30,6 +30,9 @@ export function dockApps(slug: string): PhoneApp[] {
   ]
 }
 
+/** The dock of the two picture designs: calls, texts, Aria and the camera. What it replaces moves to the home screen, so nothing is lost. */
+export const PICTURE_DOCK = ['sys-phone', 'sys-sms', 'aria', 'sys-camera']
+
 export const HOME_APPS: PhoneApp[] = [
   { id: 'stock', label: 'Stock', href: '/dashboard/inventory', domain: 'supply', quick: [{ label: 'Count stock', href: '/dashboard/stocktake' }, { label: 'What to reorder', href: '/dashboard/reorder' }, { label: 'Suppliers', href: '/dashboard/suppliers' }] },
   { id: 'team', label: 'Team', href: '/dashboard/staff', domain: 'people', quick: [{ label: 'Roster', href: '/dashboard/staff/roster' }, { label: 'Leave', href: '/dashboard/staff/leave' }, { label: 'Timesheets', href: '/dashboard/staff/timesheets' }] },
