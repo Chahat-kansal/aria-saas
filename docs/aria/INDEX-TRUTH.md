@@ -6,7 +6,7 @@ Read this before starting any row. The index itself says "not started" for many 
 
 **Claim (2 Jan 2027):** STALL-2, why the sign-in check gets stuck, Live 2 Jan 2027. See RUN-STALL-2.md.
 
-**Claim (2 Jan 2027):** STOCK-PROOF, M115, M124 and M125, branch `stock-proof`. Built, waiting for the founder's yes. See RUN-STOCK-PROOF.md.
+**Claim (2 Jan 2027):** STOCK-PROOF, M115, M124 and M125, Live 2 Jan 2027. See RUN-STOCK-PROOF.md.
 
 ## Phases A to E
 
