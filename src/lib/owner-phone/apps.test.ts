@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync } from 'node:fs'
-import { dockApps, HOME_APPS, systemApps, phoneKind, libraryLinks, readArrangement, showGlance, GLANCE_AFTER_MS, badgeText, EMPTY } from './apps'
+import { dockApps, HOME_APPS, systemApps, phoneKind, libraryLinks, readArrangement, showGlance, GLANCE_AFTER_MS, badgeText, EMPTY, rowsThatFit } from './apps'
 
 describe('ARIA-PHONE-1 — every icon opens something real', () => {
   it('each Aria icon points at a page that exists in this repo', () => {
@@ -60,4 +60,11 @@ describe('glance screen and badges', () => {
     expect(showGlance(1000, 1000 + GLANCE_AFTER_MS)).toBe(true)
   })
   it('caps long counts', () => { expect(badgeText(361)).toBe('99+'); expect(badgeText(3)).toBe('3') })
+})
+
+describe('rows on a turned page', () => {
+  it('only as many as fit, so none is cut off below', () => {
+    for (const [h, icon] of [[540, 62], [400, 54], [330, 46]]) { const n = rowsThatFit(h, icon); expect(20 + n * (icon + 24) + (n - 1) * 18).toBeLessThanOrEqual(h) }
+    expect(rowsThatFit(0, 46)).toBe(2)
+  })
 })

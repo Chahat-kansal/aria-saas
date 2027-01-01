@@ -8,8 +8,8 @@
 .ap-ic{width:var(--is);height:var(--is);border-radius:var(--r);display:grid;place-items:center;position:relative;flex:none;color:#fff}.ap-ic.s{width:38px;height:38px}
 .ap-ic img{width:100%;height:100%;object-fit:contain;border-radius:inherit}
 .ap-n{min-width:22px;height:22px;border-radius:11px;background:#d9123f;color:#fff;font:800 13px/22px var(--font-phone),sans-serif;text-align:center;padding:0 6px}.ap-ic .ap-n{position:absolute;top:-5px;right:-7px}
-.ap-app{display:grid;justify-items:center;align-content:start;gap:5px;width:100%;min-width:0;font-size:13px;font-weight:800;transition:transform .15s;touch-action:pan-x}.ap button.ap-app{text-align:center}.ap-app>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 3px #000c,0 0 8px #0008}.ap-app:active{transform:scale(.9)}
-.ap-home{position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 8px) 0 calc(env(safe-area-inset-bottom) + 12px);transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s}
+.ap-app{display:grid;justify-items:center;align-content:start;gap:5px;width:100%;min-width:0;font-size:13px;font-weight:800;transition:transform .15s}.ap button.ap-app{text-align:center}.ap-app>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 3px #000c,0 0 8px #0008}.ap-app:active{transform:scale(.9)}
+.ap-home{touch-action:pan-x;position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 8px) 0 calc(env(safe-area-inset-bottom) + 12px);transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .25s}
 .ap[data-under=true] .ap-home{transform:scale(.93);opacity:0;pointer-events:none;visibility:hidden;transition:transform .35s,opacity .25s,visibility 0s .25s}
 .ap-top{display:flex;align-items:center;gap:10px;padding:0 20px;min-height:48px}.ap-top b{flex:1;min-width:0;font-weight:900;font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 4px #0008}
 .ap-bell{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;position:relative;background:#0000003d;box-shadow:inset 0 0 0 1px #ffffff33}.ap-bell .ap-n{position:absolute;top:-4px;right:-6px}
@@ -23,7 +23,18 @@
 .ap-dots{display:flex;justify-content:center;height:24px;align-items:center}.ap-dots button{width:24px;height:24px;display:grid;place-items:center}.ap-dots i{width:8px;height:8px;border-radius:50%;background:#fff;opacity:.4}.ap-dots [aria-current=true] i{opacity:1}
 .ap-find{align-self:center;min-height:40px;padding:0 18px;border-radius:20px;background:#0000003d;box-shadow:inset 0 0 0 1px #ffffff33;display:flex;gap:7px;align-items:center;font-size:15px;font-weight:800;margin:0 0 10px}
 .ap-dock{margin:0 12px;padding:12px 0 10px;border-radius:32px;background:#ffffff24;box-shadow:inset 0 1px 0 #ffffff59,inset 0 0 0 1px #ffffff1f;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-.ap-layer{position:absolute;inset:0;z-index:3;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 20px);background:#0a0b12f2;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;animation:ap-in .3s cubic-bezier(.2,.8,.2,1)}@keyframes ap-in{from{opacity:0;transform:translateY(-24px)}}.ap-layer.up{animation-name:ap-up}@keyframes ap-up{from{opacity:0;transform:translateY(40px)}}
+/* Aria herself: on the dock, on the lock screen, and on her own icon */
+.ap-ic .ap-face{width:88%;height:88%;align-self:end;object-fit:contain;border-radius:0 0 50% 50%}
+.ap-glance .al-stand{pointer-events:none}
+.al-phone{--is:clamp(46px,8.4vh,62px);--dk:calc(var(--is) + 57px + env(safe-area-inset-bottom))}.ap[data-busy=true]~.al-phone .al-stage,.ap[data-busy=true]~.al-phone .al-tag,.ap[data-busy=true]~.al-phone .al-still{visibility:hidden}.ap[data-busy=true]~.al-phone .al-stage *{visibility:hidden}
+.al-phone .al-stage{z-index:49}.al-phone .al-panel{z-index:48;left:12px;right:12px;width:auto;max-width:496px;margin:0 auto;bottom:calc(var(--dk) + 84px);max-height:calc(100dvh - var(--dk) - 110px)}
+/* Right of her message. It must reach left to 60% of the screen: that is where she comes back in after a fall. */
+.al-phone .al-ground{left:58vw;right:30px;width:auto;bottom:var(--dk)}@media (min-width:700px){.al-phone .al-ground{left:calc(50% + 60px);right:30vw}}
+.al-phone .al-still{z-index:49;right:max(20px,calc(50% - 240px));bottom:var(--dk)}.al-phone .al-tag{z-index:48;left:12px;right:12px;width:auto;max-width:496px;margin:0 auto;bottom:calc(var(--dk) + 84px)}
+/* What she found, as one line: in the row beside her, where All apps folds down to its icon. Never over an app. */
+.al-phone button.al-tag.small{left:max(70px,calc(50% - 190px))!important;right:max(126px,calc(50% - 134px));bottom:calc(var(--dk) + 9px);max-width:none;margin:0;min-height:42px;padding:3px 4px 3px 14px;gap:8px;justify-content:space-between;border-radius:21px;font-size:13px;line-height:1.15}.al-phone .al-tag.small span{padding:8px 12px;font-size:13px}
+.ap-find{align-self:flex-start;margin-left:16px}.ap:has(~.al-phone .al-tag.small) .ap-find{width:42px;padding:0;justify-content:center}.ap:has(~.al-phone .al-tag.small) .ap-find span{display:none}@media (max-width:379px){.al-phone .al-tag.small span{display:none}}@media (max-height:620px){.al-phone button.al-tag.small{left:12px!important}}
+.ap-layer{touch-action:pan-y;-webkit-overflow-scrolling:touch;position:absolute;inset:0;z-index:3;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 20px);background:#0a0b12f2;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;animation:ap-in .3s cubic-bezier(.2,.8,.2,1)}@keyframes ap-in{from{opacity:0;transform:translateY(-24px)}}.ap-layer.up{animation-name:ap-up}@keyframes ap-up{from{opacity:0;transform:translateY(40px)}}
 .ap-lh{display:flex;align-items:center;gap:10px;margin-bottom:8px}.ap-lh h1{flex:1}
 .ap-x{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;background:#ffffff1a;flex:none}
 .ap-card{background:#ffffff17;border-radius:24px;padding:14px;margin-top:8px;box-shadow:inset 0 1px 0 #ffffff24;display:block;width:100%}
@@ -41,7 +52,8 @@
 .ap-sheet button{text-align:center}.ap-sheet{position:relative;z-index:9;font-family:var(--font-body,Outfit),sans-serif;user-select:text;-webkit-user-select:text;text-align:left}
 /* the strip that takes you back to the phone from any Aria page */
 .ap-bar{position:fixed;left:0;right:0;bottom:0;z-index:9990;height:calc(30px + env(safe-area-inset-bottom));padding:0;border:0;background:#06070d;cursor:pointer;touch-action:none}.ap-bar::after{content:"";position:absolute;left:50%;top:13px;width:128px;height:5px;margin-left:-64px;border-radius:3px;background:#fff}.ap-bar:focus-visible{outline:2px solid #fff;outline-offset:-3px}
-html[data-aria-phone] .aria-shell{height:calc(100dvh - 30px - env(safe-area-inset-bottom))}html[data-aria-phone] body{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+/* doubled on purpose: the new look sets the same height with the same weight */
+html[data-aria-phone][data-aria-phone] .aria-shell{height:calc(100dvh - 30px - env(safe-area-inset-bottom))}html[data-aria-phone] .al-dashboard :is(.al-ground,.al-still){translate:0 -30px}.ap-bar-gap{flex:none;height:calc(30px + env(safe-area-inset-bottom))}
 @media (min-width:700px){.ap-home,.ap-layer,.ap-glance{max-width:520px;margin-inline:auto}.ap-layer,.ap-glance{left:0;right:0}}
 @media (max-height:620px){.ap-find{display:none}}
 @media (prefers-reduced-motion:reduce){.ap *,.ap *::before{animation-duration:.01ms!important;transition-duration:.01ms!important}.ap-spin{animation-duration:2s!important}}

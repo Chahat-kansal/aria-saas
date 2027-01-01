@@ -205,7 +205,7 @@ let last=performance.now(),slow=0,ft=0;
 const box=o.window;
 function resize(){W=stage.clientWidth;H=stage.clientHeight;R.setPixelRatio(dpr);R.setSize(box?box.w:W,box?box.h:H,!!box);if(!box){cam.right=W;cam.bottom=-H;cam.updateProjectionMatrix()}}
 let raf=0,skip=0,dead=false;
-function frame(n:number){if(dead)return;raf=requestAnimationFrame(frame);
+function frame(n:number){if(dead)return;raf=requestAnimationFrame(frame);if(stage.dataset.asleep)return;
  // Standing still and nobody near: a third of the frames is plenty.
  if(o.calm&&!busy&&!hold&&!fx.length&&A.mode==='stand'&&!A.w&&++skip%3)return;
  const raw=(n-last)/1000,dt=cl(raw,.001,.033);last=n;now+=dt;

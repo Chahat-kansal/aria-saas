@@ -103,6 +103,8 @@ export function readArrangement(raw: string | null): Arrangement {
   } catch { return EMPTY }
 }
 
+/** Rows of icons a turned page can hold, from its height and the size of an icon. Label and gap add 42, the top margin 20. */
+export const rowsThatFit = (height: number, icon: number) => Math.max(2, Math.min(6, Math.floor((height - 2) / (icon + 42))))
 export const badgeText = (n: number) => (n > 99 ? '99+' : String(n))
 
 /** Show the glance screen when the phone was last used a while ago, not on every tap back to home. */

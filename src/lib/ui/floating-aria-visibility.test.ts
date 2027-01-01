@@ -15,6 +15,10 @@ describe('floating Aria button visibility', () => {
     for (const p of ['/sip-ff5055', '/sip-ff5055/menu', '/inventory/sip-ff5055', '/kiosk', '/pricing', '/book/x', '/community', '/community/sip-ff5055', '/staff/portal'])
       expect(showFloatingAria(p), p).toBe(false)
   })
+  it('not on the phone home screen, where Aria has her own icon; still on the owner app', () => {
+    expect(showFloatingAria('/owner/sip-ff5055/phone')).toBe(false)
+    expect(showFloatingAria('/owner/sip-ff5055')).toBe(true)
+  })
   it('every real top-level route folder is classified (new folders must be added on purpose)', () => {
     const dirs = readdirSync('src/app', { withFileTypes: true })
       .filter(d => d.isDirectory() && !d.name.startsWith('[') && !d.name.startsWith('('))

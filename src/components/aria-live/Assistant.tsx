@@ -22,7 +22,8 @@ interface Turn { role: 'user' | 'assistant'; content: string; actions?: ChatActi
 interface Jobs { running: OwnerJob[]; done_today: OwnerJob[]; standing: OwnerJob[] }
 export interface AssistantProps {
   businessId: string
-  where: 'dashboard' | 'canopy'
+  /** 'phone' is the phone's own home screen: one page, no rows to stand beside. */
+  where: 'dashboard' | 'canopy' | 'phone'
   /** Open a page of Aria. In Canopy it gets its own window. */
   onOpen: (route: string, name: string) => void
   /** Canopy: find an app by what the owner called it. `at` is where she jumps before it opens. */
@@ -34,6 +35,8 @@ export interface AssistantProps {
   quiet?: boolean
   /** Something she must not stand over is in front (the Till). The button still opens her. */
   away?: boolean
+  /** Something covers her for a moment: she keeps her place and is not drawn, which saves the battery. */
+  asleep?: boolean
   onOpenChange?: (open: boolean) => void
 }
 
@@ -45,7 +48,7 @@ const rest = () => { const h = new Date().getHours(); return h >= 19 || h < 5 ? 
  * the owner carries on (the same background jobs as the phone app), comes back when it is finished or when she needs a yes, and opens things.
  * She never approves, sends or spends by herself: a decision is the owner's tap, and one that needs a PIN opens the page that asks for it.
  */
-export default function Assistant({ businessId, where, onOpen, findApp, ledges, open: asked, onOpenChange, quiet = false, away = false }: AssistantProps) {
+export default function Assistant({ businessId, where, onOpen, findApp, ledges, open: asked, onOpenChange, quiet = false, away = false, asleep }: AssistantProps) {
   const [own, setOwn] = useState(false), open = asked ?? own, [here, setHere] = useState(false), [drawn, setDrawn] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([]), [q, setQ] = useState(''), [thinking, setThinking] = useState(false), [conversation, setConversation] = useState<string | null>(null)
   const [wait, setWait] = useState<OwnerDecision[] | null>(null), [skip, setSkip] = useState(0), [jobs, setJobs] = useState<Jobs | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [unread, setUnread] = useState(false), [source, setSource] = useState<string | null>(null)
@@ -73,8 +76,8 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     const begin = () => void import('@/lib/aria-live/character').then(c => {
       if (off || !stage.current || !c.can3D()) return
       const g = ground.current!
-      a = aria.current = c.createAria({ stage: stage.current, window: { w: 380, h: 380 }, calm: true, stay: where === 'dashboard', size: () => (now.current.open ? 42 : 42) * (window.innerWidth < 720 ? .74 : 1), home: () => (now.current.open && panel.current ? panel.current : g),
-        ledges: () => [g, ...(row.current && mark.current ? [mark.current] : []), ...(now.current.open && panel.current ? [panel.current] : []), ...(now.current.ledges?.() ?? [])], usable: (_, r, s) => r.t > 96 && r.t <= s.H + 2, start: { x: window.innerWidth - 190, y: -120 },
+      a = aria.current = c.createAria({ stage: stage.current, window: { w: 380, h: 380 }, calm: true, stay: where !== 'canopy', size: () => (now.current.open ? 42 : 42) * (window.innerWidth < 720 ? .74 : 1), home: () => (now.current.open && panel.current ? panel.current : g),
+        ledges: () => [g, ...(row.current && mark.current ? [mark.current] : []), ...(now.current.open && panel.current ? [panel.current] : []), ...(now.current.ledges?.() ?? [])], usable: (_, r, s) => r.t > 96 && r.t <= s.H + 2, start: { x: window.innerWidth - (where === 'phone' ? 76 : 190), y: -120 },
         onPoke: () => { if (now.current.open) return false; now.current.setOpen(true); return true }, onLost: () => { a?.destroy(); if (aria.current === a) aria.current = null; setDrawn(false) } })
       const made = a; seen = window.setInterval(() => { if (made.ready) { clearInterval(seen); setDrawn(true) } }, 80); a.hold(rest()); a.pose({ aL: 2.5, aR: 2.5, mouth: 1 }, 'wow'); const it = a
       it.act(async () => { await it.wait(1400); it.pose({ aR: 2.4, mouth: 1 }, 'happy'); await it.wait(900); it.pose({}, 'open') })
@@ -119,6 +122,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     return () => { clearTimeout(a); clearTimeout(soon); clearInterval(every); off() }
   }, [here, open, look])
   const place = useCallback((): { path: string; doc: Document | null; frame: HTMLIFrameElement | null; home: boolean } => {
+    if (where === 'phone') return { path: '/dashboard', doc: null, frame: null, home: true }
     if (where === 'dashboard') return { path: window.location.pathname, doc: document, frame: null, home: window.location.pathname === '/dashboard' }
     const frame = document.querySelector<HTMLIFrameElement>('.os-win.front:not(.away) iframe')
     try { if (frame?.contentWindow && frame.contentDocument) return { path: frame.contentWindow.location.pathname, doc: frame.contentDocument, frame, home: false } } catch { /* not ours to read */ }
@@ -281,6 +285,6 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
       onScene={(job, id) => { begin.current = { job, id }; setTab('day'); setOpen(true); window.setTimeout(() => { begin.current = null }, 1500) }} onOpen={(h, n) => { setLater(l => new Set(l).add(cur.id)); setCur(null); onOpen(h, n) }} /></div>}
     <div ref={ground} className="al-ground" data-p="floor-line" aria-hidden="true" />
     {here && !drawn && !day && <button className="al-still" aria-label="Aria" onClick={() => setOpen(!open)}><AriaFace size={96} /></button>}
-    <div ref={stage} className="al-stage" />
+    <div ref={stage} className="al-stage" data-asleep={asleep || undefined} />
   </div>
 }

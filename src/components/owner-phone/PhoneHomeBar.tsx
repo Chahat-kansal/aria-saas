@@ -21,5 +21,6 @@ export function PhoneHomeBar() {
   }, [show])
 
   if (!show) return null
-  return <button type="button" className="ap-bar" aria-label="Back to the phone home screen" onClick={() => router.push('/owner/' + encodeURIComponent(slug!) + '/phone')} />
+  // The owner app's tabs sit at the end of the page, so the page ends above the strip. The dashboard is shortened in phone.css instead.
+  return <>{path.startsWith('/owner/') && <div className="ap-bar-gap" aria-hidden="true" />}<button type="button" className="ap-bar" aria-label="Back to the phone home screen" onClick={() => router.push('/owner/' + encodeURIComponent(slug!) + '/phone')} /></>
 }

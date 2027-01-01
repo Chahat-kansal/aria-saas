@@ -3,6 +3,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { resolveMembership } from '@/lib/access/membership'
+import { resolveTeamActor } from '@/lib/staff/team-actor'
 import { PhoneHome } from '@/components/owner-phone/PhoneHome'
 
 export const dynamic = 'force-dynamic'
@@ -22,5 +23,8 @@ export default async function OwnerPhonePage({ params }: { params: Promise<{ slu
   if (!membership) redirect('/dashboard')
   const { data, error } = await supabaseAdmin.from('businesses').select('industry').eq('id', id).maybeSingle()
   if (error) console.error('[owner-phone] industry read failed:', error.message)
-  return <PhoneHome isOwner={membership.is_owner} industry={String(data?.industry ?? '')} />
+  // What Aria finds and fixes goes to the shop this person is working in. With another shop's phone screen open she stays off it.
+  const actor = membership.is_owner ? await resolveTeamActor() : null
+  const ariaHere = !!actor && typeof actor === 'object' && actor.kind === 'owner' && actor.businessId === id
+  return <PhoneHome ariaHere={ariaHere} isOwner={membership.is_owner} industry={String(data?.industry ?? '')} />
 }
