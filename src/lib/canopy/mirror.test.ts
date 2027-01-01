@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cut, follower, joiner, openKey, seal, secret, unseal, type FromEye, type FromShop } from './mirror'
+import { cut, follower, joiner, once, openKey, seal, secret, unseal, type FromShop } from './mirror'
 
 const K = 'ab'.repeat(32), full = { type: 2 }, meta = { type: 4 }, bit = { type: 3 }
 describe('the sealed channel', () => {
@@ -13,8 +13,8 @@ describe('the sealed channel', () => {
     const s = 'x'.repeat(25) + 'y', p = cut(s, 'm', 10), j = joiner(); expect(p.map(x => x.d.length)).toEqual([10, 10, 6])
     expect([p[2], p[0], p[1]].map(j)).toEqual([null, null, s]); expect(j({ m: 'q', i: 5, of: 2, d: '' })).toBeNull(); expect(j(null)).toBeNull()
   })
-  it('the owner can only say hello: no message asks the shop to do anything', () => {
-    const all: Array<Required<FromEye>> = [{ t: 'hi', eye: 'e', watch: null, need: true }]; expect(Object.keys(all[0]).sort()).toEqual(['eye', 'need', 't', 'watch'])
+  it('an act is done once: twice, or played back later, does nothing', () => {
+    const f = once(); expect([f('a', 1), f('a', 1), f('a', 3), f('a', 2), f('b', 1), f('a', 1.5), f('a', NaN)]).toEqual([true, false, true, false, true, false, false])
   })
 })
 describe('following the screen', () => {

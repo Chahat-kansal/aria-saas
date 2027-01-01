@@ -53,3 +53,9 @@ Founder: "yes for the light pages", then with two pictures of his laptop: the sc
 ## CANOPY-AIR-3 (2 Jan 2027): a phone
 
 Founder opened the preview on his phone: cards lay over each other. Cause: `.air-home > div { min-height:0 }`, written for the laptop, was not limited to wide screens, so the single column squashed. Fixed for 900 px and under. The dock now shows all nine buttons across one phone with no scrollbars, its count is whole, and the ways of working are one row that slides. New step in `canopy-flow.mjs` checks four sizes for cards lying over each other; it fails on the old CSS (5 clashes at 412 x 806).
+# CANOPY-MIRROR-2 — 2 Jan 2027 (founder tried it)
+**He found:** his taps worked only on the phone's copy, which then kept loading; the Shop's 3D view and other drawn pictures were missing.
+**Now:** the copy is under glass and never reacts by itself. "Use this computer" makes a tap, typing or scrolling happen on the shop's computer (`mirror-act.ts`): it names the thing tapped and the words on it, and the shop refuses if those words changed, if the message is a repeat, or if it is a secret box. Look → "Let the owner use it from there too" turns that off; the shop's bar says "Owner is using this computer". Canvases, picked photos and videos are photographed when they change (`mirror-pics.ts`).
+**Also fixed:** the picture ran on the shop's clock, so one slow moment made everything after it late: an item now shows in about 0.2 s in the test, not 1 s. A PIN pad hides only itself, not the whole screen.
+**Tested:** `mirror-flow.mjs`: 18 apps compared word for word, 3D view, tapping, typing, scrolling, refusals.
+**Can't be done from afar:** typing PINs, unlocking, dragging windows, turning the 3D view, and answering a browser's own yes/no box.

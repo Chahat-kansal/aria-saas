@@ -1,11 +1,14 @@
 /**
  * CANOPY-MIRROR-1 — the shop's screen, seen from anywhere. The store computer sends what changed on its screen (not video), packed and sealed,
- * and only while somebody is watching. The watching side can say "I'm here" and "send the whole screen again" and nothing else: there is no
- * message that does something in the shop.
+ * and only while somebody is watching. CANOPY-MIRROR-2: the owner may also use it. A tap names the very thing that was tapped and the words on it;
+ * the shop presses it only if it still says that, once, and never types into a secret box (`mirror-act.ts`).
  */
-export type HostState = 'live' | 'locked' | 'closed' | 'private'
-export type FromShop = { t: 'here'; id: string; name: string; state: HostState; was?: string } | { t: 'ev'; id: string; n: number; events: unknown[] } | { t: 'gone'; id: string }
-export type FromEye = { t: 'hi'; eye: string; watch: string | null; need?: boolean }
+export type HostState = 'live' | 'locked' | 'closed'
+export type FromShop = { t: 'here'; id: string; name: string; state: HostState; was?: string; use?: boolean } | { t: 'ev'; id: string; n: number; events: unknown[] } | { t: 'gone'; id: string } | { t: 'pic'; id: string; node: number; d: string } | { t: 'did'; id: string; eye: string; seq: number; no?: Refusal }
+export type Refusal = 'off' | 'changed' | 'secret'
+/** What the owner did, to which thing (`node`), and the words that were on it. */
+export type Act = { k: 'tap'; node: number; says: string } | { k: 'type'; node: number; text: string; enter?: boolean } | { k: 'scroll'; node: number; dy: number }
+export type FromEye = { t: 'hi'; eye: string; watch: string | null; need?: boolean; using?: boolean } | { t: 'do'; eye: string; to: string; seq: number; act: Act }
 export type Side = 'shop' | 'eye'
 export interface Channel { topic: string; key: string; until: number }
 
@@ -61,6 +64,11 @@ export function follower() {
     return { play: events.slice((events as Ev[])[at - 1]?.type === META ? at - 1 : at), fresh: true, need: false }
   }
 }
+
+/** Each act is done once: a message that arrives twice, or is played back later, does nothing. */
+export function once() { const last = new Map<string, number>(); return (eye: string, seq: number) => { if (!Number.isInteger(seq) || seq <= (last.get(eye) ?? 0)) return false; last.set(eye, seq); return true } }
+/** The words on the button (or link, or row) somebody pressed: how both sides know they mean the same one. */
+export const says = (el: Element) => ((el.closest('button,a,label,select,input,textarea,[role=button],[role=tab],[role=menuitem],[role=option]') ?? el).textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
 
 /** Typed secrets are dots on the owner's side too. Judged by what the box says it is. */
 export const secret = (b: { type?: string; name?: string; id?: string; autocomplete?: string; label?: string }) =>
