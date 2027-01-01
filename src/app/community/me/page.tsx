@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
@@ -581,15 +582,7 @@ export default function CommunityHomePage() {
             {follows.map(f => (
               <article key={f.id} style={{ background: C.surface, border: '1px solid ' + C.border, borderRadius: RADIUS.lg, padding: 16 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                  <div style={{
-                    width: 48, height: 48, borderRadius: RADIUS.pill,
-                    background: f.businesses?.logo_url ? `url(${f.businesses.logo_url}) center/cover` : C.accentDeep,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    color: C.accent, fontWeight: 700, fontSize: 18, flexShrink: 0,
-                    border: '1px solid ' + C.border,
-                  }}>
-                    {!f.businesses?.logo_url && (f.businesses?.name?.[0] ?? '?')}
-                  </div>
+                  <ShopLogo src={f.businesses?.logo_url} name={f.businesses?.name} size={48} round style={{ border: '1px solid ' + C.border }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ fontSize: 15, fontWeight: 600, margin: 0, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.businesses?.name ?? 'Business'}</p>
                     <p style={{ fontSize: 12, color: C.textMuted, margin: '2px 0 0' }}>

@@ -325,7 +325,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
 
   return wrap(
     <div>
-      <ShopLogo src={biz.logo_url} size={64} style={{ margin: '0 auto 12px' }} />
+      <ShopLogo name={biz.name} src={biz.logo_url} size={64} style={{ margin: '0 auto 12px' }} />
       <h1 style={{ ...h1Style, marginBottom: 6 }}>{biz.name}</h1>
       <p style={{ textAlign: 'center', fontFamily: FB, fontSize: 13, color: INK_MUTED, marginBottom: 20 }}>{words.book} online</p>
 

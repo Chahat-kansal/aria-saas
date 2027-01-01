@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { MessageCircle, BadgeCheck, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -90,14 +91,7 @@ export default function MyChatsPage() {
                       background: C.surface, borderRadius: RADIUS.lg, border: `1px solid ${c.unread_for_member ? C.accent + '55' : C.border}`,
                       textDecoration: 'none', color: C.text,
                     }}>
-                      <div style={{
-                        width: 52, height: 52, borderRadius: '50%', flexShrink: 0,
-                        background: biz?.logo_url ? `url(${biz.logo_url}) center/cover` : C.accentDeep,
-                        color: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontWeight: 700, fontSize: 20,
-                      }}>
-                        {!biz?.logo_url && (biz?.name?.[0] ?? '?')}
-                      </div>
+                      <ShopLogo src={biz?.logo_url} name={biz?.name} size={52} round />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <p style={{ fontSize: 13, fontWeight: 700, margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{biz?.name ?? 'Shop'}</span>

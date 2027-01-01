@@ -10,6 +10,7 @@
  * A tax file number is never asked for or stored here: how those are kept is the owner's decision.
  * Server only.
  */
+import { yearsOff } from './years'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendSMS } from '@/lib/clicksend'
 import { changeOwn } from './own-fields'
@@ -45,6 +46,8 @@ export interface MyDetails {
   fund: { on_file: { name: string; member_number: string | null } | null; request: { status: string; asked_at: string; name: string } | null }
   tax: { form: TaxForm | null; number_on_file: boolean }
   on_call: boolean
+  /** M150 — whether the team is told when they have been here another year. */
+  years_shown: boolean
 }
 export async function myDetails(businessId: string, staffId: string): Promise<MyDetails> {
   const { data, error } = await supabaseAdmin.from('staff_members').select(COLS + ',custom_fields').eq('id', staffId).eq('business_id', businessId).maybeSingle()
@@ -56,7 +59,7 @@ export async function myDetails(businessId: string, staffId: string): Promise<My
     bank: { on_file: acct ? { name: m.bank_account_name, bsb: m.bank_bsb, account: acct } : null, request: b ? { status: b.status, asked_at: b.asked_at, bsb: b.bsb, account: lastDigits(b.account) } : null },
     fund: { on_file: fund?.name ? { name: fund.name, member_number: lastDigits(fund.member_number) } : null, request: s ? { status: s.status, asked_at: s.asked_at, name: s.name } : null },
     // Whether a number is on file, never the number.
-    tax: { form: (c.tax_form as TaxForm | undefined) ?? null, number_on_file: !!String(m.tax_file_number ?? '').trim() }, on_call: (c.on_call as { on?: boolean } | undefined)?.on === true,
+    tax: { form: (c.tax_form as TaxForm | undefined) ?? null, number_on_file: !!String(m.tax_file_number ?? '').trim() }, on_call: (c.on_call as { on?: boolean } | undefined)?.on === true, years_shown: !yearsOff(c),
   }
 }
 

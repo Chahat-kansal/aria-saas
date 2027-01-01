@@ -409,7 +409,7 @@ export default function CustomerDisplayPage() {
 
       {/* Logo */}
       <div style={{ position: 'absolute', top: 20, left: 24, display: 'flex', alignItems: 'center', gap: 9, zIndex: 2 }}>
-        <ShopLogo src={brand.logo} size={36} />
+        <ShopLogo name={bizName} on="#0d0b14" src={brand.logo} size={36} />
         <span style={{ fontSize: 15, fontWeight: 800, color: 'rgba(237,232,255,0.7)', letterSpacing: '-0.03em', fontFamily: "'Manrope', sans-serif" }}>{bizName}</span>
       </div>
 

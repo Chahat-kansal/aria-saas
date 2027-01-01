@@ -58,6 +58,7 @@ export function Inbox() {
         <Btn style={{ minHeight: 44 }} onClick={() => setSheet('new')}>{w('New chat')}</Btn>
         <Btn kind="plain" style={{ minHeight: 44 }} onClick={() => setSheet('poll')}>{w('Poll')}</Btn>
         <Btn kind="plain" style={{ minHeight: 44 }} onClick={() => setSheet('kudos')}>{w('Say thanks')}</Btn>
+        <Btn kind="plain" style={{ minHeight: 44 }} onClick={() => router.push('/staff/portal/posts')}>{w('Draft a post')}</Btn>
       </div>
       <Rows label={w('Messages and notices')}>
         {list.map(i => {
@@ -78,7 +79,7 @@ export function Inbox() {
       {sheet === 'new' && <NewChat people={d.people} onClose={shut} onPick={go} onGroup={() => setSheet('group')} />}
       {sheet === 'group' && <NewGroup people={d.people} err={err} onClose={shut} act={act} onMade={(id, name) => go('group:' + id, name)} />}
       {sheet === 'poll' && <NewPoll owner={false} err={err} onClose={shut} act={act} onDone={() => { shut(); setSaid(w('Poll started. Everyone can vote here.')); void reload() }} />}
-      {sheet === 'kudos' && <Kudos people={d.people} err={err} onClose={shut} act={act} onDone={() => { shut(); setSaid(w('Thanks posted to everyone.')); void reload() }} />}
+      {sheet === 'kudos' && <Kudos people={d.people} err={err} onClose={shut} act={act} onDone={only => { shut(); setSaid(only ? w('Thanks sent.') : w('Thanks posted to everyone.')); void reload() }} />}
     </div>
   )
 }

@@ -24,6 +24,7 @@ import { inboxNew } from './inbox'
 import { payFor } from './cover'
 import { loadStandings, whyNotQualified } from './open-rules-store'
 import { readTeamSettings } from './team-settings'
+import { yearsNow, type Years, type YearsPerson } from './years'
 
 export interface PayWeek { from: string; to: string; hours: number; pay_cents: number | null; shifts: number; waiting: number }
 export interface HomeData {
@@ -46,6 +47,8 @@ export interface HomeData {
   leave_waiting: number
   papers: Array<{ what: string; words: string; expired: boolean }>
   handover: Array<{ id: string; from: string; body: string; at: string }>
+  /** M150 — who has been here another year, this week. Missing on a phone holding yesterday's page. */
+  years?: Array<Years & { me: boolean }>
   notices: Array<{ id: string; title: string; body: string }>
   unread: number
   /** TEAM-2 — notices this person has not opened yet (roster out, leave answered, a certificate about to lapse). */
@@ -80,7 +83,7 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
   const [sheet, checked, requests, inbox, notices, balances, docs, staffQ, leaveQ, fresh, settings, standings] = await Promise.all([
     openSheet({ business_id: bid, staff_member_id: me }), loadCheckedDays(bid, last, today, { staffId: me, now }), loadRequests(bid, addDaysYmd(today, -7)), getInbox(bid, me, 40), getActiveAnnouncements(bid),
     loadLeaveBalances(bid, me), loadStaffDocs(bid, me),
-    supabaseAdmin.from('staff_members').select('id,first_name,preferred_name').eq('business_id', bid),
+    supabaseAdmin.from('staff_members').select('id,first_name,preferred_name,start_date,end_date,status,custom_fields').eq('business_id', bid),
     supabaseAdmin.from('staff_leave').select('id').eq('business_id', bid).eq('staff_id', me).eq('status', 'pending'),
     // TEAM-8 — the inbox's own sum, so Home, the badge and the inbox never disagree. A failed count is no count, not an error on the whole home page.
     inboxNew({ business_id: bid, me, owner: false }, now).catch((e: unknown) => { console.error('[portal-home] new messages not counted:', (e as Error).message); return { chat: 0, notices: 0 } }),
@@ -127,6 +130,7 @@ export async function loadHome(id: PortalIdentity, now = new Date()): Promise<Ho
     changed,
     weeks: [week(monday), week(last)], balances, leave_waiting: (leaveQ.data ?? []).length,
     papers: currentDocs(docs).map(d => ({ d, e: expiryState(d.expiry, today) })).filter(x => x.e.state === 'expired' || x.e.state === 'soon').map(({ d, e }) => ({ what: d.type in DOC_TYPES && d.type !== 'other' ? DOC_TYPES[d.type as keyof typeof DOC_TYPES] : d.name, words: e.words, expired: e.state === 'expired' })),
+    years: yearsNow(((staffQ.data ?? []) as unknown as Array<YearsPerson & { first_name: string; preferred_name: string | null }>).map(p => ({ ...p, name: p.preferred_name || p.first_name })), today).map(y => ({ ...y, me: y.id === me })),
     handover: inbox.filter(m => m.is_broadcast && m.subject === HANDOVER && Date.parse(m.created_at) > now.getTime() - 36 * 3600_000).slice(0, 3).map(m => ({ id: m.id, from: m.sender?.first_name ?? 'The team', body: m.body, at: m.created_at })),
     notices: (notices as Array<{ id: string; title: string; body: string }>).slice(0, 3).map(n => ({ id: n.id, title: n.title, body: n.body })),
     unread: fresh.chat,

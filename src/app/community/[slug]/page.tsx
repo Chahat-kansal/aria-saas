@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useEffect, useCallback } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -219,14 +220,7 @@ export default function CafePage() {
 
       {/* Avatar + follow/message — overlap hero by -32px */}
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: -32, padding: '0 4px', position: 'relative', zIndex: 2 }}>
-        <div style={{
-          width: 64, height: 64, borderRadius: RADIUS.lg,
-          background: biz.logo_url ? `url(${biz.logo_url}) center/cover` : PALETTE.ink,
-          color: PALETTE.accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontWeight: 800, fontSize: 26, border: `3px solid ${PALETTE.surface}`, flexShrink: 0,
-        }}>
-          {!biz.logo_url && (biz.name?.[0]?.toLowerCase() ?? '?')}
-        </div>
+        <ShopLogo src={biz.logo_url} name={biz.name} size={64} style={{ borderRadius: RADIUS.lg, border: `3px solid ${PALETTE.surface}` }} />
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           {existing ? (
             <button onClick={() => togglePref('notifications_on', !existing.notifications_on)} style={existing.notifications_on ? limePill : whitePill}>

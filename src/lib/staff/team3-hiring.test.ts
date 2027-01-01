@@ -151,3 +151,22 @@ it('reads day parts off a shift', () => {
   expect(gapSlots({ start: '2026-12-26T18:00', end: '2026-12-27T01:00', role: null })).toEqual(['sat-eve'])
   expect(gapFit(['sat-am'], [])).toEqual({ fits: 0, of: 0 }); expect(STAGES).toContain('withdrawn')
 })
+
+describe('M169 — looking back on a hire', () => {
+  const look = async (id: string) => { const r = await (await import('@/app/api/staff/hiring/look-back/route')).GET(new Request('http://t?id=' + id)); return { status: r.status, j: await r.json() as J } }
+  it('sets what the owner wrote beside what happened, as facts, for a hire only', async () => {
+    await open(); await apply(); const a = (await view()).applications[0]
+    expect((await look(a.id)).status).toBe(409); expect((await look('nobody')).status).toBe(404)
+    await own({ action: 'note', app_id: a.id, text: 'Calm with a queue' }); await own({ action: 'offer', app_id: a.id, position: 'Barista', kind: 'casual', start_date: '2026-12-24', rate_cents: 3200, words: '' })
+    rowsOf('staff_members').push({ id: 'p1', business_id: BID, first_name: 'Priya', last_name: 'Nair', status: 'active', start_date: '2026-10-05', end_date: null }); await own({ action: 'added', app_id: a.id, staff_member_id: 'p1' })
+    // A start date from before they applied is from an earlier time here: the offer's date is used.
+    expect((await look(a.id)).j.look.started).toBe('2026-12-24')
+    const doc = rowsOf('agent_settings').find(x => x.agent_type === 'team_hiring')!; (doc.config as J).apps[a.id].at = '2026-10-01T00:00:00Z'
+    const r = await look(a.id); expect(r.status).toBe(200)
+    expect(r.j.look).toMatchObject({ started: '2026-10-05', still_here: true, wrote: [{ text: 'Calm with a queue' }], shifts: { from: '2026-10-05', to: '2026-12-24', rostered: 0, worked: null, late: null, clock_ins: 0 } })
+    expect(JSON.stringify(r.j)).not.toMatch(/score|rank|percent|rating/i)
+    rowsOf('staff_members')[0].end_date = '2026-11-01'; expect((await look(a.id)).j.look).toMatchObject({ still_here: false, ended: '2026-11-01', shifts: { to: '2026-11-01' } })
+    expect(JSON.stringify(await view())).not.toMatch(/look_back|still_here/) // the list of applicants carries none of it
+  })
+  it('is the owner’s only', async () => { state.user = null; expect((await look('x')).status).toBe(401) })
+})

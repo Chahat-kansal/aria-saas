@@ -9,6 +9,7 @@ import Link from 'next/link'
 import { formatAuDate } from '@/lib/date-au'
 import { fillTemplate } from '@/lib/staff/onboarding'
 import { availabilityWords, isClosed, KIND_WORDS, payWords, STAGE_WORDS, timeWords, type Application, type Gap, type HiringSettings, type Job, type JobKind } from '@/lib/staff/hiring'
+import type { LookBack } from '@/lib/staff/hiring-store'
 import { btn, C, card, field, lab, para, row, send, ShareLink, Switch, Tabs } from '@/components/staff/hr-ui'
 
 type App = Omit<Application, 'file'> & { file: { kind: string } | null; link: string; fit: { fits: number; of: number }; applied_before: boolean }
@@ -111,6 +112,7 @@ function AppCard({ a, d, busy, act, reload }: { a: App; d: Data; busy: boolean; 
         {share && <ShareLink link={a.link} words={fillTemplate(d.settings.messages[share], { first_name: first, business: d.business.name, link: a.link }).text} mobile={a.phone} email={a.email} subject={`Your application at ${d.business.name}`} />}
         {(a.stage === 'trial' || (a.stage === 'offer' && a.offer?.answer === 'yes')) && !a.staff_member_id && <AddToTeam a={a} job={job} busy={busy} reload={reload} />}
         {a.staff_member_id && <p style={para}>{first} is on your team. <Link href="/dashboard/staff/onboarding" style={{ color: C.text, fontWeight: 600, padding: '12px 0', display: 'inline-block' }}>Start their paperwork</Link></p>}
+        {a.staff_member_id && <LookBackPanel id={a.id} first={first} />}
 
         {!isClosed(a.stage) && <div style={{ ...row, borderTop: '1px solid ' + C.line, paddingTop: 10 }}>
           {a.stage === 'new' && <button type="button" disabled={busy} style={btn(true)} onClick={() => void go({ action: 'shortlist' })}>Shortlist</button>}
@@ -124,6 +126,23 @@ function AppCard({ a, d, busy, act, reload }: { a: App; d: Data; busy: boolean; 
       </>}
     </section>
   )
+}
+
+/** M169 — read when it is asked for, and only for somebody already on the team. */
+function LookBackPanel({ id, first }: { id: string; first: string }) {
+  const [d, setD] = useState<LookBack | null>(null), [state, setState] = useState<'' | 'busy' | 'failed'>(''), read = useReader()
+  const open = async () => { setState('busy'); try { setD((await read<{ look: LookBack }>(`${API}/look-back?id=${encodeURIComponent(id)}`, { fresh: true })).look); setState('') } catch { setState('failed') } }
+  if (!d) return <div style={row}><button type="button" style={btn()} disabled={state === 'busy'} onClick={() => void open()}>{state === 'busy' ? 'Reading…' : 'Look back on this hire'}</button>{state === 'failed' && <p style={para}>This could not be loaded. Try again.</p>}</div>
+  const s = d.shifts, n = (x: number, one: string, many: string) => `${x} ${x === 1 ? one : many}`, line = (label: string, v: string) => <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '8px 0', borderTop: '1px solid ' + C.line, fontSize: 15 }}><span style={{ color: C.muted }}>{label}</span><span style={{ textAlign: 'right' }}>{v}</span></div>
+  return <section data-look-back aria-label={`Looking back on ${first}`} style={{ borderTop: '1px solid ' + C.line, marginTop: 12, paddingTop: 12 }}>
+    <b style={{ fontSize: 15.5 }}>What you wrote when you hired {first}</b>
+    {d.wrote.length ? d.wrote.map((w, i) => <p key={i} style={{ ...para, color: C.text, overflowWrap: 'anywhere' }}>{w.text}<span style={{ display: 'block', color: C.muted }}>{w.what}{w.at ? `, ${when(w.at)}` : ''}</span></p>) : <p style={para}>You did not write a note or what you saw at a trial.</p>}
+    <b style={{ display: 'block', fontSize: 15.5, margin: '14px 0 8px' }}>{s ? `What happened, ${formatAuDate(s.from)} to ${formatAuDate(s.to)}` : 'What happened'}</b>
+    {!s && <p style={para}>No start date is on record yet, or it has not come.</p>}
+    {s && <>{line('Rostered', n(s.rostered, 'shift', 'shifts'))}{line('Worked', s.worked === null ? 'Unknown, nobody clocked on' : n(s.worked, 'shift', 'shifts'))}{line('Late by more than 5 minutes', s.late === null ? 'Unknown' : n(s.late, 'time', 'times'))}{line('No clock-in', s.no_clock === null ? 'Unknown' : n(s.no_clock, 'shift', 'shifts'))}{line('Hours on the clock', s.clock_ins ? String(s.hours) : 'None')}</>}
+    {line('Still on your team', d.still_here ? 'Yes' : d.ended ? `No, finished ${formatAuDate(d.ended)}` : 'No')}
+    <p style={para}>{s ? 'Up to their first 13 weeks. “No clock-in” means just that: they may have worked and forgotten, or been away for a good reason. ' : ''}These are facts for you to read, not a score. They are not used for anyone who is applying.</p>
+  </section>
 }
 
 function StepForm({ kind, a, job, d, busy, go }: { kind: string; a: App; job?: Job; d: Data; busy: boolean; go: (b: Record<string, unknown>) => Promise<void> }) {

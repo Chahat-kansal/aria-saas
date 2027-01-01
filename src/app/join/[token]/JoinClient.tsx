@@ -42,7 +42,7 @@ export function JoinClient({ token }: { token: string }) {
   if (!d) return shell(<div aria-busy="true" aria-label="Loading" style={{ height: 260, borderRadius: 16, background: '#E3EAE5' }} />)
   const left = d.steps.filter(s => !s.done).length
   return shell(<>
-    <ShopLogo src={d.logo_url} size={56} style={{ marginBottom: 10 }} />
+    <ShopLogo name={d.business} src={d.logo_url} size={56} style={{ marginBottom: 10 }} />
     <p style={{ fontSize: 15, fontWeight: 600, color: T.muted, margin: 0 }}>{d.business}</p>
     <h1 style={{ fontWeight: 700, fontSize: 27, lineHeight: 1.2, margin: '4px 0 8px' }}>{d.finished ? `All done, ${d.first_name}` : `Welcome, ${d.first_name}`}</h1>
     <p style={{ ...p, marginTop: 0 }}>{d.position}{d.start_date ? `, starting ${formatAuDate(d.start_date)}` : ''}. {d.finished ? 'Your paperwork is in. Bring the things listed below on your first day.' : `${left} ${left === 1 ? 'thing' : 'things'} to do. Each one saves when you finish it. The link works until ${formatAuDate(d.expires_on)}.`}</p>

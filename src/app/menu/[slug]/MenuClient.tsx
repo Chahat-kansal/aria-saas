@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect, useRef } from 'react'
 import QRCode from 'qrcode'
@@ -583,7 +584,7 @@ export default function MenuClient({
             )}
           </div>
           <div style={{ width: 48, height: 48, borderRadius: '50%', border: '1.5px solid ' + BORDER, background: WHITE, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, flexShrink: 0, boxShadow: CARD_SHADOW, overflow: 'hidden' }}>
-            {logoUrl ? <img src={logoUrl} alt={businessName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : logoEmoji ?? <ItemLetter name={businessName} size={26} />}
+            <ShopLogo src={logoUrl} name={businessName} size={48} round fallback={logoEmoji ?? undefined} />
           </div>
         </div>
         <h1 style={{ fontSize: 52, fontWeight: 700, fontStyle: 'italic', fontFamily: SERIF, color: INK, margin: '4px 0 0', lineHeight: 1.05 }}>

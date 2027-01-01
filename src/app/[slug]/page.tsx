@@ -12,6 +12,7 @@ import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
 import { shownStatus } from '@/lib/products/availability'
 import { loadActiveMenu, onMenu, type MenuItem } from '@/lib/ordering/app-menu'
 import { loadApp } from '@/lib/cx/app-settings'
+import { weekChallenges } from '@/lib/cx/shop-extras'
 import { loadCard } from '@/lib/cx/visit-card-store'
 import { isSoldOut } from '@/lib/products/availability'
 import type { SeasonSlide } from '@/components/cx/SeasonHero'
@@ -226,7 +227,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
         loyalty_identity_id: c.loyalty_identity_id ?? null,
         wallet_balance: Number(walletData?.balance ?? 0),
         wallet_currency: walletData?.currency ?? 'AUD',
-        challenges: [],
+        challenges: await weekChallenges(biz.id as string, c.id),
         recent_txns: [],
         preload_txns: [],
         usual_product: usualProduct,
