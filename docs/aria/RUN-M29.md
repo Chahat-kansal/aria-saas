@@ -15,3 +15,7 @@
 **Checked:** `outbound.test.ts` drives the real Anthropic library, with streams cut at every length; four mutations went red. On the built app, `scripts/phone-pass/hide-flow.mjs` asked Ask Aria and the in-store chat with a number and an email, and read what a pretend AI company received: stand-ins only, real values on screen.
 
 No LLM call added: +$0.0000/business/day
+
+## KEYLESS-1 (same evening)
+
+Watching M29 go live showed OpenAI answering jobs that belong to Claude. Cause, older than M29: the browser tests on GitHub use the real database and have no AI key. The library's "could not resolve authentication" was recorded as "Claude is down" for everyone, for an hour, on every push. `circuit-breaker.ts` no longer writes or obeys an incident with that cause. A key Claude itself refuses still counts.
