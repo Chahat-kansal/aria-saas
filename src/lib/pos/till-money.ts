@@ -2,6 +2,7 @@ import { readAll, allRowsFor, allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { paidFromNote } from '@/lib/pos/gift-card-money'
 import { addUp } from '@/lib/pos/sale-lines'
+import { paidByCard } from '@/lib/accounts/ledger'
 import { tendersOf, type RefundSaleRow, type Tenders } from '@/lib/pos/refund-math'
 
 /**
@@ -31,6 +32,8 @@ export interface TillMoney {
   /** Taken on the card machine for gift cards: money held, so not in the takings, but on the machine's own total. */
   giftCardsByCard?: number
   laybyByCard?: number
+  /** M103 — payments on trade accounts taken on the card machine. The goods were counted as sales earlier. */
+  accountByCard?: number
 }
 
 const OUT = new Set(['cash_out', 'cash_drop', 'float_out'])
@@ -100,6 +103,11 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
   const laybys = await lay.limit(PAGE)
   if (laybys.error) throw new Error(laybys.error.message)
   const laybyByCard = addUp((laybys.data ?? []) as Array<{ amount: number; metadata: { method?: string } | null }>, l => l.metadata?.method === 'card' ? c(l.amount) : 0) / 100
+  // M103 — the same for a payment on a trade account. Cash ones are in pos_cash_movements above.
+  let acc = db.from('pos_customer_transactions').select('amount_cents, description').eq('business_id', businessId).eq('transaction_type', 'payment').gte('created_at', from)
+  if (to) acc = acc.lte('created_at', to)
+  const paidIn = await allRows(acc.order('id'))
+  if (paidIn.error) throw new Error(paidIn.error.message)
   // POS-2 — money towards an open table or tab is in the drawer when it is handed over, not when the bill is
   // finished. The finished sale counts all of its cash, so what was handed over before comes off again.
   type Part = { sale_id: string; amount: number | null; tip_amount: number | null }
@@ -120,5 +128,5 @@ export async function readTillMoney(db: SupabaseClient, businessId: string, sess
   const { data: sold, error: soldErr } = await allRows(cards.order('id'))
   if (soldErr) throw new Error(soldErr.message)
   const byCard = addUp((sold ?? []) as Array<{ amount: number; note: string | null }>, t => paidFromNote(t.note) === 'card' ? c(t.amount) : 0)
-  return { ...countTill(session.opening_float ?? 0, sales, moves, part), giftCardsByCard: byCard / 100, laybyByCard }
+  return { ...countTill(session.opening_float ?? 0, sales, moves, part), giftCardsByCard: byCard / 100, laybyByCard, accountByCard: paidByCard((paidIn.data ?? []) as Array<{ amount_cents: number; description: string | null }>) / 100 }
 }

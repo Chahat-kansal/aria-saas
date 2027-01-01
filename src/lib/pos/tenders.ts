@@ -19,9 +19,14 @@ export const tenderOf = (s: { payment_method?: string | null; payment_subtype?: 
 
 const LABELS: Record<string, string> = {
   cash: 'Cash', card: 'Card', eftpos: 'EFTPOS', split: 'Split', gift_card: 'Gift card', direct_deposit: 'Direct deposit',
-  preload: 'Store credit', store_credit: 'Credit note', other: 'Other', online: 'Online', layby: 'Layby', account: 'On account',
+  preload: 'Store credit', store_credit: 'Credit note', other: 'Other', online: 'Online', layby: 'Layby', account: 'On account', booking_deposit: 'Booking deposit',
 }
 export const tenderLabel = (m: string | null | undefined): string => LABELS[m || 'cash'] ?? String(m).replace(/_/g, ' ')
 
 /** A credit note is typed into the same box as a gift card. Gift-card codes are groups of four: XXXX-XXXX-…, never SC-. */
 export const isCreditNoteCode = (code: string | null | undefined): boolean => /^SC-/i.test(String(code ?? '').trim())
+
+/** MS-BOOK (M198) — a booking deposit is typed or picked in the same box: BD-XXXXXXXX. */
+export const isDepositCode = (code: string | null | undefined): boolean => /^BD-/i.test(String(code ?? '').trim())
+/** Which balance a code in that box is paid from. */
+export const codeTender = (code: string | null | undefined): 'store_credit' | 'booking_deposit' | 'gift_card' => isCreditNoteCode(code) ? 'store_credit' : isDepositCode(code) ? 'booking_deposit' : 'gift_card'

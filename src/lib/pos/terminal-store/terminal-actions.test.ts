@@ -43,9 +43,10 @@ let rawFetches = 0;
  *  - setAvailability is a request the old till did not have;
  *  - setProductPrice used to be sent without the product's id in the URL and was always refused (400);
  *  - redeemLoyalty also names the reward rule, so the server takes the rule's own price;
+ *  - loadAccounts (MS-BOOK) is asked only in a shop with trade accounts;
  *  - emailReceipt goes to the customer of the sale, not to the (already cleared) current customer.
  */
-const ADDED = ['setAvailability', 'recordShares', 'writeDown', 'loadRegisterAgain', 'loadCustomerPrices'];
+const ADDED = ['setAvailability', 'recordShares', 'writeDown', 'loadRegisterAgain', 'loadCustomerPrices', 'loadAccounts'];
 {
   const at = (re: RegExp) => requestCalls.findIndex(c => re.test(c));
   const after = at(/^terminalActions\.loadSale\(/) + 1;

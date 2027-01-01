@@ -4,7 +4,8 @@ export const dynamic = 'force-dynamic';
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server';
 import { creditNoteProblem, findCreditNote } from '@/lib/pos/credit-note'
-import { isCreditNoteCode } from '@/lib/pos/tenders'
+import { isCreditNoteCode, isDepositCode } from '@/lib/pos/tenders'
+import { findDeposit } from '@/lib/bookings/deposit-store'
 import { giftCardProblem } from '@/lib/pos/gift-card'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 
@@ -23,6 +24,11 @@ async function _GET(req: Request, _context: unknown, { supabase, businessId: bid
     const no = creditNoteProblem(found.note);
     if (no || !found.note) return NextResponse.json({ valid: false, error: no ?? 'Credit note not found' });
     return NextResponse.json({ valid: true, card: { id: found.note.id, code: found.note.code, balance: Number(found.note.balance), expires_at: found.note.expires_at, kind: 'credit_note' } });
+  }
+
+  if (isDepositCode(code)) {
+    const d = await findDeposit(bid, code)
+    return NextResponse.json('why' in d ? { valid: false, error: d.why } : { valid: true, card: { id: d.id, code, balance: d.left / 100, expires_at: null, kind: 'booking_deposit' } })
   }
 
   const { data: card, error } = await supabase

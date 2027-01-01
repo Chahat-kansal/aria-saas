@@ -3,7 +3,7 @@
  * the till sends is used as a price.
  */
 import { DAY_SKU, addUp, netLines } from '@/lib/pos/sale-lines'
-import { isCreditNoteCode, tenderOf } from '@/lib/pos/tenders'
+import { codeTender, tenderOf } from '@/lib/pos/tenders'
 
 export interface RefundSaleRow {
   total_amount: number | string | null; tax_amount?: number | string | null; discount_amount?: number | string | null
@@ -57,7 +57,7 @@ export function tendersOf(sale: RefundSaleRow, payments: Array<{ method: string;
   const total = Math.abs(c(sale.total_amount))
   if (payments.length > 0) for (const p of payments) add(p.method, p.amount != null ? Math.abs(c(p.amount)) : Math.abs(Number(p.amount_cents) || 0))
   else if (tenderOf(sale) === 'split') {
-    add(isCreditNoteCode(sale.gift_card_code) ? 'store_credit' : 'gift_card', Math.abs(c(sale.gift_card_amount))); add('cash', Math.abs(c(sale.split_cash))); add('card', Math.abs(c(sale.split_card)))
+    add(codeTender(sale.gift_card_code), Math.abs(c(sale.gift_card_amount))); add('cash', Math.abs(c(sale.split_cash))); add('card', Math.abs(c(sale.split_card)))
   } else add(tenderOf(sale), total)
   return out
 }
@@ -79,4 +79,4 @@ export function splitRefund(amount: number, paid: Tenders, already: Tenders, met
   if (left > 0) { const m = order[order.length - 1] ?? 'card'; out[m] = (c(out[m]) + left) / 100 }
   return out
 }
-const rank = (m: string) => ({ gift_card: 0, preload: 1, store_credit: 2, card: 3, eftpos: 3, cash: 9 } as Record<string, number>)[m] ?? 5
+const rank = (m: string) => ({ gift_card: 0, preload: 1, store_credit: 2, booking_deposit: 2, account: 2, card: 3, eftpos: 3, cash: 9 } as Record<string, number>)[m] ?? 5

@@ -5,6 +5,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getBusinessAddress } from '@/lib/business-address'
 import { getBid } from '@/lib/auth/get-bid'
+import { tillExtras } from '@/lib/pos/till-extras'
 
 // H-17 — POST used to spread the whole request body directly into the DB write (insert AND
 // update), so a client could set any column verbatim. Explicit allowlist matching pos_settings'
@@ -62,7 +63,9 @@ async function _GET() {
   }
 
   // POS-1 — who the receipt is from: the ABN lived in the business profile and the receipt never looked there.
-  return NextResponse.json({ settings, seller: await readSeller(supabase, bid) });
+  // MS-BOOK — which extra ways to pay this shop has. Left out when there are none, and when it cannot be read: the till then works as it did.
+  const till = await tillExtras(bid).catch(e => { console.error('[pos/settings] till extras not read:', (e as Error).message); return null })
+  return NextResponse.json({ settings, seller: await readSeller(supabase, bid), ...(till ? { till } : {}) });
 }
 
 async function _POST(req: Request) {

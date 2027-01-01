@@ -77,6 +77,8 @@ const Basket = dynamic(() => import('@lucasmarkes/hairline/react').then(m => m.B
 import { DAY_SKU, addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
 import GiftCardRest from '@/components/pos/GiftCardRest';
+import { HouseAccountPay, useHouseAccounts } from '@/components/pos/HouseAccount';
+import BookingDepositPick from '@/components/pos/BookingDepositPick';
 import { tenderLabel } from '@/lib/pos/tenders';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
 // M22 POS-STORE — the terminal's state lives in one per-terminal Zustand store (see the module header).
@@ -220,7 +222,7 @@ function getCategoryBg(catName: string | null | undefined): string {
 }
 
 const CART_SESSION_KEY = 'aria_pos_cart_v1';
-type PayMethod = 'card' | 'cash' | 'split' | 'gift_card' | 'direct_deposit' | 'preload';
+type PayMethod = 'card' | 'cash' | 'split' | 'gift_card' | 'direct_deposit' | 'preload' | 'account';
 
 /* ═══════════════════════════════════════════════════════════════════
    TERMINAL
@@ -596,6 +598,9 @@ export default function TerminalPage() {
   const [outlets, setOutlets] = posStore.slice<any[]>('outlets', []);
   const day = useDaySurcharge(activeOutletId);
   const prices = useCustomerPrices<CartItem>({ cart, setCart, customer, load: id => terminalActions.loadCustomerPrices(id), say: text => showToast(text, 'info'), outlet: activeOutletId });
+  const house = useHouseAccounts({ on: !!posSettings?.till?.accounts, customerId: customer?.id ?? null, load: () => terminalActions.loadAccounts(), sales: unsavedRef.current }); // M103 — on account
+  const houseRef = useRef(house); houseRef.current = house;
+  const accountTokenRef = useRef<string | null>(null); // the manager who said yes to going over the limit
   pricesRef.current = prices;
 
   // Bill splitting
@@ -751,7 +756,7 @@ export default function TerminalPage() {
       terminalActions.loadReceiptTemplates().then(r => r.json()).catch(() => ({ templates: [] })),
       terminalActions.loadSettings().then(r => r.json()).catch(() => ({ settings: null })),
     ]).then(([prod, park, tmplData, settingsData]) => {
-      if (settingsData?.settings || settingsData?.seller) setPosSettings({ ...(settingsData.settings ?? {}), seller: settingsData.seller });
+      if (settingsData?.settings || settingsData?.seller) setPosSettings({ ...(settingsData.settings ?? {}), seller: settingsData.seller, ...(settingsData.till ? { till: settingsData.till } : {}) });
       console.log('[POS perf] products:', (performance.now() - t0Prods).toFixed(2), 'ms');
       // ALWAYS run these — no early returns until after setLoading(false)
       if (prod.business_id) setBusinessId(prod.business_id);
@@ -976,7 +981,7 @@ export default function TerminalPage() {
     const reread = () => {
       terminalActions.loadSettings()
         .then(r => r.json())
-        .then(d => { if (!cancelled && (d?.settings || d?.seller)) setPosSettings({ ...(d.settings ?? {}), seller: d.seller }); })
+        .then(d => { if (!cancelled && (d?.settings || d?.seller)) setPosSettings({ ...(d.settings ?? {}), seller: d.seller, ...(d.till ? { till: d.till } : {}) }); })
         .catch(() => { /* non-fatal: the till must not care that a backdrop setting is stale */ });
     };
 
@@ -1252,7 +1257,9 @@ export default function TerminalPage() {
   /* ── Customer search ──────────────────────────────────────────── */
   const searchCustomers = useCallback(async (q: string) => {
     if (q.length < 2) { setCustomerResults([]); return; }
-    const r = await terminalActions.searchCustomers(q, businessId);
+    // No signal: the customers with an account are kept on the till, so they can still be found.
+    const r = await terminalActions.searchCustomers(q, businessId).catch(e => { const kept = houseRef.current.find(q); if (!kept.length) throw e; setCustomerResults(kept.map(k => ({ id: k.id, name: k.name, email: null, phone: k.phone, loyalty_points: 0, total_spent: 0 }))); return null; });
+    if (!r) return;
     const d = await r.json();
     setCustomerResults(d.customers || []);
   }, []);
@@ -2027,6 +2034,7 @@ export default function TerminalPage() {
       if (onCard <= 0 || (short > 0 && !restOn)) { setGiftCardError(onCard <= 0 ? 'Check the gift card first.' : `This card is A$${short.toFixed(2)} short. Choose how the rest is paid.`); return; }
       gift = { onCard, rest: restOn === 'cash' ? roundCash(short) : short, restOn };
     }
+    if (payMethod === 'account' && !splitRef.current && !house.account) { alert('Put a customer with an account on this sale first, or choose another way to pay.'); return; }
     const shares = splitRef.current;
     setProcessing(true);
 
@@ -2135,6 +2143,7 @@ export default function TerminalPage() {
       ...(gift ? { gift_card_code: capturedGiftCardCode, gift_card_amount: gift.onCard } : {}),
       ...(gift?.restOn ? { split_payments: [{ method: 'gift_card', amount: gift.onCard }, { method: gift.restOn, amount: gift.rest }] } : {}),
       ...(capturedPayMethod === 'direct_deposit' ? { direct_deposit_ref: capturedDirectDepositRef } : {}),
+      ...(capturedPayMethod === 'account' && accountTokenRef.current ? { account_manager_token: accountTokenRef.current } : {}),
       ...(shares ? { split_payments: shares.map(x => ({ method: x.method, amount: x.amount, tip: x.tip, reference: x.label, ...(x.prior ? { prior: true } : {}) })) } : {}),
       ...(bill ? { open_bill: { id: bill.id } } : {}),
       ...orderContext,
@@ -2208,6 +2217,7 @@ export default function TerminalPage() {
       ...(shares ? { shares } : {}),
       ...(bill ? { bill_id: bill.id } : {}),
     });
+    if (capturedPayMethod === 'account' && customerSnapshot) { house.sold(customerSnapshot.id, Math.round(capturedTotal * 100), capturedIdempotencyKey); accountTokenRef.current = null; setPayMethod('card'); } // the next customer does not start on somebody's account
     sayBigDiscount(cartSnapshot, manualDiscountAmt);
     hw.sold({ id: receiptId, total_amount: capturedTotal, tip_total: capturedTip, payment_method: capturedPayMethod, sale_number: '…', served_by: capturedServedBy, created_at: new Date().toISOString(), cartSnapshot, customerSnapshot,
       ...(capturedPayMethod === 'cash' ? { cash_tendered: capturedTendered, change_given: capturedChange } : {}) },
@@ -2684,8 +2694,8 @@ export default function TerminalPage() {
             {dayExtra.map(l => <p key={l.name} className="tn-extra">{l.name}: ${l.amount.toFixed(2)}, included</p>)}
             {(surchargeAmt > 0 || trainingMode || loyaltyPoints > 0) && <p className="tn-extra">{[trainingMode && 'Training, nothing is recorded', surchargeAmt > 0 && `Includes surcharge ${surchargeRules.find(r => r.is_active)?.amount_type === 'percent' ? `${surchargeRules.find(r => r.is_active)?.amount}% ` : ''}$${surchargeAmt.toFixed(2)}`, loyaltyPoints > 0 && `Earns ${loyaltyPoints} points`].filter(Boolean).join('. ')}</p>}
             <div role="group" aria-label="How they are paying" className="tn-seg">
-              {PAY_WAYS.filter(m => m.id !== 'preload' || (customer && (customer.preload_balance ?? 0) > 0)).map(m => (
-                <button key={m.id} aria-pressed={payMethod === m.id} onClick={() => setPayMethod(m.id)}>{m.label}</button>
+              {PAY_WAYS.filter(m => (m.id !== 'preload' || (customer && (customer.preload_balance ?? 0) > 0)) && (m.id !== 'account' || house.account)).map(m => (
+                <button key={m.id} aria-pressed={payMethod === m.id} onClick={() => setPayMethod(m.id)}>{m.id === 'gift_card' && posSettings?.till?.deposits ? 'Gift card, deposit' : m.label}</button>
               ))}
             </div>
 
@@ -2758,6 +2768,7 @@ export default function TerminalPage() {
 
               {payMethod === 'gift_card' && (
                 <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:16, width:300 }}>
+                  {posSettings?.till?.deposits && <BookingDepositPick chosen={giftCardCode} onPick={(code, left) => { setGiftCardCode(code); setGiftCardBalance(left); setGiftCardError(''); }} />}
                   <div style={{ width:'100%' }}>
                     <div style={{ fontSize: 13, fontWeight:700, color:'var(--text-secondary)', marginBottom:6, textTransform:'none', letterSpacing: 0 }}>Gift card code</div>
                     <div style={{ display:'flex', gap:8 }}>
@@ -2826,6 +2837,7 @@ export default function TerminalPage() {
                   </button>
                 </div>
               )}
+              {payMethod === 'account' && <HouseAccountPay house={house} total={roundedTotal} busy={processing} onPay={t => { accountTokenRef.current = t; processSale(); }} />}
               {payMethod === 'direct_deposit' && (
                 <div style={{ display:'flex', flexDirection:'column', gap:16, width:300 }}>
                   <div style={{ fontSize:13, color:'var(--text-secondary)', textAlign:'center' }}>Record a direct deposit / bank transfer payment</div>
@@ -3590,7 +3602,7 @@ export default function TerminalPage() {
                       )}
                       {scanView && registerIsOpen && (
                         <div role="group" aria-label="How they are paying" className="tn-seg" style={{ marginBottom: 12 }}>
-                          {PAY_WAYS.filter(m => m.id !== 'preload' || (customer && (customer.preload_balance ?? 0) > 0)).map(m => <button key={m.id} aria-pressed={payMethod === m.id} onClick={() => setPayMethod(m.id)}>{m.label}</button>)}
+                          {PAY_WAYS.filter(m => (m.id !== 'preload' || (customer && (customer.preload_balance ?? 0) > 0)) && (m.id !== 'account' || house.account)).map(m => <button key={m.id} aria-pressed={payMethod === m.id} onClick={() => setPayMethod(m.id)}>{m.id === 'gift_card' && posSettings?.till?.deposits ? 'Gift card, deposit' : m.label}</button>)}
                         </div>
                       )}
                       <div className="cart-action">

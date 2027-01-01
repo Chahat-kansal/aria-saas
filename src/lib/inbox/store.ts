@@ -25,6 +25,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'email_bills' | 'invoice_chase' | 'payment_links'
   // MS-MONEY (M93d) — the shop's own Stripe account: how far its set-up is, and refunds sent back to cards.
   | 'shop_stripe'
+  // MS-BOOK — who may buy on account and up to how much; booking deposits; the waitlist.
+  | 'house_accounts' | 'booking_deposits' | 'booking_waitlist'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 
