@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ONE_MOMENT, WHOLE_MS, patientFetch, type Watch } from '@/lib/auth/patient-fetch'
+import { sharedReads } from '@/lib/auth/shared-reads'
 import { countVerifiedFactors, decodeJwtPayload, safeRedirectPath, sessionSatisfiesMfa } from '@/lib/auth/strong-auth'
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -121,7 +122,7 @@ async function guard(request: NextRequest, watch: Watch): Promise<NextResponse> 
       url,
       key,
       {
-        global: { fetch: patientFetch(watch) },
+        global: { fetch: sharedReads(patientFetch(watch), { gate: true }) },
         cookies: {
           getAll() { return request.cookies.getAll() },
           setAll(cookiesToSet) {
