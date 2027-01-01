@@ -43,11 +43,13 @@ export function checkPromo(d: PromoDraft, products: PromoProduct[]): PromoCheck 
   if (unknown.length) not_checked.push(`margin on ${some(unknown.map(p => p.name))}: no cost recorded.`)
 
   const counted = products.filter(p => p.stock !== null), gone = counted.filter(p => p.stock! <= 0), days = d.starts && d.ends ? Math.max(1, Math.round((Date.parse(d.ends) - Date.parse(d.starts)) / DAY) + 1) : null
-  if (gone.length) problems.push(`${some(gone.map(p => p.name))} ${gone.length === 1 ? 'is' : 'are'} sold out.`)
+  // An offer on everything is not stopped by one empty shelf.
+  const whole = !d.product_ids && !d.category_id, stockWord = whole ? checked : problems
+  if (gone.length) stockWord.push(`${some(gone.map(p => p.name))} ${gone.length === 1 ? 'is' : 'are'} sold out.`)
   const have = counted.filter(p => p.stock! > 0)
   if (have.length && days) {
     const short = have.filter(p => p.per_day > 0 && p.stock! < p.per_day * days), quiet = have.filter(p => !(p.per_day > 0))
-    if (short.length) problems.push(`not enough stock for ${days} ${days === 1 ? 'day' : 'days'} at the usual pace: ${some(short.map(p => `${p.name} (${round1(p.stock!)} left, about ${round1(p.per_day)} a day)`))}.`)
+    if (short.length) stockWord.push(`not enough stock for ${days} ${days === 1 ? 'day' : 'days'} at the usual pace: ${some(short.map(p => `${p.name} (${round1(p.stock!)} left, about ${round1(p.per_day)} a day)`))}.`)
     if (have.length - short.length - quiet.length > 0) checked.push(`stock covers ${days} ${days === 1 ? 'day' : 'days'} at the usual pace${short.length || quiet.length ? ' for the rest' : ''}. A good offer sells faster than that.`)
     if (quiet.length) not_checked.push(`whether stock lasts for ${some(quiet.map(p => p.name))}: none sold in the last 28 days.`)
   } else if (have.length) { checked.push('it is in stock.'); not_checked.push('whether the stock lasts, because the draft has no end date.') }
@@ -55,7 +57,8 @@ export function checkPromo(d: PromoDraft, products: PromoProduct[]): PromoCheck 
   if (uncounted.length) not_checked.push(`stock of ${some(uncounted.map(p => p.name))}: you do not count it.`)
 
   const busy = products.filter(p => p.offers.length)
-  if (busy.length) problems.push(`already on another offer: ${some(busy.map(p => `${p.name} (${p.offers[0]})`))}.`)
+  if (whole && busy.length === products.length) problems.push(`every item is already on another offer (${products[0].offers[0]}).`)
+  else if (busy.length) problems.push(`already on another offer: ${some(busy.map(p => `${p.name} (${p.offers[0]})`))}.`)
   else checked.push(products.length === 1 ? 'it is not on another offer in that time.' : 'none of them is on another offer in that time.')
   return end()
 }

@@ -8,11 +8,11 @@ import { todayAEST } from '@/lib/date-au'
 import { checkPromo, draftFrom, draftFromText, type PromoCheck, type PromoDraft, type PromoProduct } from './promo-check'
 
 const SOLD_DAYS = 28
-type Row = { id: string; name: string; price: number | null; category_id: string | null; gst_exempt: boolean | null; stock_quantity: number | null; track_stock?: boolean | null; track_inventory?: boolean | null }
+type Row = { id: string; name: string; price: number | null; category_id: string | null; gst_exempt: boolean | null; tax_rate: number | null; stock_quantity: number | null; track_stock?: boolean | null; track_inventory?: boolean | null }
 type Offer = { id: string; name: string | null; applies_to: string | null; product_id: string | null; product_ids: unknown; category_id: string | null; category_ids: unknown; active: boolean | null; is_active: boolean | null; starts_at: string | null; ends_at: string | null; valid_from: string | null; valid_until: string | null }
 
 async function menu(businessId: string): Promise<Row[]> {
-  const q = await allRows(supabaseAdmin.from('pos_products').select('id, name, price, category_id, gst_exempt, stock_quantity, track_stock, track_inventory').eq('business_id', businessId).eq('is_active', true).order('id'))
+  const q = await allRows(supabaseAdmin.from('pos_products').select('id, name, price, category_id, gst_exempt, tax_rate, stock_quantity, track_stock, track_inventory').eq('business_id', businessId).eq('is_active', true).order('id'))
   if (q.error) throw new Error('pos_products read failed: ' + q.error.message)
   return (q.data ?? []) as Row[]
 }
@@ -41,7 +41,7 @@ async function facts(businessId: string, d: PromoDraft, all: Row[], today: strin
     return o.id !== d.promotion_id && o.active !== false && o.is_active !== false && (!end || end >= from) && (!start || !to || start <= to)
   })
   return list.map(p => ({
-    id: p.id, name: p.name, price: Number(p.price) || 0, gst_free: p.gst_exempt === true, cost: costs.get(p.id)?.cost ?? null,
+    id: p.id, name: p.name, price: Number(p.price) || 0, gst_free: p.gst_exempt === true || (p.tax_rate !== null && p.tax_rate !== undefined && Number(p.tax_rate) === 0), cost: costs.get(p.id)?.cost ?? null,
     stock: isStockTracked(p) ? onHand.get(p.id) ?? (p.stock_quantity === null ? null : Number(p.stock_quantity)) : null,
     per_day: (units.get(p.id) ?? 0) / SOLD_DAYS, offers: live.filter(o => inWay(o, p)).map(o => o.name || 'an offer with no name'),
   }))
@@ -60,6 +60,11 @@ export async function checkPromoDraft(businessId: string, draft: PromoDraft | { 
     }
     return checkPromo(d, await facts(businessId, d, all, todayAEST(await resolveBusinessTimezone(businessId))))
   } catch (e) { console.error('[promo-check] not checked:', (e as Error).message); return COULD_NOT }
+}
+/** For a whole-shop offer an agent is about to put on by itself. Stopped when another offer already covers the whole shop, when something would sell for less than it costs, or when it could not be checked. */
+export async function wholeShopOfferBlocked(businessId: string, draft: PromoDraft): Promise<string | null> {
+  const c = await checkPromoDraft(businessId, { ...draft, product_ids: null, category_id: null }), stop = c.problems.filter(p => /less than|every item is already/.test(p))
+  return c === COULD_NOT ? c.says[0] : stop.length ? stop.join(' ') : null
 }
 /** For an offer an agent is about to put on by itself: a sentence when it must not, else null. */
 export async function offerBlocked(businessId: string, draft: PromoDraft): Promise<string | null> {

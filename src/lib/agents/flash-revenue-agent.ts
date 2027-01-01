@@ -1,5 +1,5 @@
 import { isOvernight, spanAt, type HoursRow } from '@/lib/trading-hours'
-import { offerBlocked } from '@/lib/promotions/promo-check-load'
+import { offerBlocked, wholeShopOfferBlocked } from '@/lib/promotions/promo-check-load'
 import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -813,6 +813,8 @@ Return ONLY valid JSON with no markdown.`;
     interventionData: Record<string, unknown>,
   ): Promise<number> {
     if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
+    const wholeShop = await wholeShopOfferBlocked(business_id, { product_ids: null, percent_off: choice.discount_pct });
+    if (wholeShop) { interventionData.promotion_skipped = wholeShop; return 0; }
     const { data: promo, error } = await supabaseAdmin
       .from('pos_promotions')
       .insert({
@@ -935,7 +937,7 @@ Return ONLY valid JSON with no markdown.`;
         .eq('business_id', business_id), 'pos_products update');
     }
 
-    const blocked = choice.product_ids?.length ? await offerBlocked(business_id, { product_ids: choice.product_ids, percent_off: choice.discount_pct }) : null;
+    const blocked = choice.product_ids?.length ? await offerBlocked(business_id, { product_ids: choice.product_ids, percent_off: choice.discount_pct }) : await wholeShopOfferBlocked(business_id, { product_ids: null, percent_off: choice.discount_pct });
     if (blocked) { interventionData.promotion_skipped = blocked; return 0; }
     const { data: promo, error: promoErr } = await supabaseAdmin
       .from('pos_promotions')
@@ -970,6 +972,8 @@ Return ONLY valid JSON with no markdown.`;
   ): Promise<number> {
     if (!discountOk(choice)) { interventionData.promotion_skipped = 'no discount was chosen'; return 0; }
     // Loyalty-member-only promotion
+    const wholeShop = await wholeShopOfferBlocked(business_id, { product_ids: null, percent_off: choice.discount_pct });
+    if (wholeShop) { interventionData.promotion_skipped = wholeShop; return 0; }
     const { data: promo, error: promoErr } = await supabaseAdmin
       .from('pos_promotions')
       .insert({
