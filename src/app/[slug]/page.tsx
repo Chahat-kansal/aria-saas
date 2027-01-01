@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { LICENCE_COLUMNS, onOfferNow } from '@/lib/licence/online'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -51,7 +52,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   const title = locality ? (biz.name as string) + ' — ' + locality : (biz.name as string)
   const bio = biz.community_bio as string | null
   const description = bio ? bio.slice(0, 160) : ('Visit ' + (biz.name as string) + (locality ? ' in ' + locality : '') + ' — order, book, and earn loyalty points online.')
-  return customerPageMetadata({ title, description, path: '/' + ((biz.slug as string) ?? slug), image: biz.logo_url as string | null, siteName: biz.name as string })
+  return customerPageMetadata({ title, description, path: '/' + ((biz.slug as string) ?? slug), image: biz.logo_url as string | null, shop: (biz.slug as string) ?? slug, siteName: biz.name as string })
 }
 
 export default async function CustomerHubPage({ params }: { params: { slug: string } }) {
@@ -78,7 +79,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   const [productsRes, rewardRes, postsRes] = await Promise.all([
     supabaseAdmin
       .from('pos_products')
-      .select('id, name, price, image_url, description, status, track_stock, track_inventory, stock_quantity')
+      .select('id, name, price, image_url, description, status, track_stock, track_inventory, stock_quantity, category, ' + LICENCE_COLUMNS)
       .eq('business_id', biz.id as string)
       .eq('is_active', true)
       .is('deleted_at', null)
@@ -109,7 +110,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
 
   const { enabled: ordering } = await loadPublicOrdering(biz.id as string)
   const menu = await loadActiveMenu(biz.id as string, biz.timezone as string | null)
-  const products: ProdRow[] = onMenu((productsRes.data ?? []) as Array<MenuItem & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, menu).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as ProdRow[]
+  const products: ProdRow[] = onMenu((await onOfferNow(biz.id as string, (productsRes.data ?? []) as unknown as Array<MenuItem & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, ordering)).rows, menu).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as ProdRow[]
   const rewardThreshold: number | null = (rewardRes.data as { threshold_value?: number | null } | null)?.threshold_value ?? null
   const posts: PostRow[] = (postsRes.data ?? []) as PostRow[]
 
@@ -117,11 +118,12 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   const app = await loadApp(biz.id as string)
   let slides: SeasonSlide[] = []
   if (app.home.on) {
-    const { data: picked, error: pickErr } = await supabaseAdmin.from('pos_products').select('id, name, price, image_url, status, track_stock, track_inventory, stock_quantity')
+    const { data: picked, error: pickErr } = await supabaseAdmin.from('pos_products').select('id, name, price, image_url, status, track_stock, track_inventory, stock_quantity, category, ' + LICENCE_COLUMNS)
       .eq('business_id', biz.id as string).eq('is_active', true).is('deleted_at', null).in('id', app.home.slides.map(s => s.product_id)).limit(6)
     if (pickErr) console.error('[hub] season items unread:', pickErr.message)
+    const now = await onOfferNow(biz.id as string, (picked ?? []) as unknown as Array<MenuItem & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, ordering)
     slides = app.home.slides.flatMap(s => {
-      const p = onMenu((picked ?? []).map(x => ({ ...x, description: null })) as Array<MenuItem & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, menu).find(x => x.id === s.product_id)
+      const p = onMenu(now.rows.map(x => ({ ...x, description: null })) as Array<MenuItem & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, menu).find(x => x.id === s.product_id)
       return p?.image_url && !isSoldOut({ status: shownStatus(p, ordering) }) ? [{ ...s, name: p.name as string, price: Number(p.price) || 0, image_url: p.image_url as string }] : []
     })
   }

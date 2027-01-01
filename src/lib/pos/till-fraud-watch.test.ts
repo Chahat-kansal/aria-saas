@@ -39,10 +39,13 @@ describe('hoursVerdict', () => {
     expect(hoursVerdict(at('10:00'), [], TZ)).toBe('unknown')
   })
   it('handles trading past midnight', () => {
-    const late: HoursRow[] = [{ day_of_week: 5, open_time: '18:00', close_time: '02:00', is_closed: false }]
+    // MS-MONEY: the small hours are judged by the night before, so the fixture has both nights. It had one row, and 1 am Friday was read from Friday's own hours.
+    const late: HoursRow[] = [4, 5].map(d => ({ day_of_week: d, open_time: '18:00', close_time: '02:00', is_closed: false }))
     expect(hoursVerdict(at('23:00'), late, TZ)).toBe('open')
     expect(hoursVerdict(at('01:00'), late, TZ)).toBe('open')
     expect(hoursVerdict(at('02:30'), late, TZ)).toBe('soon_after_close')
+    expect(hoursVerdict(at('04:00'), late, TZ)).toBe('before_open')
+    expect(hoursVerdict(at('01:00'), [{ ...late[0], close_time: null, open_time: null, is_closed: true }, late[1]], TZ)).toBe('before_open') // shut the night before
   })
 })
 

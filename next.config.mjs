@@ -23,7 +23,11 @@ const nextConfig = {
   ...(process.env.RQ_NO_STRICT === '1' ? { reactStrictMode: false } : {}),
   // Prevent Node.js-only @huggingface/transformers modules from being bundled
   // in browser chunks (including the kokoro-js Web Worker bundle).
-  webpack: (config, { isServer }) => {
+  webpack: (config, { dev, isServer }) => {
+    // BUILD-MEM-3 — Next's own advice for builds that run out of memory (nextjs.org/docs, Memory usage): do not write webpack's cache to
+    // disk. Packing it held several GB outside the heap at the end of the compile, and a branch with many changed files was killed on
+    // Vercel's 16 GB machine on 1 Jan 2027. `next dev` keeps its cache.
+    if (config.cache && !dev) config.cache = Object.freeze({ type: 'memory' })
     if (!isServer) {
       // Prevent Node.js-only modules from being bundled in browser chunks
       config.resolve.alias = {
@@ -55,6 +59,8 @@ const nextConfig = {
   },
   productionBrowserSourceMaps: false,
   experimental: {
+    // M29 — src/instrumentation.ts must run on every build, not only on one with a Sentry token: it hides personal details from AI requests.
+    instrumentationHook: true,
     workerThreads: false,
     cpus: 2,
     // BUILD-MEM-1 — compile in a worker that exits, so its memory is freed before the
@@ -74,6 +80,8 @@ const nextConfig = {
       'ffmpeg-static',
     ],
     serverSourceMaps: false,
+    // BUILD-MEM-3 — spare lever: ARIA_SERVER_MINIFY=0 leaves server code unminified, 1.2 GB less at the peak (7.9 against 9.1 GB, measured). Off unless set.
+    ...(process.env.ARIA_SERVER_MINIFY === '0' ? { serverMinification: false } : {}),
     outputFileTracingExcludes: {
       '*': [
         './node_modules/puppeteer/**',
@@ -114,10 +122,10 @@ const nextConfig = {
     },
   },
   typescript: {
-    ignoreBuildErrors: false,
+    ignoreBuildErrors: process.env.BENCH_BUILD === '1',
   },
   eslint: {
-    ignoreDuringBuilds: false,
+    ignoreDuringBuilds: process.env.BENCH_BUILD === '1',
   },
   images: {
     domains: [

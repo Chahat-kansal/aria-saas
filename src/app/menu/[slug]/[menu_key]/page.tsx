@@ -5,6 +5,7 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
+import { LICENCE_COLUMNS, onOfferNow } from '@/lib/licence/online'
 import { readMenuNotice } from '@/lib/pos/day-surcharge-server'
 import { shownStatus } from '@/lib/products/availability'
 import { shopWords } from '@/lib/public/shop-words'
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const menuLabel = (cfgRes.data?.menu_label as string | null) ?? menu_key
     return customerPageMetadata({
       title: bizName + ' — ' + menuLabel, description: menuLabel + ' menu from ' + bizName + '.',
-      path: '/menu/' + slug + '/' + menu_key, image: bizRes.data?.logo_url as string | null, siteName: bizName,
+      path: '/menu/' + slug + '/' + menu_key, image: bizRes.data?.logo_url as string | null, shop: slug, siteName: bizName,
     })
   } catch { return { title: 'Menu' } }
 }
@@ -55,7 +56,7 @@ export default async function SpecificMenuPage({ params, searchParams }: Props &
     if (home?.slug && home.is_active) redirect('/' + home.slug + '/menu?menu=' + encodeURIComponent(menu_key))
   }
 
-  const [bizRes, onlineRes, configRes, catsRes, productsRes, hoursRes, dayNotice] = await Promise.all([
+  const [bizRes, onlineRes, configRes, catsRes, productsRes, hoursRes, dayCharge] = await Promise.all([
     supabaseAdmin.from('businesses').select('id, name, slug, logo_url, is_active, suburb, city, industry, industry_subtype, timezone').eq('id', bid).maybeSingle(),
     loadPublicOrdering(bid),
     supabaseAdmin
@@ -72,7 +73,7 @@ export default async function SpecificMenuPage({ params, searchParams }: Props &
       .order('name'),
     allRows(supabaseAdmin
       .from('pos_products')
-      .select('id, name, description, price, image_url, sort_order, category_id, ordering_mode, ordering_archetype, is_gluten_free, is_vegan, is_vegetarian, status, track_stock, track_inventory, stock_quantity')
+      .select('id, name, description, price, image_url, sort_order, category_id, ordering_mode, ordering_archetype, is_gluten_free, is_vegan, is_vegetarian, status, track_stock, track_inventory, stock_quantity, category, ' + LICENCE_COLUMNS)
       .eq('business_id', bid)
       .eq('is_active', true)
       .is('deleted_at', null)
@@ -91,6 +92,9 @@ export default async function SpecificMenuPage({ params, searchParams }: Props &
   const biz = bizRes.data
   const menuConfig = configRes.data
   const orderingEnabled = onlineRes.enabled
+  // M224 — outside the licence hours alcohol is not listed, and the notice says why.
+  const now = await onOfferNow(bid, (productsRes.data ?? []) as unknown as Array<{ id: string; name: string } & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, orderingEnabled)
+  const dayNotice = [now.note, dayCharge].filter(Boolean).join(' ') || null
 
   // ── Modifier groups (ordering only) ──
   type ModifierOption = { id: string; name: string; priceCents: number; isDefault: boolean; allowQuantity: boolean; maxQuantity: number; displayOrder: number | null }
@@ -101,7 +105,7 @@ export default async function SpecificMenuPage({ params, searchParams }: Props &
   const productModifiers: Record<string, ModifierGroup[]> = {}
 
   if (orderingEnabled) {
-    const pids = (productsRes.data ?? []).map(p => (p as { id: string }).id)
+    const pids = now.rows.map(p => p.id)
     if (pids.length > 0) {
       const { data: pmgData } = await supabaseAdmin
         .from('pos_product_modifier_groups')
@@ -190,7 +194,7 @@ export default async function SpecificMenuPage({ params, searchParams }: Props &
       brandKit={(menuConfig.brand_kit as Record<string, unknown> | null) ?? null}
       backgroundId={(menuConfig.background_id as string | null) ?? 'none'}
       initialCategories={orderedCats}
-      initialProducts={(productsRes.data ?? []).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, orderingEnabled) })) as ProdRow[]}
+      initialProducts={now.rows.map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, orderingEnabled) })) as ProdRow[]}
         words={shopWords(biz.industry as string | null, biz.industry_subtype as string | null)}
       locationSubtitle={locationSubtitle}
       opening={opening}

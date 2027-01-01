@@ -1,5 +1,7 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import TillPrinterSettings from '@/components/pos/PrinterChoice'
+import { kickDrawer, printTestPage } from '@/lib/hardware/till-printers'
 
 interface HardwareDevice {
   id: string
@@ -29,6 +31,7 @@ export default function HardwareDevicesPage() {
   const [testingId, setTestingId] = useState<string | null>(null)
   const [aiDiag, setAiDiag] = useState<string | null>(null)
   const [diagLoading, setDiagLoading] = useState(false)
+  const [said, setSaid] = useState<string | null>(null)
 
   const fetchDevices = useCallback(async () => {
     setLoading(true)
@@ -53,7 +56,7 @@ export default function HardwareDevicesPage() {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(form),
     })
-    if (r.ok) { setEditing(null); fetchDevices() }
+    if (r.ok) { setEditing(null); fetchDevices() } else { const d = await r.json().catch(() => ({})); setSaid('Not saved. ' + (d.error ?? 'Try again.')) }
   }
 
   async function remove(id: string) {
@@ -62,12 +65,19 @@ export default function HardwareDevicesPage() {
     fetchDevices()
   }
 
-  async function testDevice(id: string) {
-    setTestingId(id)
+  // M66 — "Test" sent nothing to any device and wrote down that it had worked. It now does the real thing on this till, or says it cannot.
+  async function testDevice(d: HardwareDevice) {
+    const id = d.id
+    setTestingId(id); setSaid(null)
     try {
+      const run = d.device_type === 'receipt_printer' ? () => printTestPage('receipt') : d.device_type === 'kitchen_printer' ? () => printTestPage('kitchen') : d.device_type === 'cash_drawer' ? kickDrawer : null
+      if (!run) { setSaid(`${labelDevice(d.device_type)}: this page cannot test it. Try it on the till.`); return }
+      const r = await run()
+      setSaid(r.ok ? 'Sent. Check that it came out.' : r.error ?? 'It did not work.')
+      if (r.trouble === 'none' || r.trouble === 'browser') return // nothing was tried
       await fetch(`/api/pos/hardware-devices/${id}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'test_print' }),
+        body: JSON.stringify({ action: d.device_type === 'cash_drawer' ? 'open_drawer' : 'test_print', success: r.ok, error: r.ok ? null : r.error }),
       })
       fetchDevices()
     } finally {
@@ -110,7 +120,9 @@ export default function HardwareDevicesPage() {
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+      <TillPrinterSettings />
+      {said && <p role="status" className="mb-4 text-sm">{said}</p>}
+      <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div>
           <h1 className="text-xl font-semibold text-[#1a1a16]">Hardware Devices</h1>
           <p className="text-xs text-[rgba(26,26,22,.45)] mt-0.5">Manage printers, cash drawers, scanners, and other POS peripherals.</p>
@@ -159,7 +171,7 @@ export default function HardwareDevicesPage() {
                         : <span className="text-xs text-[rgba(26,26,22,.4)]">Not tested</span>}
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <button onClick={() => testDevice(d.id)} disabled={testingId === d.id} className="text-xs text-[#8B5CF6] mr-3">
+                      <button onClick={() => testDevice(d)} disabled={testingId === d.id} className="text-xs text-[#8B5CF6] mr-3">
                         {testingId === d.id ? 'Testing…' : 'Test'}
                       </button>
                       <button onClick={() => setEditing(d)} className="text-xs text-[#8B5CF6] mr-3">Edit</button>

@@ -18,6 +18,7 @@ import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 import { stockVerdict } from '@/lib/aria/all-clear-verdict';
 import { useLook } from '@/lib/ui/look';
 import NextHome from './next/NextHome';
+import { MadeTodayCard } from '@/components/money/MadeTodayCard';
 
 interface Business { id: string; name: string; owner_name?: string; industry?: string; pos_enabled?: boolean | null; lat?: number | null; lng?: number | null; suburb?: string | null; city?: string | null; business_state?: string | null; timezone?: string | null; }
 interface Product  { id: string; name: string; stock_quantity: number; low_stock_threshold: number; track_stock?: boolean | null; track_inventory?: boolean | null; }
@@ -46,7 +47,7 @@ const QUICK_ACTIONS = [
 
 // M23 — the pulse and the chart show the same 15 venue days, so they share one answer.
 const SALES_15 = '/api/pos/reports?days=15';
-type SalesSeries = { daily?: DayTotal[] | null; today?: string | null };
+type SalesSeries = { daily?: DayTotal[] | null; today?: string | null; /** Only for a shop that closes after midnight. */ trading_day?: string };
 
 function PulseSkeleton() {
   return (
@@ -266,6 +267,9 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
       {/* ─── Customer-facing surfaces + What's new ───────────── */}
       <CustomerSurfaces />
 
+      {/* MS-MONEY — one honest figure for the day, with its sums. */}
+      <MadeTodayCard businessId={business.id} />
+
       {/* ─── Section 2: Live Business Pulse ──────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {pulseLoading ? (
@@ -275,7 +279,7 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
             {/* TODAY */}
             <div className="rounded-xl p-5" style={{ background: '#13131a', border: '1px solid rgba(255,255,255,0.07)' }}>
               <div className="flex items-center justify-between mb-2">
-                <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.55)]">Revenue today</p>
+                <p className="text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.55)]">Revenue today{series.data?.trading_day ? ` (${series.data.trading_day})` : ''}</p>
                 <TruthBadge grounding="verified" />
               </div>
               <div className="flex items-end gap-3 mb-1">

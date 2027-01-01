@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 import { runLater } from '@/lib/db/run-later'
 import { must } from '@/lib/db/saved'
+import { senderName } from '@/lib/brand/brand'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -116,7 +117,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }, { us
                 method: 'POST',
                 headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                  from: 'Aria <orders@ariaos.site>',
+                  from: senderName(bizName, 'Your order') + ' <orders@ariaos.site>',
                   to: [snap.customer_email],
                   subject: 'Your order ' + orderNum + ' is ready! 🎉',
                   html: '<p>Hi ' + firstName + ',</p><p>Your order <strong>' + orderNum + '</strong> at <strong>' + bizName + '</strong> is ready for collection!</p><p><a href="' + trackingUrl + '">Track your order &rarr;</a></p>',
@@ -131,7 +132,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }, { us
               method: 'POST',
               headers: { Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                from: 'Aria <orders@ariaos.site>',
+                from: senderName(bizName, 'Your order') + ' <orders@ariaos.site>',
                 to: [snap.customer_email],
                 subject: 'Your order ' + orderNum + ' is ready! 🎉',
                 html: '<p>Hi ' + firstName + ',</p><p>Your order <strong>' + orderNum + '</strong> at <strong>' + bizName + '</strong> is ready for collection!</p><p><a href="' + trackingUrl + '">Track your order &rarr;</a></p>',

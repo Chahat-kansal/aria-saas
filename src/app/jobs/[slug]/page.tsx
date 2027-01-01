@@ -14,7 +14,7 @@ type P = { params: Promise<{ slug: string }> | { slug: string } }
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const d = await publicJobs(decodeURIComponent((await params).slug))
   if (!d) return customerPageMetadata({ title: 'Jobs', description: 'There are no jobs at this address.', noindex: true })
-  return customerPageMetadata({ title: 'Jobs at ' + d.business.name, description: d.jobs.length ? `${d.jobs.map(j => j.title).join(', ')}. Apply on your phone.` : `${d.business.name} is not hiring right now.`, path: '/jobs/' + d.business.slug, image: d.business.logo_url, siteName: d.business.name })
+  return customerPageMetadata({ title: 'Jobs at ' + d.business.name, description: d.jobs.length ? `${d.jobs.map(j => j.title).join(', ')}. Apply on your phone.` : `${d.business.name} is not hiring right now.`, path: '/jobs/' + d.business.slug, image: d.business.logo_url, shop: d.business.slug, siteName: d.business.name })
 }
 const TYPE = { casual: 'PART_TIME', part_time: 'PART_TIME', full_time: 'FULL_TIME' }
 /** Only what is known goes in. No street or suburb on file means no markup, because a job with no place is not accepted. */

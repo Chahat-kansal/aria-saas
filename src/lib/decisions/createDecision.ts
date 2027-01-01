@@ -1,4 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { checkPromoDraft } from '@/lib/promotions/promo-check-load'
+import { isPromoKind } from '@/lib/promotions/promo-check'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { notifyOwner } from '@/lib/push/notifyOwner'
 import type { Domain } from '@/lib/owner-app/decisions'
@@ -160,6 +162,12 @@ export async function createDecision(params: CreateDecisionParams): Promise<stri
   // M11B — set together or not at all; the DB CHECK enforces it either way.
   if (plan_id !== null) row.plan_id = plan_id
   if (step_index !== null) row.step_index = step_index
+
+  // MB6 — a promotion waiting for a yes says what was checked, whoever drafted it. An Ask Aria plan was checked when it was drawn up.
+  if (status === 'pending' && isPromoKind(action_type ?? kind) && payload && payload.active !== false && !JSON.stringify(payload).includes('Checked: ')) {
+    const inner = (payload.payload && typeof payload.payload === 'object' ? payload.payload : payload) as Record<string, unknown>
+    row.description = [row.description, ...(await checkPromoDraft(business_id, { payload: inner })).says].filter(Boolean).join('\n')
+  }
 
   const { data: created, error } = await supabaseAdmin
     .from('aria_autopilot_actions')

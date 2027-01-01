@@ -154,7 +154,7 @@ export async function sendDailyDigests(
     // Unsubscribe header, checks the email_suppression list, and re-checks email_consent itself —
     // the same compliance machinery every other consent-gated send in this codebase already uses.
     const ok = await sendEmail(
-      { to: cust.email!, subject, html, from_name: 'Aria' },
+      { to: cust.email!, subject, html, from_name: businessName },
       { category: 'marketing', businessId, customerId: cust.id },
     )
     // If the send itself fails, the claim above still stands — today's slot is spent either way.

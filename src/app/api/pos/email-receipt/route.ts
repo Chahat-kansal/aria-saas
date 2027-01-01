@@ -3,6 +3,7 @@ export const runtime = 'nodejs'
 
 import { resolveTimezone } from '@/lib/date-au'
 import { buildInvoice, esc, mark, savedLines, TAXABLE_NOTE } from '@/lib/pos/invoice'
+import { emailLogo, senderName } from '@/lib/brand/brand'
 import { readSeller } from '@/lib/pos/seller'
 import { tenderLabel, tenderOf } from '@/lib/pos/tenders'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -65,6 +66,7 @@ async function _POST(req: Request) {
 <head><meta charset="utf-8"><title>Receipt ${receiptNum}</title></head>
 <body style="font-family:'Helvetica Neue',Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1a1a1a;">
   <div style="text-align:center;margin-bottom:24px;">
+    ${emailLogo(seller.logo)}
     <h1 style="font-size:20px;font-weight:700;margin:0;">${esc(seller.name || biz.name)}</h1>
     ${inv.abn ? `<p style="color:#666;margin:4px 0;font-size:13px;">ABN ${esc(inv.abn)}</p>` : ''}
     ${seller.address ? `<p style="color:#666;margin:4px 0;font-size:13px;">${esc(seller.address)}</p>` : ''}
@@ -96,7 +98,7 @@ async function _POST(req: Request) {
       method: 'POST',
       headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        from: `${biz.name} <aria@${process.env.RESEND_FROM_DOMAIN ?? 'resend.dev'}>`,
+        from: `${senderName(biz.name, 'Your receipt')} <aria@${process.env.RESEND_FROM_DOMAIN ?? 'resend.dev'}>`,
         to: email,
         subject: `Your receipt from ${biz.name} — #${receiptNum}`,
         html,

@@ -18,6 +18,8 @@ export function venueDailySeries(
   rows: Array<{ created_at: string; total_amount?: number | null }>,
   tz: string | null | undefined,
   fill?: { from: string; to: string },
+  /** Minutes past midnight the shop's day runs. */
+  over = 0,
 ): DayTotal[] {
   const byDay = new Map<string, DayTotal>()
   if (fill) {
@@ -25,7 +27,7 @@ export function venueDailySeries(
   }
   for (const r of rows) {
     if (!r.created_at) continue
-    const day = businessNow(tz, new Date(r.created_at)).date
+    const day = businessNow(tz, over ? new Date(Date.parse(r.created_at) - over * 60_000) : new Date(r.created_at)).date
     const cur = byDay.get(day) ?? { date: day, revenue: 0, count: 0 }
     cur.revenue += Number(r.total_amount ?? 0)
     cur.count += 1

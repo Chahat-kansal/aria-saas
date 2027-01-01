@@ -9,7 +9,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   if (!biz) return {}
   const m = customerPageMetadata({
     title: biz.name + ' on Aria Community', description: (biz.community_bio as string | null)?.slice(0, 160) || 'News, offers and reels from ' + biz.name + '.',
-    path: '/community/' + params.slug, image: (biz.community_cover_url as string | null) || (biz.logo_url as string | null), siteName: 'Aria Community',
+    path: '/community/' + params.slug, image: (biz.community_cover_url as string | null) || (biz.logo_url as string | null), shop: params.slug, siteName: 'Aria Community',
   })
   return { ...m, robots: { index: true, follow: true } }
 }

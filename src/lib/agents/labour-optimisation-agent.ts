@@ -1,3 +1,4 @@
+import { isOvernight, spanAt, type HoursRow } from '@/lib/trading-hours'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, formatLocalHour, toAESTStart } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -161,7 +162,7 @@ export class LabourOptimisationAgent extends BaseAgent {
       const minimumStaff = Number(cfg.minimum_staff ?? 1)
       const labourPctThreshold = Number(cfg.labour_pct_threshold ?? 38)
       const targetLabourPct = Number(cfg.target_labour_pct ?? 30)
-      const mayText = String(cfg.mode ?? 'suggest') === 'auto' && cfg.send_texts === true
+      const mayText = settings.mayAct && cfg.send_texts === true
 
       // STEP 1: the business and its people
       const { data: biz, error: bizErr } = await supabaseAdmin
@@ -217,6 +218,10 @@ export class LabourOptimisationAgent extends BaseAgent {
       // (salesPattern, the same reading the auto-built roster uses). It used to be the size of a typical single sale.
       const sales = await attempt('sales could not be read', () => loadSales(business_id, toAESTStart(addDaysYmd(today, -84), tz), null))
       const usual = sales ? salesPattern(sales, tz) : null
+      // A shop that closes after midnight sells at 1 am and at 8 pm and not between: its own opening hours say when it is quiet.
+      const hoursQ = await supabaseAdmin.from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', business_id)
+      if (hoursQ.error) note('opening hours could not be read', hoursQ.error.message)
+      const hourRows = (Array.isArray(hoursQ.data) ? hoursQ.data : []) as HoursRow[], lateHours = hourRows.some(isOvernight) ? hourRows : null
       const plan: HourPlan[] = []
       for (let d = 1; d <= 14; d++) {
         const date = addDaysYmd(today, d), noon = new Date(date + 'T12:00:00Z'), sunday0 = noon.getUTCDay(), known = !!usual && (usual.tradedDays[sunday0] ?? 0) >= 3
@@ -230,7 +235,7 @@ export class LabourOptimisationAgent extends BaseAgent {
           const holidayAdj = inHoliday ? ['cafe', 'retail', 'restaurant', 'bakery'].includes(industry) ? 20 : -10 : 0
           const base = known ? usual!.byDowHour[sunday0]?.[h] ?? 0 : null
           const adjusted = base === null ? null : base * Math.max(0, 1 + (weatherAdj + holidayAdj + eventAdj) / 100)
-          const quiet = known && (h < opens || h > shuts), required = quiet ? 0 : peopleNeeded(adjusted, minimumStaff, salesPerPersonHour)
+          const quiet = known && (lateHours ? !spanAt(lateHours, sunday0, h * 60) && !spanAt(lateHours, sunday0, h * 60 + 59) : h < opens || h > shuts), required = quiet ? 0 : peopleNeeded(adjusted, minimumStaff, salesPerPersonHour)
           plan.push({
             date, hour: h, base, adjusted, required: quiet ? null : required,   // people in before opening are setting up, not spare
             row: {

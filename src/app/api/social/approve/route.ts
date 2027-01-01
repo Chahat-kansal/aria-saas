@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
+import { connectionsOf, NOT_CHECKED, whyItCannotGo } from '@/lib/social/can-post'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, validateQuery } from '@/lib/api/validate'
@@ -48,14 +49,18 @@ async function _POST(req: Request) {
   // (cron/publish-scheduled) selects status='scheduled' AND approval_status='approved'. An approved
   // post WITH a time is therefore 'scheduled'; without one it stays 'approved'. The time may come
   // from this request or already be on the row (growth posts and suggestions are drafted with one).
-  let effectiveScheduledFor: string | null | undefined = scheduled_for;
-  if (scheduled_for === undefined) {
-    const { data: current, error: readErr } = await supabase.from('social_posts')
-      .select('scheduled_for').eq('id', post_id).eq('business_id', business_id).maybeSingle();
-    if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
-    effectiveScheduledFor = (current?.scheduled_for as string | null | undefined) ?? null;
+  const { data: current, error: readErr } = await supabase.from('social_posts')
+    .select('scheduled_for, platform, image_url, video_url').eq('id', post_id).eq('business_id', business_id).maybeSingle();
+  if (readErr) return NextResponse.json({ error: readErr.message }, { status: 500 });
+  const effectiveScheduledFor = scheduled_for === undefined ? (current?.scheduled_for as string | null | undefined) ?? null : scheduled_for;
+  if (effectiveScheduledFor) {
+    // M180 — said now, not when its time comes and it cannot go.
+    const conn = await connectionsOf(supabase, business_id);
+    if (conn.error) return NextResponse.json({ error: NOT_CHECKED }, { status: 500 });
+    const why = whyItCannotGo({ ...current, image_url: image_url ?? current?.image_url, platform: current?.platform }, conn.by.get(current?.platform as string));
+    if (why) return NextResponse.json({ error: why, not_ready: true }, { status: 409 });
+    updates.status = 'scheduled';
   }
-  if (effectiveScheduledFor) updates.status = 'scheduled';
 
   const { data: post, error } = await supabase.from('social_posts')
     .update(updates)

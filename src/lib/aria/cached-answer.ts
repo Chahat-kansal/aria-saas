@@ -28,10 +28,12 @@ function relativeTime(iso: string): string {
   return d + (d === 1 ? ' day ago' : ' days ago')
 }
 
-// Don't serve an answer that was itself a degraded/outage reply (no stale-of-stale).
+// Don't serve an answer that was itself a degraded/outage reply (no stale-of-stale). "thinking cap is off" is
+// today's wording (strategies/main.ts, degraded-answer.ts): it was missing here, so in an outage Aria quoted its own
+// apology as "your most recent answer", one layer deeper each time it was asked.
 function isUsableAnswer(a: string): boolean {
   if (!a || a.trim().length < 20) return false
-  return !/all ai providers|temporarily offline|briefly offline|briefly unavailable|providers are all|temporarily unavailable/i.test(a)
+  return !/thinking cap is off|all ai providers|temporarily offline|briefly offline|briefly unavailable|providers are all|temporarily unavailable/i.test(a)
 }
 
 /** Find the most recent successful answer to a question similar to `question` for this business,

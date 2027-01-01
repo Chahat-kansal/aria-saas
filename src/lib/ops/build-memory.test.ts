@@ -58,3 +58,9 @@ describe('BUILD-MEM-1 — the build fits in memory without a gate being switched
     expect(cfg.eslint?.ignoreDuringBuilds).toBe(false)
   })
 })
+
+describe('BUILD-MEM-3 — a build does not pack webpack\'s cache to disk, dev still does', () => {
+  const run = (dev: boolean) => (cfg as unknown as { webpack: (c: object, o: object) => { cache: { type: string } } })
+    .webpack({ cache: { type: 'filesystem' }, resolve: { alias: {} }, module: { rules: [] } }, { dev, isServer: true }).cache.type
+  it('build: memory, dev: filesystem', () => { expect(run(false)).toBe('memory'); expect(run(true)).toBe('filesystem') })
+})

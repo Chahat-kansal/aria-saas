@@ -5,6 +5,7 @@
  * and say "Earns N loyalty points" whatever the venue's programme was.
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { takesCards } from '@/lib/payments/shop-stripe'
 import { DEFAULT_READY_MINUTES } from './verify-order'
 
 export type PublicOrdering = {
@@ -17,6 +18,8 @@ export type PublicOrdering = {
   note: string | null
   /** The venue's own PayID, only when the owner has entered one. */
   payId: { id: string; name: string | null } | null
+  /** MS-MONEY (M93d) — the shop's own Stripe account is connected. Without it, orders are paid at the shop. */
+  cardPay: boolean
   /** 0 = say nothing about points (programme off, or it runs on stamps). */
   pointsPerDollar: number
 }
@@ -30,6 +33,7 @@ export function toPublicOrdering(
   row: OrderingRow | null,
   loyalty: { program_enabled: boolean | null; program_type: string | null; points_per_dollar: number | string | null } | null,
   note: string | null,
+  cardPay = false,
 ): PublicOrdering {
   const s = (row?.settings ?? {}) as { payid?: unknown; payid_name?: unknown }
   const payid = typeof s.payid === 'string' ? s.payid.trim().slice(0, 120) : ''
@@ -43,21 +47,23 @@ export function toPublicOrdering(
     readyMinutes: Number(row?.prep_time_minutes) > 0 ? Number(row?.prep_time_minutes) : DEFAULT_READY_MINUTES,
     note: note?.trim() || null,
     payId: payid ? { id: payid, name: typeof s.payid_name === 'string' && s.payid_name.trim() ? s.payid_name.trim().slice(0, 80) : null } : null,
+    cardPay,
     pointsPerDollar: Number.isFinite(points) && points > 0 ? points : 0,
   }
 }
 
 export async function loadPublicOrdering(businessId: string): Promise<PublicOrdering> {
-  const [set, loy, out] = await Promise.all([
+  const [set, loy, out, cards] = await Promise.all([
     supabaseAdmin.from('pos_online_settings')
       .select('enabled, accept_orders, pickup_enabled, delivery_enabled, delivery_fee, min_order_amount, prep_time_minutes, settings')
       .eq('business_id', businessId).maybeSingle(),
     supabaseAdmin.from('pos_loyalty_config').select('program_enabled, program_type, points_per_dollar').eq('business_id', businessId).maybeSingle(),
     supabaseAdmin.from('pos_outlets').select('online_ordering_note').eq('business_id', businessId).eq('is_active', true)
       .order('is_default', { ascending: false }).limit(1).maybeSingle(),
+    takesCards(businessId),
   ])
   for (const [what, r] of [['settings', set], ['loyalty', loy], ['outlet', out]] as const) if (r.error) console.error(`[public-ordering] ${what} read failed:`, r.error.message)
-  return toPublicOrdering(set.data as OrderingRow | null, loy.data, (out.data?.online_ordering_note as string | null) ?? null)
+  return toPublicOrdering(set.data as OrderingRow | null, loy.data, (out.data?.online_ordering_note as string | null) ?? null, cards)
 }
 
 /** pos_online_settings is what every public page and the order route read. The owner's other switches save here too. */

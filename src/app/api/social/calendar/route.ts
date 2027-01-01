@@ -5,6 +5,7 @@ export const maxDuration = 60
 import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { shopTime } from '@/lib/social/post-time'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getUpcomingHolidays } from '@/lib/external-apis'
@@ -30,7 +31,8 @@ async function _POST(req: Request) {
   const { business_id, month, platforms, posts_per_week = 3 } = parsed.data
   if (!business_id || !month) return NextResponse.json({ error: 'business_id and month required' }, { status: 400 })
 
-  const { data: biz } = await supabase.from('businesses').select('id,name,industry,city').eq('id', business_id).eq('user_id', user.id).maybeSingle()
+  const { data: biz, error: bizErr } = await supabase.from('businesses').select('id,name,industry,city,timezone').eq('id', business_id).eq('user_id', user.id).maybeSingle()
+  if (bizErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   // Server-side guard: only connected platforms generate calendar posts (token-spend protection).
@@ -158,7 +160,7 @@ Generate ${Math.min(postDates.length, 16)} posts spread across the month. Mix to
       media_id: mediaId,
       aria_reasoning: p.why,
       industry_context: p.image_concept,
-      scheduled_for: `${p.date}T${p.best_time || '09:00'}:00`,
+      scheduled_for: shopTime(String(p.date), typeof p.best_time === 'string' ? p.best_time : null, biz.timezone),
       content_calendar_month: month,
     }).select().single()
 

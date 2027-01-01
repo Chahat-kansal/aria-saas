@@ -5,8 +5,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 // referrals, reward-rules, tier-perks, lifecycle — all land in pos_loyalty_transactions). Every signal is
 // computed from REAL ledger / referral / customer data. Detections only WRITE a flag for owner review
 // (resolved=false) — they NEVER silently block. De-dupe: an unresolved flag of the same (customer,type)
-// is never re-created, so re-running a scan is idempotent. Optional auto-hold (owner-enabled) only
-// annotates details.auto_held — it does not block redemption here.
+// is never re-created, so re-running a scan is idempotent. Optional auto-hold (owner-enabled)
+// annotates details.auto_held here; hold.ts is what stops the points being spent while a flag is open.
 
 interface Candidate { customer_id: string; flag_type: string; details: Record<string, unknown> }
 

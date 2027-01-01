@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { useParams } from 'next/navigation'
+import { AgeAsk, ageNeeded, type AgeNeeded } from '@/components/licence/AgeAsk'
 import { ItemLetter } from '@/components/public/ItemPicture'
 import { useBackCloses } from '@/components/public/useBackCloses'
 import { basketKey, basketLines } from '@/lib/ordering/store-basket'
@@ -9,7 +10,7 @@ import type { MenuModifierGroup } from '@/lib/ordering/modifier-groups'
 // WIRE-6 — public storefront. Reads canonical pos_online_settings (by slug) + pos_products menu,
 // themed; pickup/delivery per settings; min-order enforced; checkout → /api/public/place-order.
 interface Product { id: string; name: string; price: number; category: string | null; image_url: string | null; sold_out?: boolean; options?: MenuModifierGroup[] }
-interface Store { logo_url?: string | null; food?: boolean; business_slug: string; description: string | null; opening: string | null; business_id: string; store_name: string; slug: string; accept_orders: boolean; delivery_enabled: boolean; pickup_enabled: boolean; min_order_amount: number; delivery_fee: number; prep_time_minutes: number | null; theme: string | null }
+interface Store { logo_url?: string | null; food?: boolean; business_slug: string; description: string | null; opening: string | null; /** M224 — why alcohol is not listed just now. */ alcohol_note?: string | null; business_id: string; store_name: string; slug: string; accept_orders: boolean; delivery_enabled: boolean; pickup_enabled: boolean; min_order_amount: number; delivery_fee: number; prep_time_minutes: number | null; theme: string | null }
 
 const money = (n: number) => '$' + n.toFixed(2)
 
@@ -24,6 +25,8 @@ export default function StorefrontPage() {
   const [failed, setFailed] = useState(false)
   const [tries, setTries] = useState(0)
   const [open, setOpen] = useState(false)
+  // M222 — 18+ goods: asked when the shop says so. Kept in this page only.
+  const [age, setAge] = useState<AgeNeeded | null>(null), [birth, setBirth] = useState('')
   const [find, setFind] = useState('')
   useBackCloses(open, () => setOpen(false))
   /** The product whose size, milk or extras are being chosen. This page used to take the order without asking. */
@@ -32,6 +35,7 @@ export default function StorefrontPage() {
   const missing = choosing?.options?.find(g => g.required && !picks[g.id]?.length)
   const add = (p: Product) => { if (p.options?.length) { setPicks({}); setChoosing(p) } else setQty(p.id, 1) }
   const [cart, setCart] = useState<Record<string, number>>({})
+  useEffect(() => setAge(null), [cart])
   const [fulfillment, setFulfillment] = useState<'pickup' | 'delivery'>('pickup')
   const [form, setForm] = useState({ customer_name: '', customer_phone: '', customer_email: '', notes: '', delivery_address: '' })
   const [placing, setPlacing] = useState(false)
@@ -90,10 +94,12 @@ export default function StorefrontPage() {
     try {
       const r = await fetch(`/api/public/place-order/${store!.business_id}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ customer_name: form.customer_name, customer_phone: form.customer_phone || undefined, customer_email: form.customer_email || undefined, items: itemsArr.map(({ key: _key, ...i }) => i), notes: form.notes || undefined, fulfillment_type: fulfillment, delivery_address: fulfillment === 'delivery' ? form.delivery_address.trim() : undefined, source: 'storefront' }),
+        body: JSON.stringify({ customer_name: form.customer_name, customer_phone: form.customer_phone || undefined, customer_email: form.customer_email || undefined, items: itemsArr.map(({ key: _key, ...i }) => i), notes: form.notes || undefined, ...(age && birth ? { date_of_birth: birth } : {}), fulfillment_type: fulfillment, delivery_address: fulfillment === 'delivery' ? form.delivery_address.trim() : undefined, source: 'storefront' }),
       })
       const d = await r.json()
       if (r.status === 401) { setNeedsSignIn(true); return }
+      const need = ageNeeded(d)
+      if (need) { setAge(need); setErr(birth ? d.error : ''); return }
       if (!r.ok) throw new Error(d.error ?? 'Order failed')
       try { sessionStorage.removeItem(CART_KEY) } catch { /* private mode */ }
       setCart({})
@@ -134,6 +140,7 @@ export default function StorefrontPage() {
           <p style={{ opacity: .92, fontSize: 14, marginTop: 4 }}>{store.accept_orders ? 'Order online' : 'Not taking online orders right now'}{store.accept_orders && store.prep_time_minutes ? ` · ready in about ${store.prep_time_minutes} min` : ''}</p>
           {store.description && <p style={{ opacity: .9, fontSize: 14, margin: '10px 0 0', lineHeight: 1.45 }}>{store.description}</p>}
           {store.opening && <p style={{ fontSize: 13, fontWeight: 700, margin: '10px 0 0' }}>{store.opening}</p>}
+          {store.alcohol_note && <p style={{ fontSize: 15, margin: '10px 0 0', lineHeight: 1.45 }}>{store.alcohol_note}</p>}
         </div>
       </header>
 
@@ -246,6 +253,7 @@ export default function StorefrontPage() {
             <p style={{ display: 'flex', justifyContent: 'space-between', fontSize: 17, fontWeight: 700, margin: '0 0 4px' }}><span>Total</span><span>{money(total)}</span></p>
             <p style={{ fontSize: 13, color: '#4b5a52', margin: '0 0 12px' }}>{`You pay when you ${fulfillment === 'delivery' ? 'receive it' : 'pick it up'}.`}</p>
             {store.opening && <p style={{ color: '#8a4b06', fontSize: 14, margin: '0 0 12px' }}>{store.opening}. The shop will see your order when it opens.</p>}
+            {age && <AgeAsk need={age} value={birth} onChange={v => { setBirth(v); setErr('') }} delivery={fulfillment === 'delivery'} />}
             {err && <p role="alert" style={{ color: '#b3261e', fontSize: 14, margin: '0 0 12px', lineHeight: 1.45 }}>{err}</p>}
             {belowMin && <p style={{ color: '#8a4b06', fontSize: 14, margin: '0 0 12px' }}>Add {money(minOrder - subtotal)} more to reach the {money(minOrder)} minimum.</p>}
             {needsSignIn && (
@@ -253,7 +261,7 @@ export default function StorefrontPage() {
                 Confirm your mobile to order. Your order is saved.
               </a>
             )}
-            <button onClick={checkout} disabled={placing || belowMin || count === 0} style={{ width: '100%', minHeight: 54, borderRadius: 12, border: 'none', background: theme, color: '#fff', fontWeight: 700, fontSize: 16, cursor: placing || belowMin || count === 0 ? 'not-allowed' : 'pointer', opacity: placing || belowMin || count === 0 ? .6 : 1, fontFamily: 'inherit' }}>
+            <button onClick={checkout} disabled={placing || belowMin || count === 0 || (age !== null && !birth)} style={{ width: '100%', minHeight: 54, borderRadius: 12, border: 'none', background: theme, color: '#fff', fontWeight: 700, fontSize: 16, cursor: placing || belowMin || count === 0 ? 'not-allowed' : 'pointer', opacity: placing || belowMin || count === 0 ? .6 : 1, fontFamily: 'inherit' }}>
               {placing ? 'Placing…' : `Place ${fulfillment} order · ${money(total)}`}
             </button>
           </div>

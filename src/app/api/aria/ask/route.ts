@@ -122,6 +122,8 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
     depth = parseAnswerDepth(formData.get('depth'))
     webMode = formData.get('web_search') === 'true'
     try { mentions = parseMentions(JSON.parse(String(formData.get('mentions') ?? '[]'))) } catch { mentions = [] /* an unreadable field is no mentions — never a refused turn */ }
+    // MS-BRAND — a question about a sale can have a file with it.
+    if (extras && formData.get('page_context')) { try { extras.page = JSON.parse(String(formData.get('page_context'))) } catch { /* unreadable is none */ } }
     if (extras && formData.get('goal_id')) extras.goalId = String(formData.get('goal_id'))
     if (extras && formData.get('memory_off') === 'true') extras.memoryOff = true
 

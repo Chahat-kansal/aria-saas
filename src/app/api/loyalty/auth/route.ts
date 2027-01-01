@@ -7,7 +7,9 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { requireTurnstile } from '@/lib/security/turnstile'
+import { readProgram } from '@/lib/loyalty/program-name'
 import { sendEmail, sendSMS } from '@/lib/external-apis'
+import { esc } from '@/lib/pos/invoice'
 import { normalisePhone } from '@/lib/clicksend'
 import {
   genOtp, hashOtp, hashPin, verifyPin, isValidPin, normaliseEmail,
@@ -72,9 +74,22 @@ async function ensureIdentityByEmail(email: string): Promise<IdentityRow> {
   return ensureIdentityBy({ kind: 'email', value: email })
 }
 
-function codeEmailHtml(code: string): string {
+/** One name on every shop's codes: the shop whose page this is, else the only shop they belong to. Signing in to the page for every shop at once keeps the name on that page. */
+async function programFor(businessParam: unknown, identityId: string): Promise<string> {
+  let bid = typeof businessParam === 'string' && businessParam ? await resolveBusinessId(supabaseAdmin, businessParam) : null
+  if (!bid) {
+    const { data, error } = await supabaseAdmin.from('pos_customers').select('business_id').eq('loyalty_identity_id', identityId).is('deleted_at', null).limit(20)
+    if (error) console.error('[loyalty/auth] memberships unread:', error.message)
+    const shops = new Set((data ?? []).map(r => String(r.business_id)))
+    if (shops.size === 1) bid = [...shops][0]
+  }
+  const name = (bid ? (await readProgram(supabaseAdmin, bid))?.program : null) ?? 'Aria Rewards'
+  return name.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 60)
+}
+
+function codeEmailHtml(code: string, program: string): string {
   return `<div style="font-family:Outfit,system-ui,sans-serif;max-width:440px;margin:0 auto;padding:24px;color:#0a0a0a">
-    <h2 style="font-family:Cormorant,Georgia,serif;font-style:italic;margin:0 0 8px">Aria Rewards</h2>
+    <h2 style="font-family:Cormorant,Georgia,serif;font-style:italic;margin:0 0 8px">${esc(program)}</h2>
     <p style="font-size:15px;color:#555;margin:0 0 16px">Here is your one-time code to sign in to your rewards:</p>
     <div style="font-size:34px;font-weight:800;letter-spacing:8px;text-align:center;padding:16px;border:1.5px solid #0a0a0a;border-radius:14px;background:#fafafa">${code}</div>
     <p style="font-size:12px;color:#888;margin:16px 0 0">This code expires in 10 minutes. If you didn't request it, you can ignore this email.</p>
@@ -155,10 +170,11 @@ export async function POST(req: Request) {
       otp_hash: hashOtp(code), otp_expires_at: new Date(Date.now() + OTP_TTL_MS).toISOString(),
       otp_attempts: 0, updated_at: new Date().toISOString(),
     }).eq('id', identity.id), 'loyalty_identity update')
+    const program = await programFor(body.business_id, identity.id)
     // Await the send so a provider failure surfaces; it's a SYSTEM error for ANY identifier (no enumeration).
     const sent = idf.kind === 'phone'
-      ? await sendSMS(idf.value, `Your Aria Rewards code is ${code}. Expires in 10 minutes.`)
-      : await sendEmail({ to: idf.value, subject: 'Your Aria Rewards code', html: codeEmailHtml(code), from_name: 'Aria Rewards' }, { category: 'transactional' })
+      ? await sendSMS(idf.value, `Your ${program} code is ${code}. Expires in 10 minutes.`)
+      : await sendEmail({ to: idf.value, subject: `Your ${program} code`, html: codeEmailHtml(code, program), from_name: program }, { category: 'transactional' })
     if (!sent) return NextResponse.json({ error: 'We couldn’t send your code right now. Please try again in a moment.' }, { status: 502 })
     return NextResponse.json({ ok: true })
   }

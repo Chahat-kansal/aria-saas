@@ -17,7 +17,7 @@ on:
 
 jobs:
   check-live:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # A real model call plus a production build. Generous, because a timeout that kills a healthy
     # run teaches people to ignore the result.
     timeout-minutes: 45

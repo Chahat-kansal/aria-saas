@@ -3,7 +3,7 @@ import { must } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { addOrderLine, pickWritable, PURCHASE_ORDER_LINE_WRITABLE } from '@/lib/orders/queries'
+import { addOrderLine, inUnits, pickWritable, PURCHASE_ORDER_LINE_WRITABLE } from '@/lib/orders/queries'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
 
@@ -83,10 +83,24 @@ async function _PATCH(req: NextRequest, { params }: Params) {
   const parsed = await validateBody(req, LinesPatchBody)
   if ('error' in parsed) return parsed.error
   const { lines } = parsed.data
+  // M116 — a changed number of cases or price changes the units and the cost of one with it.
+  const FIGURES = ['quantity_cases', 'quantity_items', 'unit', 'confirmed_price', 'last_purchase_price']
+  const changed = (lines ?? []).filter((l: any) => l.id && FIGURES.some(k => k in l))
+  const { data: before, error: beforeErr } = changed.length
+    ? await supabase.from('pos_purchase_order_lines').select('id, product_id, ' + FIGURES.join(', ')).eq('order_id', id).eq('business_id', bid).in('id', changed.map((l: any) => l.id))
+    : { data: [], error: null }
+  if (beforeErr) return NextResponse.json({ error: beforeErr.message }, { status: 500 })
+  const figures = new Map<string, Record<string, unknown>>()
+  for (const b of (before ?? []) as unknown as Array<Record<string, unknown>>) {
+    const l = changed.find((x: any) => x.id === b.id) as Record<string, unknown>
+    const done = await inUnits(supabase, bid, { ...b, ...pickWritable(l, FIGURES) }, l.case_size)
+    // With no case size known there is no answer in units: an old one must not stay on the line.
+    figures.set(String(b.id), { quantity: done.quantity ?? null, unit_cost: done.unit_cost ?? null, total_cost: done.total_cost ?? null })
+  }
   const results = await Promise.all(
     (lines ?? []).map((line: any) =>
       supabase.from('pos_purchase_order_lines')
-        .update({ ...pickWritable(line, PURCHASE_ORDER_LINE_WRITABLE), updated_at: new Date().toISOString() })
+        .update({ ...pickWritable(line, PURCHASE_ORDER_LINE_WRITABLE), ...(figures.get(String(line.id)) ?? {}), updated_at: new Date().toISOString() })
         .eq('id', line.id).eq('business_id', bid).eq('order_id', id)
         .select().single()
     )

@@ -25,7 +25,7 @@ describe('nothing goes without the number', () => {
   it('every sender asks for it, and none caps the list', () => {
     for (const f of ['marketing/campaigns/[id]/send', 'customers/winback/launch', 'aria/nps', 'aria/marketing-campaigns']) {
       const s = readFileSync(`src/app/api/${f}/route.ts`, 'utf8')
-      expect(s, f).toMatch(/notConfirmed\((body|parsed\.data)\.confirm_count, people\.length\)/); expect(s, f).toContain('textMany('); expect(s, f).not.toMatch(/\.limit\((200|500)\)\n\s+(if \(custErr|customers)/)
+      expect(s, f).toMatch(/notConfirmed\((body|parsed\.data)\.confirm_count, people\.length\)/); expect(s, f).toMatch(/textMany\(|runCampaign\(/); expect(s, f).not.toMatch(/\.limit\((200|500)\)\n\s+(if \(custErr|customers)/)
     }
   })
 })

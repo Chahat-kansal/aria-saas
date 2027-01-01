@@ -9,7 +9,7 @@ import { getRevenueByDay, getRevenueForWindow } from '@/lib/aria/revenue-snapsho
 import { allRows } from '@/lib/pos/read-all'
 import { sumSales } from '@/lib/pos/revenue'
 import { listBills } from '@/lib/pos/open-bills'
-import { DAY_NAMES, normaliseTime } from '@/lib/trading-hours'
+import { DAY_NAMES, daySpan } from '@/lib/trading-hours'
 import { unusual, wagesOn } from './shift-live'
 import { bookingsOn, peopleOnClock, readParts, rosteredOn, runningLow, type Part, type Phase } from './shift-parts'
 
@@ -43,7 +43,6 @@ export interface ShiftView {
 }
 
 export const TABLE_MISSING = new Set(['42P01', 'PGRST205'])
-const hourOf = (t: string | null | undefined) => { const n = normaliseTime(t); return n ? Number(n.slice(0, 2)) + Number(n.slice(3, 5)) / 60 : null }
 const dayOfWeek = (ymd: string) => new Date(ymd + 'T12:00:00Z').getUTCDay()
 
 /** The usual day: the last four of the same weekday that had any sales, averaged hour by hour. */
@@ -81,11 +80,11 @@ export async function readShift(db: SupabaseClient, businessId: string): Promise
   if (hoursRes.error) console.error('[canopy] opening hours not read:', hoursRes.error.message)
   if (tills.error) throw new Error(tills.error.message)
   if (last.error) console.error('[canopy] last float not read:', last.error.message)
-  const o = hoursRes.data?.is_closed ? null : hourOf(hoursRes.data?.open_time as string), cl = hoursRes.data?.is_closed ? null : hourOf(hoursRes.data?.close_time as string)
+  const open = daySpan(hoursRes.data)
   const day = days?.find(d => d.date === date), usual = days ? usualHours(days, date) : null, wall = toAESTWallClock(new Date().toISOString(), tz)
   return {
     business: { id: businessId, name: biz.data.name as string, industry: biz.data.industry as string | null }, date, phase, ready, shift: row, overdue: phase === 'running' && date < today,
-    hours: o !== null && cl !== null ? { open: o, close: cl > o ? cl : cl + 24 } : null,
+    hours: open ? { open: open.open / 60, close: open.close / 60 } : null,
     now_hour: wall.getUTCHours() + wall.getUTCMinutes() / 60,
     sales: days && usual ? { total: day?.revenue ?? 0, count: day?.transaction_count ?? 0, by_hour: day?.by_hour ?? {}, usual_by_hour: usual.by_hour, usual_days: usual.days, usual_total: usual.total } : null,
     parts,

@@ -1,6 +1,7 @@
 'use client';
 import { formatAuDate } from '@/lib/date-au'
 import { saveFetch } from '@/lib/api/save-fetch'
+import { EmailBills } from '@/components/inventory/EmailBills'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { useBusinessContext } from '@/components/providers/BusinessProvider';
@@ -27,6 +28,9 @@ interface ScanResult {
   invoice_total_aud: number | null;
   line_count: number;
   bill_check?: { message: string; warn: boolean; dock: string; bank: string } | null;
+  same_bill?: { message: string };
+  /** MS-MONEY (V6) — it came by email: which one, and what is odd about it. */
+  email_bill_id?: string; flags?: string[]; from?: string;
   error?: string;
 }
 
@@ -112,6 +116,16 @@ export default function ReceiptScanPage() {
         return;
       }
 
+      show(data);
+    } catch (err: any) {
+      clearInterval(tick);
+      setError(err.message ?? 'Scan failed');
+      setState('upload');
+    }
+  }, [business?.id]);
+
+  /** One review for every bill, photographed or emailed. */
+  function show(data: ScanResult) {
       setScanResult(data);
       const initChecked: Record<number, boolean> = {};
       const initStocks: Record<number, number> = {};
@@ -125,12 +139,7 @@ export default function ReceiptScanPage() {
       setNewStocks(initStocks);
       setAddAsNew(initAddNew);
       setState('review');
-    } catch (err: any) {
-      clearInterval(tick);
-      setError(err.message ?? 'Scan failed');
-      setState('upload');
-    }
-  }, [business?.id]);
+  }
 
   function handleFiles(files: FileList | null) {
     if (!files?.length) return;
@@ -169,6 +178,7 @@ export default function ReceiptScanPage() {
     const payload = [...updates, ...newProducts];
 
     if (payload.length === 0) {
+      await doneWithEmail();
       setState('confirmed');
       setUpdatedCount(0);
       setCreatedCount(0);
@@ -184,8 +194,14 @@ export default function ReceiptScanPage() {
     const data = await res.json();
     setUpdatedCount(data.updated ?? 0);
     setCreatedCount(data.created ?? 0);
+    if (res.ok) await doneWithEmail();
     setState('confirmed');
     setConfirming(false);
+  }
+
+  /** An emailed bill leaves the waiting list once somebody has dealt with it. */
+  async function doneWithEmail() {
+    if (business?.id && scanResult?.email_bill_id) await saveFetch('/api/inventory/email-bills', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, id: scanResult.email_bill_id, action: 'done' }) });
   }
 
   function reset() {
@@ -218,6 +234,7 @@ export default function ReceiptScanPage() {
           {error && (
             <div className="mb-4 px-4 py-3 rounded-xl text-sm bg-red-900/20 text-red-400 border border-red-900/30">{error}</div>
           )}
+          {business?.id && <EmailBills<ScanResult> businessId={business.id} onOpen={r => { setError(''); setPreview(null); show(r); }} />}
           <div
             className="border-2 border-dashed rounded-2xl p-16 text-center cursor-pointer transition-all"
             style={{ borderColor: dragOver ? '#1D9E75' : 'rgba(255,255,255,0.1)', background: dragOver ? 'rgba(29,158,117,0.05)' : '#13131a' }}
@@ -272,6 +289,10 @@ export default function ReceiptScanPage() {
             </div>
             {preview && <img src={preview} alt="" className="w-12 h-12 object-cover rounded-lg opacity-60" />}
           </div>
+
+          {[...(scanResult.same_bill ? [scanResult.same_bill.message] : []), ...(scanResult.flags ?? [])].map(f => (
+            <p key={f} role="alert" className="rounded-xl p-4 mb-4 text-sm" style={{ lineHeight: 1.5, color: '#FCA5A5', background: 'rgba(239,68,68,0.10)', border: '1px solid rgba(239,68,68,0.35)' }}>{f}</p>
+          ))}
 
           {/* GAPS-1 — the bill against the delivery, and its bank details against the last one. */}
           {scanResult.bill_check && (

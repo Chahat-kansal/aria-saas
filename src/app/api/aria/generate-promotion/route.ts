@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
 
+import { checkPromoDraft } from '@/lib/promotions/promo-check-load'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { parseLLMJsonOr } from '@/lib/ai-json';
@@ -87,7 +88,7 @@ Return JSON:
     promo.offer_text = await guardField(promo.offer_text, 'generate-promotion:offer');
     promo.sms_message = await guardField(promo.sms_message, 'generate-promotion:sms');
     try { await supabaseAdmin.from('aria_promotions').insert({ business_id, promotion_name: promo.promotion_name, offer_text: promo.offer_text, sms_message: promo.sms_message, target_day: context?.slowest_day ?? null, status: 'generated' }) } catch (e) { console.error('[non-fatal]', e) }
-    return NextResponse.json(promo);
+    return NextResponse.json({ ...promo, check: await checkPromoDraft(business_id, { text: promo.offer_text ?? '' }) });
   } catch {
     const fallback = {
       promotion_name: 'Slow Day Special',
@@ -97,7 +98,7 @@ Return JSON:
       rationale: 'Incentivise visits on your slowest day with a compelling discount.',
     };
     try { await supabaseAdmin.from('aria_promotions').insert({ business_id, promotion_name: fallback.promotion_name, offer_text: fallback.offer_text, sms_message: fallback.sms_message, target_day: context?.slowest_day ?? null, status: 'generated' }) } catch (e) { console.error('[non-fatal]', e) }
-    return NextResponse.json(fallback);
+    return NextResponse.json({ ...fallback, check: await checkPromoDraft(business_id, { text: fallback.offer_text }) });
   }
 }
 

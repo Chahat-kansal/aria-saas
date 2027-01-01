@@ -2,12 +2,14 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import { caseSize, lineCost, unitCostOf, unitsOrdered } from '@/lib/orders/case-lines'
 import { Plus, X, ArrowLeft, Package, Loader2 } from 'lucide-react'
 
 interface Product {
   id: string; name: string; sku: string | null; price: number;
   stock_quantity: number | null; track_stock: boolean; is_active: boolean;
   image_url: string | null; barcode: string | null;
+  unit?: string | null; purchase_uom?: string | null; purchase_uom_qty?: number | string | null;
   pos_outlet_inventory?: { items_on_hand: number; cases_reorder_amount: number; last_case_cost: number | null }[];
   pos_product_suppliers?: { pos_suppliers: { name: string } | null; is_primary?: boolean }[];
 }
@@ -20,6 +22,8 @@ interface DraftLine {
   open_market_low: number | null; open_market_high: number | null; open_market_source: string | null
   market_loading: boolean; sort_order: number
   is_estimated_cost?: boolean
+  /** Typed here when the item has no case size on file. */
+  case_size?: number | null
 }
 
 const V = 'var(--violet)'
@@ -147,10 +151,15 @@ export default function OrderBuilderPage() {
   function removeLine(productId: string) { setDraft(prev => prev.filter(l => l.product_id !== productId)) }
   function updateLine(productId: string, k: keyof DraftLine, v: any) { setDraft(prev => prev.map(l => l.product_id === productId ? { ...l, [k]: v } : l)) }
 
-  const grandTotal = draft.reduce((s, l) => s + (l.quantity_cases * (l.confirmed_price ?? l.last_purchase_price ?? 0)), 0)
+  // M116 — stock and cost are kept in single units, so a case needs a size.
+  const onFile = (id: string) => caseSize(products.find(p => p.id === id))
+  const sizeOf = (l: DraftLine) => onFile(l.product_id) ?? (l.case_size && l.case_size > 0 ? l.case_size : null)
+  const noSize = draft.filter(l => l.quantity_cases > 0 && !sizeOf(l))
+  const grandTotal = draft.reduce((s, l) => s + (lineCost(l, sizeOf(l)) ?? 0), 0)
   const grandTotalIsEstimated = draft.some(l => !l.confirmed_price && !l.open_market_low)
 
   async function saveDraft(andNavigate = false) {
+    if (andNavigate && noSize.length) { setToast(`Type how many are in a case for ${noSize[0].product_name}`); return }
     setSaving(true)
     try {
       let orderId = savedOrderId
@@ -312,7 +321,8 @@ export default function OrderBuilderPage() {
               <div key={supplier} style={{ marginBottom: 16 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 8 }}>{supplier}</div>
                 {lines.map(line => {
-                  const lineTotal = line.quantity_cases * (line.confirmed_price ?? line.last_purchase_price ?? 0)
+                  const lineTotal = lineCost(line, sizeOf(line)) ?? 0
+                  const units = unitsOrdered(line, sizeOf(line)), one = unitCostOf(line, sizeOf(line))
                   const lineIsEstimated = !line.confirmed_price && !line.open_market_low
                   return (
                     <div key={line.product_id} style={{ background: 'var(--bg-surface)', borderRadius: 10, padding: 12, marginBottom: 8, position: 'relative' }}>
@@ -335,6 +345,16 @@ export default function OrderBuilderPage() {
                             onChange={e => updateLine(line.product_id, 'quantity_items', parseInt(e.target.value) || 0)} />
                         </div>
                       </div>
+                      {line.quantity_cases > 0 && onFile(line.product_id) == null && (
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 8, color: 'var(--text-primary)' }}>
+                          How many in a case?
+                          <input type="number" min="1" inputMode="numeric" style={{ ...inp, width: 80, minHeight: 40, fontSize: 16 }} value={line.case_size ?? ''}
+                            onChange={e => updateLine(line.product_id, 'case_size', parseInt(e.target.value) || null)} />
+                        </label>
+                      )}
+                      {line.quantity_cases > 0 && units.ok && (
+                        <div style={{ fontSize: 13, marginBottom: 8, color: 'var(--text-secondary)' }}>{`${units.units} single items in all`}{one != null ? `, $${one.toFixed(2)} each` : ''}</div>
+                      )}
                       {/* Prices */}
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12 }}>
                         {line.last_purchase_price != null && (

@@ -66,7 +66,7 @@ export default function CashierReportPage() {
       />
       <div style={{ padding: '0 24px 24px' }}>
         <AriaInsightCard bullets={insight ?? undefined} loading={loading} />
-        <ReportTable columns={columns} rows={rows} loading={loading} totalsRow={totals} emptyIcon="👤" emptyMessage="No cashier data for this period." />
+        <ReportTable ask={{ report: 'cashier report, ' + rangeYmd(range.from) + ' to ' + rangeYmd(range.to) }} columns={columns} rows={rows} loading={loading} totalsRow={totals} emptyIcon="👤" emptyMessage="No cashier data for this period." />
 
         {/* Per-cashier sparklines */}
         {rows.length > 0 && (

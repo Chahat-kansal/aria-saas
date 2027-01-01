@@ -7,10 +7,13 @@ import { allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { runLater } from '@/lib/db/run-later'
-import Stripe from 'stripe'
 import { createClient } from '@/lib/supabase-fresh'
+import { businessToday } from '@/lib/date-au'
+import { isAlcohol, outsideHours, readAlcoholHours } from '@/lib/licence/alcohol'
+import { is18, lines18 } from '@/lib/licence/age'
+import { recordRefusal } from '@/lib/licence/age-store'
 
-const stripeOrders = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2024-06-20' })
+import { shopAccount, stripe } from '@/lib/payments/shop-stripe'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { isUnnamed } from '@/lib/loyalty/unnamed'
 import { linkOrCreateMembership } from '@/lib/loyalty/membership'
@@ -64,13 +67,25 @@ export async function POST(req: Request, { params }: { params: { business_id: st
     delivery_address?: string
     menu_key?: string               // which /menu/<slug>/<key> page the prices were read on
     source?: string
+    /** M222 — asked for only when the order has 18+ goods. Compared with today below and never kept, logged or passed on. */
+    date_of_birth?: string
   } | null
 
   if (!body || !Array.isArray(body.items) || !body.items.length)
     return NextResponse.json({ error: 'items required' }, { status: 400 })
 
-  const { data: biz } = await sb.from('businesses').select('id, timezone').eq('id', business_id).eq('is_active', true).maybeSingle()
+  const { data: biz } = await sb.from('businesses').select('id, timezone, enterprise_policies').eq('id', business_id).eq('is_active', true).maybeSingle()
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
+
+  // MS-MONEY (M93d) — the card payment goes to the shop's own Stripe account or it is not offered: never to Aria's. Nothing is written yet.
+  // MS-MONEY — with no account, or if that cannot be checked, the order is taken all the same and paid at the shop. The answer says so.
+  const wantsCard = (body.payment_method ?? '').startsWith('pay_online')
+  let payTo: string | null = null
+  if (wantsCard) {
+    const r = await shopAccount(business_id).catch((e: Error) => { console.error('[place-order] card payment not checked:', e.message); return null })
+    if (r?.ok) payTo = r.account
+  }
+  const isCardPayment = payTo !== null
 
   // ── Derive identity from session (not body) ──
   const { data: sessionCust } = await sb
@@ -94,7 +109,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   const [prodRes, modRes, settingsRes, menusRes, outletRes] = await Promise.all([
     allRowsFor(productIds, some => sb.from('pos_products')
-      .select('id, name, price, is_active, deleted_at, track_stock, track_inventory, stock_quantity, status')
+      .select('id, name, price, is_active, deleted_at, track_stock, track_inventory, stock_quantity, status, category, alcohol_percentage, is_age_restricted, age_restricted, pos_categories(name)')
       .eq('business_id', business_id)
       .in('id', some).order('id')),
     modifierIds.length > 0
@@ -127,7 +142,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
   const menu = menus.find(m => m.menu_key === body.menu_key) ?? resolveActiveMenu(menus, (biz as { timezone?: string | null }).timezone)
   const checked = verifyOrder({
     lines: body.items,
-    products: (prodRes.data ?? []) as OrderProduct[],
+    products: (prodRes.data ?? []) as unknown as OrderProduct[],
     // An option the kitchen has run out of today is refused here as well, whatever the page still showed.
     modifiers: (modRes.data ?? []).filter(m => !out.has(m.id as string)).map(m => ({ id: m.id, name: m.name, price_cents: optionCents(m) })) as OrderModifier[],
     settings: (settingsRes.data ?? null) as OrderSettings | null,
@@ -139,6 +154,26 @@ export async function POST(req: Request, { params }: { params: { business_id: st
   const { items: verifiedItems, subtotal, total } = checked
   const pickupAt = body.pickup_time ? new Date(body.pickup_time) : null
   const pickupIso = pickupAt && !Number.isNaN(pickupAt.getTime()) ? pickupAt.toISOString() : null
+
+  // M224 — outside the hours the shop's licence allows, alcohol is not sold here either: not now, and not for a pickup then.
+  const shop = biz as { timezone?: string | null; enterprise_policies?: unknown }
+  const ordered = new Set(verifiedItems.map(i => i.product_id))
+  const drink = ((prodRes.data ?? []) as unknown as OrderProduct[]).filter(p => ordered.has(p.id) && isAlcohol(p))
+  if (drink.length) {
+    const hours = readAlcoholHours(shop.enterprise_policies)
+    const why = outsideHours(hours, shop.timezone) ?? (pickupIso ? outsideHours(hours, shop.timezone, new Date(pickupIso)) : null)
+    if (why) return NextResponse.json({ error: `${why} Please take ${drink.map(p => p.name).join(', ')} out of your order, or order again in those hours.`, alcohol: drink.map(p => p.id) }, { status: 409 })
+  }
+  // M222 — 18+ goods: a date of birth before the order is taken. Nothing has been written or charged yet.
+  const need18 = lines18(verifiedItems).map(i => i.product_name ?? 'Item')
+  if (need18.length) {
+    const adult = is18(body.date_of_birth, businessToday(shop.timezone))
+    if (adult === null) return NextResponse.json({ error: body.date_of_birth ? 'Please check your date of birth.' : 'This order has items for people 18 and over. Please give your date of birth to go on.', age_needed: need18 }, { status: 409 })
+    if (!adult) {
+      await recordRefusal(business_id, { why: 'under_18', where: 'online', items: need18 })
+      return NextResponse.json({ error: `You must be 18 or over to order ${need18.join(', ')}. Please take ${need18.length === 1 ? 'it' : 'them'} out of your order.`, under_18: true }, { status: 403 })
+    }
+  }
 
   const orderNumber = 'ONL-' + Date.now().toString(36).toUpperCase().slice(-6)
 
@@ -166,7 +201,6 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   const orderId = (order as { id: string }).id
   const bid = business_id
-  const isCardPayment = (body.payment_method ?? '').startsWith('pay_online')
 
   let earnCustomerId: string | null = null
   let earnSaleId: string | null = null
@@ -296,9 +330,9 @@ export async function POST(req: Request, { params }: { params: { business_id: st
 
   let stripeClientSecret: string | null = null
 
-  if (isCardPayment) {
+  if (payTo) {
     try {
-      const pi = await stripeOrders.paymentIntents.create({
+      const pi = await stripe().paymentIntents.create({
         amount: Math.round(total * 100),
         currency: 'aud',
         metadata: {
@@ -310,7 +344,7 @@ export async function POST(req: Request, { params }: { params: { business_id: st
           customer_id: earnCustomerId ?? '',
         },
         automatic_payment_methods: { enabled: true },
-      }, { idempotencyKey: orderNumber })
+      }, { idempotencyKey: orderNumber, stripeAccount: payTo })
       stripeClientSecret = pi.client_secret
       noted(await sb.from('pos_online_orders').update({
         stripe_payment_intent_id: pi.id,
@@ -335,9 +369,11 @@ export async function POST(req: Request, { params }: { params: { business_id: st
     order_number: (order as { order_number: string }).order_number,
     total,
     estimated_ready_minutes: checked.readyMinutes,
+    ...(wantsCard && !payTo ? { pay_at_shop: true } : {}),
     ...(stripeClientSecret ? {
       stripe_client_secret: stripeClientSecret,
       stripe_publishable_key: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? '',
+      stripe_account: payTo,
     } : {}),
   })
 }

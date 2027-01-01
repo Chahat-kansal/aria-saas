@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { rememberAlcoholHours } from '@/lib/licence/alcohol'
 import { businessType, readFeatureChoices, type BusinessType, type FeatureChoices } from '@/lib/industry/business-type'
 
 /**
@@ -13,7 +14,8 @@ let kind: BusinessType = 'retail'
 const listeners = new Set<() => void>()
 const same = (a: FeatureChoices, b: FeatureChoices) => JSON.stringify(a) === JSON.stringify(b)
 
-export function rememberKind(answer: { pos_features?: unknown; business_type_missing?: unknown; business_type?: string | null; business_subtype?: string | null } | null | undefined) {
+export function rememberKind(answer: { pos_features?: unknown; business_type_missing?: unknown; business_type?: string | null; business_subtype?: string | null; alcohol_hours?: unknown; business_timezone?: string | null } | null | undefined) {
+  rememberAlcoholHours(answer) // M224 — the licence hours come with the items too, so the till has them with no signal
   const next = readFeatureChoices({ pos_features: answer?.pos_features }), nowMissing = answer?.business_type_missing === true
   const nowKind = businessType(answer?.business_type, answer?.business_subtype)
   if (same(next, choices) && nowMissing === missing && nowKind === kind) return

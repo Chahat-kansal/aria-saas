@@ -2,6 +2,7 @@
 import { nextConsent } from '@/lib/loyalty/next-consent'
 import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'next/navigation'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import TurnstileWidget from '@/components/security/TurnstileWidget'
 
 // Locked Pipel design — light ink-on-cream, hard 1.5px borders, Cormorant + Outfit.
@@ -29,12 +30,13 @@ interface ChallengeItem { id: string; title: string; description: string | null;
 interface InviteRow { status: string; date: string; points: number }
 interface InviteData { enabled: boolean; code: string | null; share_url: string | null; referrer_bonus: number; referee_bonus: number; summary?: { total: number; rewarded: number; pending: number }; referrals: InviteRow[] }
 interface PreloadLedger { entry_type: string; amount: number; balance_after: number; note: string | null; created_at: string }
-interface PreloadData { enabled: boolean; balance: number; amounts: number[]; bonus_threshold: number; bonus_amount: number; ledger: PreloadLedger[] }
+interface PreloadData { enabled: boolean; can_top_up?: boolean; balance: number; amounts: number[]; bonus_threshold: number; bonus_amount: number; ledger: PreloadLedger[] }
 
 export default function LoyaltySignInPage() {
   const params = useParams()
   const bid = params?.business_id as string
   const [bizName, setBizName] = useState('Rewards')
+  const [program, setProgram] = useState({ name: '', logo: null as string | null })
   const [step, setStep] = useState<Step>('loading')
   const [mode, setMode] = useState<'login' | 'join' | 'forgot'>('login')
   const [email, setEmail] = useState('')
@@ -149,7 +151,7 @@ export default function LoyaltySignInPage() {
   useEffect(() => {
     if (!bid) return
     try { refCodeRef.current = new URLSearchParams(window.location.search).get('ref') } catch { refCodeRef.current = null }
-    fetch(`/api/public/loyalty/${bid}`).then(r => r.json()).then(d => { if (d?.business?.name) setBizName(d.business.name) }).catch(() => {})
+    fetch(`/api/public/loyalty/${bid}`).then(r => r.json()).then(d => { if (d?.business?.name) { setBizName(d.business.name); setProgram({ name: d.business.program_name ?? '', logo: d.business.logo_url ?? null }) } }).catch(() => {})
     // Same-device session → resolve identity + membership at THIS business.
     fetch('/api/loyalty/auth?business_id=' + encodeURIComponent(bid)).then(r => r.json()).then(d => {
       if (d?.identity) {
@@ -226,7 +228,7 @@ export default function LoyaltySignInPage() {
     if (mode === 'login') { setStep('pin'); return }
     // join / forgot → send a code
     setBusy(true)
-    const { d } = await post({ action: 'send-code', email, turnstile_token: turnstileToken })
+    const { d } = await post({ action: 'send-code', business_id: bid, email, turnstile_token: turnstileToken })
     setBusy(false)
     if (d.error) { setError(d.error); return }
     setInfo(`We've emailed a 6-digit code to ${email}.`); setStep('code')
@@ -277,7 +279,8 @@ export default function LoyaltySignInPage() {
   const wrap = (children: React.ReactNode) => (
     <div style={{ minHeight: '100vh', background: CREAM, fontFamily: FONT, color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div style={{ width: '100%', maxWidth: 440 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 800, textAlign: 'center', margin: '0 0 18px', fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>{bizName} Rewards</h1>
+        <ShopLogo src={program.logo} size={64} style={{ margin: '0 auto 12px' }} />
+        <h1 style={{ fontSize: 26, fontWeight: 800, textAlign: 'center', margin: '0 0 18px', fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>{program.name || 'Rewards'}</h1>
         {children}
         <div style={{ textAlign: 'center', marginTop: 18, fontSize: 12, color: INK_SOFT }}>Powered by Aria</div>
       </div>
@@ -321,9 +324,10 @@ export default function LoyaltySignInPage() {
             <p style={{ fontSize: 13, color: INK_SOFT, margin: '6px 0 0' }}>available to spend in store</p>
           </div>
           <p style={{ fontSize: 13, fontWeight: 700, margin: '0 0 8px' }}>Top up</p>
-          {bonusNote && <p style={{ fontSize: 12, color: INK_SOFT, margin: '0 0 10px' }}>🎁 {bonusNote}</p>}
+          {preload.can_top_up === false && <p style={{ fontSize: 14, color: INK_SOFT, margin: '0 0 16px', lineHeight: 1.5 }}>Card payment is not set up for this shop yet, so you cannot top up here. Please ask at the counter.</p>}
+          {preload.can_top_up !== false && bonusNote && <p style={{ fontSize: 12, color: INK_SOFT, margin: '0 0 10px' }}>🎁 {bonusNote}</p>}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-            {preload.amounts.map(a => (
+            {preload.can_top_up !== false && preload.amounts.map(a => (
               <button key={a} onClick={() => startLoad(a)} disabled={loadingAmt != null}
                 style={{ ...btn, flex: '1 0 28%', minWidth: 90, opacity: loadingAmt != null && loadingAmt !== a ? 0.5 : 1 }}>
                 {loadingAmt === a ? '…' : `$${a}`}
@@ -687,7 +691,7 @@ export default function LoyaltySignInPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'center' }}>
           <div style={{ fontSize: 44 }}>🌟</div>
           <p style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>You&apos;re not a member of {bizName} yet</p>
-          <p style={{ fontSize: 14, color: INK_SOFT, margin: 0, lineHeight: 1.5 }}>Join with your existing Aria Rewards account — same email &amp; PIN, no new sign-up.</p>
+          <p style={{ fontSize: 14, color: INK_SOFT, margin: 0, lineHeight: 1.5 }}>Join with your existing rewards account — same email &amp; PIN, no new sign-up.</p>
           {error && <p style={{ color: '#b42318', fontSize: 13, margin: 0 }}>{error}</p>}
           <button onClick={joinBusiness} disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1 }}>{busy ? 'Joining…' : `Become a member →`}</button>
           <button onClick={logout} style={link}>Sign out</button>

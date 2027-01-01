@@ -26,6 +26,9 @@ const STATUS_COLORS: Record<string, { bg: string; text: string; label: string }>
 const iS: React.CSSProperties = { background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: 8, padding: '5px 10px', fontSize: 12, color: 'var(--text-primary)', outline: 'none', fontFamily: 'inherit' };
 const tBtn = (active: boolean): React.CSSProperties => ({ padding: '5px 12px', borderRadius: 6, border: '1px solid', borderColor: active ? 'var(--violet)' : 'var(--border-default)', background: active ? 'var(--violet-dim)' : 'var(--bg-elevated)', color: active ? 'var(--violet)' : 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' });
 
+// Every line is a product, so the question carries the product itself.
+const ASK = { report: 'stock report', record: (row: Record<string, unknown>) => (row.id ? { type: 'product' as const, id: String(row.id) } : null) };
+
 export default function InventoryReportPage() {
   const [rows, setRows] = useState<InventoryRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,7 +87,7 @@ export default function InventoryReportPage() {
       />
       <div style={{ padding: '0 24px 24px' }}>
         <AriaInsightCard bullets={insight ?? undefined} loading={loading} />
-        <ReportTable columns={columns} rows={rows} loading={loading} emptyIcon="📦" emptyMessage={failed ? 'The stock report could not be read. Try again.' : 'No inventory data found.'} />
+        <ReportTable ask={ASK} columns={columns} rows={rows} loading={loading} emptyIcon="📦" emptyMessage={failed ? 'The stock report could not be read. Try again.' : 'No inventory data found.'} />
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 'use client';
+import { announce } from '@/lib/pos/announce';
 import { useState } from 'react';
 import { currentTillUserId } from '@/lib/pos/till-user';
 
@@ -45,7 +46,7 @@ export default function VoidPage() {
         body: JSON.stringify({ reason: reason || 'Operator void', pos_user_id: currentTillUserId() }), // SCAM-FIX-1 P6
       });
       const d = await res.json();
-      if (res.ok) { setDone(true); }
+      if (res.ok) { announce({ kind: 'void' }); setDone(true); }
       else { setError(d.error ?? d.message ?? 'Void failed — please try again.'); }
     } catch { setError('Connection error.'); }
     setProcessing(false);

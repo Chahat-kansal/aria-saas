@@ -150,12 +150,15 @@ export async function proposeMarkdowns(sb: SupabaseClient, businessId: string, o
 }
 
 // ── temp / compliance ─────────────────────────────────────────────────────────────────────────────────────
-export async function logTemp(sb: SupabaseClient, businessId: string, outletIdIn: string | null, location: string, readingC: number, thresholdC: number | null, staffId: string, staffName: string): Promise<{ ok: boolean; passed: boolean; id: string | null }> {
+export async function logTemp(sb: SupabaseClient, businessId: string, outletIdIn: string | null, location: string, readingC: number, thresholdC: number | null, staffId: string, staffName: string, kept?: { id: string; at: string }): Promise<{ ok: boolean; passed: boolean; id: string | null }> {
   const outletId = await resolveOutletId(sb, businessId, outletIdIn)
   const passed = thresholdC == null ? true : readingC <= thresholdC
   const { data, error } = await sb.from('pos_temperature_logs').insert({
     business_id: businessId, outlet_id: outletId, location: location.trim() || 'Fridge', reading_c: readingC, threshold_c: thresholdC, passed, logged_by: staffId, logged_by_name: staffName,
+    // M34 — kept on a till with no signal first: the same id twice is the same reading, and it has the time it was taken.
+    ...(kept ? { id: kept.id, logged_at: kept.at } : {}),
   }).select('id').maybeSingle()
+  if (kept && error?.code === '23505') return { ok: true, passed, id: kept.id }
   return { ok: !error, passed, id: (data?.id as string | null) ?? null }
 }
 

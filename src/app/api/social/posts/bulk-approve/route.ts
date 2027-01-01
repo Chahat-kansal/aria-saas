@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { connectionsOf, NOT_CHECKED, whyItCannotGo } from '@/lib/social/can-post'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zFlag } from '@/lib/api/validate'
@@ -29,7 +30,7 @@ async function _POST(req: Request) {
   // Fetch all posts with ownership check
   const { data: posts } = await supabase
     .from('social_posts')
-    .select('id, business_id, scheduled_for, businesses!inner(user_id)')
+    .select('id, business_id, platform, image_url, video_url, scheduled_for, businesses!inner(user_id)')
     .in('id', post_ids)
 
   // Filter to only posts owned by this user
@@ -44,8 +45,18 @@ async function _POST(req: Request) {
   const ownedIds = ownedPosts.map(p => p.id)
   let approved = 0
   let published = 0
+  // M180 — a post that cannot go out is left as it was, and named.
+  const notReady: Array<{ id: string; why: string }> = []
+  const conns = new Map<string, Awaited<ReturnType<typeof connectionsOf>>>()
 
   for (const post of ownedPosts) {
+    if (post.scheduled_for && !publish_now) {
+      const bid = post.business_id as string
+      if (!conns.has(bid)) conns.set(bid, await connectionsOf(supabase, bid))
+      const c = conns.get(bid)!
+      const why = c.error ? NOT_CHECKED : whyItCannotGo(post, c.by.get(post.platform as string))
+      if (why) { notReady.push({ id: post.id as string, why }); continue }
+    }
     // Determine new status
     const newStatus = publish_now
       ? 'approved' // the publish call below moves it on; 'publishing' is refused and took the approval with it
@@ -85,7 +96,7 @@ async function _POST(req: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, approved, published, total: ownedIds.length })
+  return NextResponse.json({ ok: true, approved, published, total: ownedIds.length, ...(notReady.length ? { not_ready: notReady } : {}) })
 }
 
 export const POST = withErrorCapture('social/posts/bulk-approve', _POST)

@@ -16,7 +16,6 @@ import dynamic from 'next/dynamic';
 import type { FlyToCartHandle } from '@/components/pos/FlyToCart';
 import type { ReceiptTemplate, ReceiptSettings } from '@/components/pos/Receipt';
 import { printReceiptWithTemplate } from '@/lib/pos-print';
-import { printReceipt as printESCPOS } from '@/lib/pos/escpos';
 import { AriaChatMessage } from '@/components/pos/AriaChatMessage';
 import type { AriaResponse } from '@/components/pos/AriaChatMessage';
 
@@ -55,6 +54,7 @@ import { AriaInlineCard } from '@/components/terminal/AriaInlineCard';
 import { LiveIntelligenceBadges } from '@/components/terminal/LiveIntelligenceBadges';
 import { ProductImage } from '@/components/terminal/ProductImage';
 import CustomerLookupBar, { type LoyaltyCustomer, type PendingRedemption } from '@/components/pos/CustomerLookupBar';
+import { heldAtTill } from '@/lib/loyalty/held';
 import type { DiscountBarCartItem } from '@/components/pos/DiscountBar';
 import { useScanner } from '@/lib/hardware/scanner';
 import type { AppliedDiscount } from '@/lib/pos/discount-engine';
@@ -66,7 +66,6 @@ import { docketLabel, takesTabs } from '@/lib/pos/kitchen-text';
 import type { SplitShare } from '@/components/pos/SplitModal';
 import { DAY_SKU, addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
-import { buildInvoice, cartLines, mark, TAXABLE_NOTE } from '@/lib/pos/invoice';
 import GiftCardRest from '@/components/pos/GiftCardRest';
 import { tenderLabel } from '@/lib/pos/tenders';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
@@ -77,9 +76,20 @@ import { terminalActions } from '@/lib/pos/terminal-store/actions';
 import { AvailabilityButton, hasAvailabilityButton } from '@/components/pos/Availability';
 import { forgetTill } from '@/lib/pos/till-memory';
 import { TillTypeAsk } from '@/components/pos/BusinessTypeAsk';
+import { alcoholStop } from '@/lib/licence/alcohol';
+import { askAlcoholHours } from '@/lib/licence/till-ask';
+import { RefuseSale } from '@/components/licence/RefuseSale';
 import { rememberKind, useFeatureChoices } from '@/lib/pos/feature-choices';
 import { businessType as toBusinessType, readFeatureChoices, tillServesFood } from '@/lib/industry/business-type';
 import TillOffline from '@/components/pos/TillOffline';
+import { RegisterBar, TillHardwareBar } from '@/components/pos/TillBars';
+import { useTillHardware } from '@/components/pos/useTillHardware';
+import CloseDay, { useCloseDay } from '@/components/pos/close-day/CloseDay';
+import { useCustomerPrices } from '@/components/pos/useCustomerPrices';
+import { heardPolicies, sayBigDiscount } from '@/lib/pos/announce';
+import { sentPrice, type PriceKind } from '@/lib/pos/customer-price';
+import { createRegisterOutbox, type RegisterOutbox } from '@/lib/pos/register-outbox';
+import type { LateForRegister } from '@/lib/pos/register-sync';
 import UnsavedSalesBar from '@/components/pos/UnsavedSalesBar';
 import { createUnsavedSales, type AfterSaleContext, type SavedSale, type UnsavedSales } from '@/lib/pos/unsaved-sales';
 import { paysFor, rewardValue } from '@/lib/loyalty/point-rewards';
@@ -133,6 +143,8 @@ interface CartItem {
   product: Product; qty: number; discount_percent?: number;
   label?: string; variantLabel?: string; modifierDetails?: Modifier[]; unitPrice: number;
   variant_id?: string | null; variant_name?: string | null;
+  /** M107 — only on a line at a customer, group or member price (lib/pos/customer-price.ts). */
+  price_base?: number; price_why?: string; price_kind?: PriceKind; price_typed?: true;
   /** Special instructions, word for word. They go on the sale line and the kitchen ticket. */
   item_notes?: string;
   /** POS-2 — where it goes at the table, and which lines of an open bill it pays for. */
@@ -296,7 +308,7 @@ export default function TerminalPage() {
         const prod = await terminalActions.loadProducts().then(r => r.json());
         if (prod.business_id)    setBusinessId(prod.business_id);
         if (prod.business_name)  setBusinessName(prod.business_name);
-        setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod);
+        setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod); pricesRef.current?.take(prod);
         if (prod.terminal_layout) setTerminalLayoutOverride(prod.terminal_layout as TerminalLayout);
         const prods: Product[] = prod.products || [];
         setProducts(prods);
@@ -425,7 +437,22 @@ export default function TerminalPage() {
     send: (saleBody: string) => terminalActions.sendSale(saleBody),
     afterSave: (sale, after) => afterSaveRef.current(sale, after),
     currentBusiness: () => businessIdRef.current,
+    holdBack: saleBody => registerRef.current?.holdBack(saleBody) ?? null,
   });
+  // M62 — opening and closing the register with no signal: kept on this device, sent in order with its sales. See register-outbox.ts.
+  const posUserIdRef = useRef<string | null>(null);
+  posUserIdRef.current = posUserId;
+  const registerSessionRef = useRef<RegisterSession | null>(null);
+  registerSessionRef.current = registerSession;
+  const loadRegisterRef = useRef<(again?: boolean) => Promise<void>>(async () => {});
+  const registerRef = useRef<RegisterOutbox | null>(null);
+  if (!registerRef.current) registerRef.current = createRegisterOutbox({
+    open: body => terminalActions.openRegister(body), close: body => terminalActions.closeRegister(body), note: body => terminalActions.writeDown(body),
+    sales: () => unsavedRef.current, currentBusiness: () => businessIdRef.current, staffId: () => posUserIdRef.current,
+    changed: () => void loadRegisterRef.current(true), say: text => showToast(text, 'info'),
+  });
+  // M107 — prices set for a customer, a group or members. Nothing at all in a shop that has none.
+  const pricesRef = useRef<ReturnType<typeof useCustomerPrices<CartItem>> | null>(null);
   const giftRestRef = useRef<'cash' | 'card' | null>(null); // how the part a gift card cannot cover is paid
   const splitRef = useRef<SplitShare[] | null>(null); // who pays what, when the bill is split between people
   const takenOffRef = useRef(new Set<string>()); // promotions staff took off this sale; they stay off until the cart is cleared
@@ -438,7 +465,7 @@ export default function TerminalPage() {
     // Loaded once at mount, never on the sale path. On failure the default amount stands.
     terminalActions.loadEnterprisePolicies()
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); scaleLabels.take(d.policies); } })
+      .then(d => { if (d) { setGiftCardWarnAmount(readGiftCardWarnAmount(d.policies)); tips.take(d.policies); scaleLabels.take(d.policies); heardPolicies(d.policies); } })
       .catch(e => console.warn('[non-fatal] scam pause policy load', e));
   }, []);
 
@@ -557,6 +584,8 @@ export default function TerminalPage() {
   const [activeOutletId, setActiveOutletId] = posStore.slice<string | null>('activeOutletId', null);
   const [outlets, setOutlets] = posStore.slice<any[]>('outlets', []);
   const day = useDaySurcharge(activeOutletId);
+  const prices = useCustomerPrices<CartItem>({ cart, setCart, customer, load: id => terminalActions.loadCustomerPrices(id), say: text => showToast(text, 'info'), outlet: activeOutletId });
+  pricesRef.current = prices;
 
   // Bill splitting
   const [showSplitModal,   setShowSplitModal]   = posStore.slice('showSplitModal', false);
@@ -689,12 +718,13 @@ export default function TerminalPage() {
   }, []);
 
   /* ── Register load ────────────────────────────────────────────── */
-  const loadRegister = useCallback(async () => {
-    setRegisterLoading(true);
-    try { const r = await terminalActions.loadRegister(); if (r.ok) { const d = await r.json(); setRegisterSession(d.openSession ?? null); } }
-    catch { /* silent */ }
-    setRegisterLoading(false);
+  const loadRegister = useCallback(async (again = false) => {
+    if (!again) setRegisterLoading(true); // again: the signal is back, or a kept opening or close arrived. Nothing on screen goes away meanwhile.
+    try { const r = await (again ? terminalActions.loadRegisterAgain() : terminalActions.loadRegister()); if (r.ok) { const d = await r.json(); const s = registerRef.current!.now<RegisterSession>(d.openSession ?? null); if (!again || JSON.stringify(s) !== JSON.stringify(registerSessionRef.current)) setRegisterSession(s); } }
+    catch { setRegisterSession(registerRef.current!.now<RegisterSession>(registerSessionRef.current)); /* no answer: what is on screen, with what this till did since */ }
+    if (!again) setRegisterLoading(false);
   }, []);
+  loadRegisterRef.current = loadRegister;
 
   /* ── Initial data load ────────────────────────────────────────── */
   useEffect(() => {
@@ -715,7 +745,7 @@ export default function TerminalPage() {
       // ALWAYS run these — no early returns until after setLoading(false)
       if (prod.business_id) setBusinessId(prod.business_id);
       if (prod.business_name) setBusinessName(prod.business_name);
-      setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod);
+      setBusinessType(toBusinessType(prod.business_type, prod.business_subtype)); rememberKind(prod); pricesRef.current?.take(prod);
       if (prod.terminal_layout) setTerminalLayoutOverride(prod.terminal_layout as TerminalLayout);
 
       const prods: Product[] = prod.products || [];
@@ -1357,7 +1387,9 @@ export default function TerminalPage() {
       category_id: i.product.category_id,
       qty: i.qty,
       unit_price: i.unitPrice,
+      ...(prices.alone(i) ? { alone: true } : {}),
     })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [cart]
   );
 
@@ -1438,6 +1470,8 @@ export default function TerminalPage() {
   }
   /* ─── POS-2 — open tables and tabs (components/pos/open-bills) ─── */
   const bills = useOpenBills({ on: posFeatures.tables ?? takesTabs(businessType), businessId, servedBy, outletId: activeOutletId, posUserId, sessionId: registerSession?.id ?? null, sales: unsavedRef.current! });
+  // M66 — the printer and the drawer. Called after a sale is on the screen; nothing waits for it.
+  const hw = useTillHardware({ register: registerRef.current!, businessId, posUserId, businessName, seller: posSettings?.seller, mayOpenDrawer: posUserPerms.can_open_cash_drawer !== false });
   function payBill(bill: Bill, how: 'all' | 'split', take?: Record<string, number>) {
     setCart(toPay({ id: bill.id, label: bill.label, table_id: bill.table_id, paid: bill.part_payments.map(p => ({ method: p.method, amount: p.amount, tip: p.tip })) }, bill.lines, products, take));
     if (bill.table_id) { setSelectedTable({ id: bill.table_id, name: bill.label }); setOrderType('dine_in'); }
@@ -1582,7 +1616,8 @@ export default function TerminalPage() {
 
   const ringLabel = (code: string) => scaleLabels.handle(code, products, p => { SFX.scan(); void checkAndAddToCart(p); }, text => showToast(text, 'error', false)); // the next scan is the answer, so it goes by itself
 
-  async function checkAndAddToCart(p: Product, fromEl?: HTMLElement | null) {
+  // knownNoOptions: the options sheet has just looked and found none (tapped before the list had loaded).
+  async function checkAndAddToCart(p: Product, fromEl?: HTMLElement | null, knownNoOptions = false) {
     if (!p.is_active) return;
     // Sold out stops a NEW line only. What is already in the cart can always be paid for.
     if (isSoldOut(p)) {
@@ -1607,7 +1642,8 @@ export default function TerminalPage() {
     const __tapT0 = performance.now();
 
     // Check pre-loaded cache — no network needed for most products
-    const cached = modifierCache.current[p.id];
+    // hasVariants: true means "sizes not checked yet", so they are still asked about below.
+    const cached = modifierCache.current[p.id] ?? (knownNoOptions ? { hasModifiers: false, hasVariants: true } : undefined);
     if (cached !== undefined) {
       if (!cached.hasModifiers && !cached.hasVariants) {
         // Cached: no modifiers, no variants — add directly. INSTANT.
@@ -1688,7 +1724,7 @@ export default function TerminalPage() {
       )
       if (activeBatch) {
         setExpiryPrompt({ product_id: p.id, product_name: p.name, existing_batch: activeBatch, mode: 'confirm_existing', pending_date: activeBatch.expiry_date })
-      } else if (isStockTracked(p)) {
+      } else if (isStockTracked(p) && !knownNoOptions) { // a loaded list never asks this either
         setExpiryPrompt({ product_id: p.id, product_name: p.name, existing_batch: null, mode: 'ask_new', pending_date: '' })
       }
     }).catch(() => {})
@@ -1812,11 +1848,12 @@ export default function TerminalPage() {
     alert([`Refund of A$${r.total_refund.toFixed(2)} saved (${r.return_number}).`, back && !r.store_credit_code ? 'Give back: ' + back + '.' : '',
       r.tenders?.card || r.tenders?.eftpos ? 'Do the card refund on your card machine: the till does not do it.' : '',
       r.store_credit_code ? 'Credit note code: ' + r.store_credit_code : '', ...(r.warnings ?? [])].filter(Boolean).join('\n'));
+    if ((r.tenders?.cash ?? 0) > 0) hw.opened();
     refreshProducts();
   }
   /** Stock after a refund, and prices that changed while the till was open (happy hour, a scheduled price). */
   function refreshProducts() {
-    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products?.length) setProducts(d.products); if (d.business_id) { setBusinessType(toBusinessType(d.business_type, d.business_subtype)); rememberKind(d); } }).catch(() => {});
+    terminalActions.loadProducts().then(x => x.json()).then(d => { if (d.products?.length) setProducts(d.products); if (d.business_id) { setBusinessType(toBusinessType(d.business_type, d.business_subtype)); rememberKind(d); } pricesRef.current?.take(d); }).catch(() => {});
   }
   // POS-1 — the till read its prices once, when it was opened. What is already in the cart keeps its price.
   useEffect(() => {
@@ -1902,20 +1939,22 @@ export default function TerminalPage() {
   async function openRegister() {
     setOpeningRegister(true); setRegisterError(null);
     try {
-      const res = await terminalActions.openRegister({ opening_float: parseFloat(openingFloat) || 0, outlet_id: activeOutletId });
-      const d = await res.json();
-      if (!res.ok) { setRegisterError(d.error ?? 'Failed to open register'); setOpeningRegister(false); return; }
-      await loadRegister(); setShowRegisterModal(false);
+      const r = await registerRef.current!.open({ opening_float: parseFloat(openingFloat) || 0, outlet_id: activeOutletId });
+      if (r.error) { setRegisterError(r.error); setOpeningRegister(false); return; }
+      if (r.kept) setRegisterSession(registerRef.current!.now<RegisterSession>(null)); else await loadRegister();
+      setShowRegisterModal(false);
     } catch { setRegisterError('Failed to open register — check connection'); }
     setOpeningRegister(false);
   }
+  const [closingDay, setClosingDay] = useCloseDay(registerSession); // M34
   async function closeRegister() {
     if (!registerSession) return;
     setClosingRegister(true); setRegisterError(null);
     try {
-      const res = await terminalActions.closeRegister({ session_id: registerSession.id, closing_float: parseFloat(closingFloat) || 0 });
-      if (!res.ok) { const d = await res.json(); setRegisterError(d.error ?? 'Failed to close register'); setClosingRegister(false); return; }
-      await loadRegister(); setShowCloseModal(false); setClosingFloat('');
+      const r = await registerRef.current!.close({ session_id: registerSession.id, closing_float: parseFloat(closingFloat) || 0 });
+      if (r.error) { setRegisterError(r.error); setClosingRegister(false); return; }
+      if (r.kept) setRegisterSession(registerRef.current!.now<RegisterSession>(registerSession)); else await loadRegister();
+      setShowCloseModal(false); setClosingFloat('');
     } catch { setRegisterError('Failed to close register — check connection'); }
     setClosingRegister(false);
   }
@@ -1949,6 +1988,9 @@ export default function TerminalPage() {
     }
     const bill = billOf(cart);
     if (alreadyPaid(bill) > 0 && !splitRef.current) { alert(`A$${alreadyPaid(bill).toFixed(2)} of this bill is already paid. Go back to the order and use "Rest in cash" or "Rest by card".`); return; }
+    // M224 — outside the hours the licence allows: reads memory only, and is nothing at all when no hours are set.
+    const outside = idJustChecked ? null : alcoholStop(cart.map(i => i.product));
+    if (outside && !(await askAlcoholHours(outside))) return;
     // Age restriction gate — require ID check confirmation before proceeding
     const hasAgeRestricted = cart.some(i => i.product.is_age_restricted);
     if (hasAgeRestricted && !ageVerified && !idJustChecked) {
@@ -2063,6 +2105,7 @@ export default function TerminalPage() {
         variant_id: i.variant_id ?? null,
         variant_name: i.variant_name ?? null,
         modifiers: i.modifierDetails?.map(m => ({ id: m.id, name: m.name, price_cents: Math.round(m.price_adjustment * 100) })) ?? [],
+        ...sentPrice(i),
         ...(i.item_notes ? { item_notes: i.item_notes } : {}),
         ...(i.seat ? { seat_number: i.seat } : {}), ...(i.course ? { course: i.course } : {}),
       }))),
@@ -2154,6 +2197,10 @@ export default function TerminalPage() {
       ...(shares ? { shares } : {}),
       ...(bill ? { bill_id: bill.id } : {}),
     });
+    sayBigDiscount(cartSnapshot, manualDiscountAmt);
+    hw.sold({ id: receiptId, total_amount: capturedTotal, tip_total: capturedTip, payment_method: capturedPayMethod, sale_number: '…', served_by: capturedServedBy, created_at: new Date().toISOString(), cartSnapshot, customerSnapshot,
+      ...(capturedPayMethod === 'cash' ? { cash_tendered: capturedTendered, change_given: capturedChange } : {}) },
+      capturedPayMethod === 'cash' || (capturedPayMethod === 'split' && capturedSplitCash > 0));
   }
 
   /**
@@ -2167,6 +2214,8 @@ export default function TerminalPage() {
         const capturedCustomerDetails = { name: after.table_label };
         // Only this sale's own receipt: by now another customer's may be on screen.
         setShowReceipt((prev: any) => prev && prev.id === after.receipt_id ? { ...sale, cartSnapshot: prev.cartSnapshot, customerSnapshot: prev.customerSnapshot, businessName: prev.businessName } : prev);
+        hw.saved(after.receipt_id, sale);
+        if (sale.register_closed) registerRef.current!.lateSale(sale.register_closed as LateForRegister, sale.id);
         setRecentSales(prev => prev.some(r => r.id === sale.id) ? prev : [{ id: sale.id, total: capturedTotal, items: after.item_count, time: new Date() }, ...prev].slice(0, 5));
         // KDS auto-fire (non-blocking) — belt-and-braces alongside the reliable server-side call
         // /api/pos/sale now makes itself (KDS-FIX-1); fireKdsTickets is idempotent so this is
@@ -2279,11 +2328,17 @@ export default function TerminalPage() {
   const registerIsOpen = !!registerSession;
 
   /* ── Session gate — must open register before using terminal ─── */
+  // M34 — instead of the till, not on top of it: closing the register takes the till off the screen, and the page to read has to stay.
+  // The two bars send what this till keeps; they stay, so the closing goes out too.
+  if (closingDay) return <><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /><RegisterBar register={registerRef.current} /><CloseDay register={closingDay} businessId={businessId} staff={{ id: posUserId, name: servedBy || null }} items={products} outbox={registerRef.current!}
+    onTables={() => { setClosingDay(null); if (bills.on) bills.setSheet({ view: 'list' }); }} onLeave={() => setClosingDay(null)}
+    onClosed={kept => { setClosingFloat(''); if (kept) setRegisterSession(registerRef.current!.now<RegisterSession>(registerSession)); else void loadRegister(); }} /></>;
+
   if (!registerLoading && !registerIsOpen) {
     return (
       <div style={{ height: '100%', background: 'var(--bg-base)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, position: 'relative', overflow: 'hidden' }}>
         {/* TILL-FIX-1 P3 — a sale not saved yet is shown with the register closed too. */}
-        <div data-added="till-fix-1" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 60 }}><TillTypeAsk /><TillOffline /><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /></div>
+        <div data-added="till-fix-1" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 60 }}><TillTypeAsk /><TillOffline /><UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /><RegisterBar register={registerRef.current} /><TillHardwareBar hw={hw} /></div>
         <div style={{ position: 'absolute', ...BAKED_GLOWS.terminalTeal, top: '-100px', left: '-100px', borderRadius: '50%', animation: 'pos-orb-breathe 4s ease-in-out infinite', pointerEvents: 'none' }} />
         <div style={{ background: 'var(--pos-elevated,#162030)', backdropFilter: 'blur(20px)', border: '1px solid rgba(20,184,166,0.2)', borderRadius: 24, padding: '40px 32px', maxWidth: 420, width: '100%', textAlign: 'center', boxShadow: '0 24px 64px rgba(0,0,0,0.6)', animation: 'pos-scale-in 0.4s var(--pos-ease,cubic-bezier(0.16,1,0.3,1))' }}>
           <svg width={36} height={36} viewBox="0 0 32 32" fill="none" style={{ margin: '0 auto 12px' }}>
@@ -2330,7 +2385,7 @@ export default function TerminalPage() {
       <ToastContainer />
       <TillTypeAsk />
       <TillOffline />
-      <UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} />
+      <UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /><RegisterBar register={registerRef.current} /><TillHardwareBar hw={hw} />
       <POSAriaInsight page="terminal" businessId={businessId} />
       {showCafeSetup && (
         <CafeSetupModal
@@ -2852,26 +2907,7 @@ export default function TerminalPage() {
               <button
                 onClick={async () => {
                   if (!showReceipt) return;
-                  const inv = buildInvoice({ seller: posSettings?.seller ?? { name: businessName ?? '', abn: null, gst_registered: null }, sale: showReceipt, lines: cartLines(showReceipt.cartSnapshot, showReceipt.tax_free_lines), buyer: showReceipt.customerSnapshot?.name });
-                  const r = await printESCPOS({
-                    businessName: inv.seller.name || businessName || 'Aria POS',
-                    businessAddress: inv.seller.address ?? undefined, businessPhone: inv.seller.phone ?? undefined, businessAbn: inv.abn ?? undefined,
-                    title: inv.title, buyer: inv.buyer ?? undefined, taxNote: inv.mixed ? TAXABLE_NOTE : undefined, hideTax: !inv.gstLabel,
-                    receiptNumber: showReceipt.sale_number ?? showReceipt.id?.slice(-6) ?? '000',
-                    date: showReceipt.created_at ? new Date(showReceipt.created_at).toLocaleString('en-AU') : new Date().toLocaleString('en-AU'),
-                    cashier: showReceipt.served_by ?? undefined,
-                    items: inv.lines.map(l => ({ name: l.name + mark(inv, l), qty: l.qty, price: l.total })),
-                    discount: inv.discount || undefined,
-                    subtotal: inv.total - inv.gst,
-                    tip: inv.tip,
-                    tax: inv.gst,
-                    total: inv.total,
-                    paymentMethod: showReceipt.payment_method ?? 'card',
-                    amountTendered: showReceipt.cash_tendered ?? undefined,
-                    change: showReceipt.change_given ?? undefined,
-                    loyaltyPoints: showReceipt.loyaltyEarned ?? undefined,
-                  });
-                  if (!r.ok) alert('Thermal print failed: ' + r.error);
+                  await hw.print(showReceipt);
                 }}
                 title="Print to USB thermal printer (Chrome/Edge)"
                 style={{ height: 40, width: 40, borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.05)', color: 'rgba(220,240,255,0.7)', fontFamily: 'inherit', fontSize: 16, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -3032,7 +3068,7 @@ export default function TerminalPage() {
                   setCart(c => c.map(i => ({
                     ...i,
                     // A markdown on one category took its discount off everything in the cart.
-                    discount_percent: !eodMarkdown!.category_id || i.product.category_id === eodMarkdown!.category_id ? Math.max(i.discount_percent ?? 0, eodMarkdown!.discount_pct) : i.discount_percent,
+                    discount_percent: prices.alone(i) ? i.discount_percent : !eodMarkdown!.category_id || i.product.category_id === eodMarkdown!.category_id ? Math.max(i.discount_percent ?? 0, eodMarkdown!.discount_pct) : i.discount_percent,
                   })));
                 }}
                 style={{ padding:'4px 12px', borderRadius:7, border:'none', background:'#F59E0B', color:'#000', fontSize:11, fontWeight:800, cursor:'pointer', fontFamily:'inherit', whiteSpace:'nowrap' }}>
@@ -3101,6 +3137,14 @@ export default function TerminalPage() {
                   className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors w-full text-left" style={{ color: 'var(--text-secondary)' }} onMouseEnter={e=>{(e.currentTarget as HTMLElement).style.background='var(--bg-hover)';}} onMouseLeave={e=>{(e.currentTarget as HTMLElement).style.background='';}}>
                   <span className="text-base w-6 text-center">📺</span>
                   <span>Customer Display ↗</span>
+                </button>
+                <button data-added="m66" onClick={() => { setShowQuickPanel(false); hw.askDrawer(); }}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors w-full text-left" style={{ color: 'var(--text-secondary)' }}>
+                  <span className="text-base w-6 text-center">💵</span><span>Open drawer</span>
+                </button>
+                <button data-added="m66" onClick={() => { setShowQuickPanel(false); hw.printLast(); }}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors w-full text-left" style={{ color: 'var(--text-secondary)' }}>
+                  <span className="text-base w-6 text-center">🧾</span><span>Print last receipt</span>
                 </button>
               </div>
               {lowStockItems.length > 0 && (
@@ -3636,6 +3680,7 @@ export default function TerminalPage() {
                       </div>
                       <div className="cart-line-info">
                         <div className="cart-line-name">{item.label ?? item.product.name}</div>
+                        {item.price_why && <div data-added="ms-price" style={{ fontSize: 13, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>{item.price_why}, was A${(item.price_base ?? 0).toFixed(2)}{item.qty > 1 ? ' each' : ''}</div>}
                         {item.item_notes && <div data-added="pos-1" style={{ fontSize: 11, fontWeight: 600, color: 'var(--violet)', overflowWrap: 'anywhere' }}>📝 {item.item_notes}</div>}
                         {(item.seat || item.course) && <div data-added="pos-2" style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{[item.course ? 'Course ' + item.course : '', item.seat ? 'Seat ' + item.seat : ''].filter(Boolean).join(', ')}</div>}
                         <div className="cart-line-meta">
@@ -3722,6 +3767,7 @@ export default function TerminalPage() {
                     outsideFood={!foodVenue}
                     takenOff={takenOffRef.current}
                     cart={cartForDiscount}
+                    customerId={customer?.id ?? null}
                     appliedDiscounts={allDiscounts}
                     onApply={d => setAppliedDiscounts(prev => prev.some(x => x.promotion_id === d.promotion_id) ? prev : [...prev, d])}
                     onRemove={pid => { if (pid.startsWith('loyalty-redeem-')) setPendingRedemption(null); setAppliedDiscounts(prev => prev.filter(x => x.promotion_id !== pid)); }}
@@ -3773,7 +3819,7 @@ export default function TerminalPage() {
                       {loyaltyConfig && customer && (() => {
                         const earnPts = Math.floor(roundedTotal * (loyaltyConfig.points_per_dollar ?? 1));
                         const redeemThreshold = Math.round(100 / (loyaltyConfig.point_value_cents ?? 1));
-                        const canRedeem = (customer.points_balance ?? customer.loyalty_points ?? 0) >= redeemThreshold;
+                        const canRedeem = (customer.points_balance ?? customer.loyalty_points ?? 0) >= redeemThreshold && !heldAtTill(loyaltyConfig, customer.id);
                         // TILL-FIX-1 P2 — this button changed its own label and nothing else: no money came off and no points
                         // were taken. It now redeems, through the same path as the reward chips above.
                         const redeemActive = pendingRedemption?.rule_id === null && pendingRedemption.type === 'points';
@@ -4245,6 +4291,7 @@ export default function TerminalPage() {
             </div>
             <div className="px-6 py-5 space-y-4">
               {bills.on && <OpenBillsAtClose />}
+              <button type="button" data-added="m34" onClick={() => { setShowCloseModal(false); setClosingDay(registerSession); }} style={{ width: '100%', minHeight: 44, borderRadius: 12, border: '1px solid var(--border-default)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 15, fontWeight: 600, cursor: 'pointer' }}>Close the day step by step</button>
               <div>
                 <label className="text-xs font-medium text-gray-500 block mb-1.5">Closing float counted (A$)</label>
                 <input type="number" min="0" step="0.01" value={closingFloat}
@@ -4867,6 +4914,7 @@ export default function TerminalPage() {
                 ✓ ID verified — complete sale
               </button>
             </div>
+            <RefuseSale businessId={businessId} items={cart.filter(i => i.product.is_age_restricted).map(i => i.label ?? i.product.name)} onDone={() => setShowAgeModal(false)} />
           </div>
         </div>
       )}
@@ -4888,6 +4936,11 @@ export default function TerminalPage() {
           basePrice={Number(modifierPicker.product.price) || 0}
           initialGroups={modifierPicker.prefetchedGroups}
           onCancel={() => setModifierPicker(null)}
+          onNoOptions={() => {
+            const p = modifierPicker.product;
+            setModifierPicker(null);
+            void checkAndAddToCart(p, null, true);
+          }}
           onConfirm={(selections, unitPrice, notes) => {
             const line: CartItem = {
               product: modifierPicker.product,
@@ -4898,8 +4951,8 @@ export default function TerminalPage() {
               ...(notes.trim() ? { item_notes: notes.trim() } : {}),
             };
             // The same drink twice is one line of two: two lines with one key could not be changed apart.
-            setCart(c => c.some(i => cartKey(i) === cartKey(line) && i.unitPrice === unitPrice)
-              ? c.map(i => cartKey(i) === cartKey(line) && i.unitPrice === unitPrice ? { ...i, qty: i.qty + 1 } : i) : [...c, line]);
+            setCart(c => c.some(i => cartKey(i) === cartKey(line) && (i.price_base ?? i.unitPrice) === unitPrice)
+              ? c.map(i => cartKey(i) === cartKey(line) && (i.price_base ?? i.unitPrice) === unitPrice ? { ...i, qty: i.qty + 1 } : i) : [...c, line]);
             setModifierPicker(null);
           }}
         />
@@ -4918,6 +4971,7 @@ export default function TerminalPage() {
             setCart(c => c.map((l, i) => i === idx ? {
               ...l,
               unitPrice: newPrice,
+              ...prices.typed(),
             } : l));
             terminalActions.recordPriceOverride({
                 product_id: priceOverride.line.product.id,

@@ -172,7 +172,7 @@ export default function CommunityProfileDashboard() {
   // CX-OWNER-TRUST-2 — profile completeness (6 public-facing fields). bio + website are editable on
   // this page; logo/cover/phone/address are edited in dashboard settings.
   const completeFields = profile ? [
-    { label: 'Add your logo', filled: !!profile.logo_url, href: '/dashboard/settings' as string | null },
+    { label: 'Add your logo', filled: !!profile.logo_url, href: '/dashboard/settings#logo' as string | null },
     { label: 'Add a cover photo', filled: !!profile.community_cover_url, href: '/dashboard/settings' as string | null },
     { label: 'Write a short bio', filled: !!profile.community_bio, href: null as string | null },
     { label: 'Add your phone number', filled: !!profile.phone, href: '/dashboard/settings' as string | null },

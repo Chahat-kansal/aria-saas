@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { COST_NOT_RECORDED } from '@/lib/aria/business-rules'
+import { checkPromoDraft } from '@/lib/promotions/promo-check-load'
 
 // M21 — an optional product to build the promotion around; the one caller sends no body at all. The handler keeps its own messages.
 const PromoSuggestBody = z.object({
@@ -79,13 +80,24 @@ async function _POST(req: Request) {
           : 'No products with sufficient sales and margin.',
       })
     }
+    // MB6 — a sold out item, or one already on offer, is not worth an idea. The best one left is used.
+    const passed: typeof candidates = [], put_aside: string[] = []
+    for (const c of candidates) {
+      const check = await checkPromoDraft(bid, { product_ids: [c.id] }), stop = check.problems.find(p => /sold out|another offer/.test(p))
+      if (stop) put_aside.push(stop); else passed.push(c)
+    }
+    if (!passed.length) return NextResponse.json({ suggestion: null, reason: 'Nothing to put on offer right now: ' + put_aside.join(' ') })
+    candidates.splice(0, candidates.length, ...passed)
     resolvedProductId = candidates[0].id
     taskHint = `Top promotion candidates (margin × velocity):\n${candidates.map((c, i) => `${i + 1}. ${c.name} — ${c.margin_pct.toFixed(0)}% margin, ${c.units_28d} units/28d`).join('\n')}`
   }
 
   const result = await ariaInvoke('promo', bid, { productId: resolvedProductId, taskHint, includeWeather: true })
+  const rec = result.recommendation
+  const check = rec ? await checkPromoDraft(bid, { payload: { ...rec.payload, type: rec.payload?.type ?? rec.type, target_product_id: rec.payload?.target_product_id ?? resolvedProductId } }) : null
   return NextResponse.json({
     suggestion: result.recommendation ? {
+      check,
       type: result.recommendation.type,
       title: result.recommendation.title,
       description: result.recommendation.description,

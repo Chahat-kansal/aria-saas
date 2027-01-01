@@ -126,6 +126,7 @@ export function schemaDb(seed: Record<string, Row[]> = {}): SchemaDb {
       is: (c: string, v: unknown) => cmp(c, x => (x ?? null) === v),
       not: (c: string, _o: string, v: unknown) => cmp(c, x => (x ?? null) !== v),
       like: (c: string, v: string) => cmp(c, x => new RegExp('^' + v.split('%').map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(String(x ?? ''))),
+      ilike: (c: string, v: string) => cmp(c, x => new RegExp('^' + v.split('%').map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i').test(String(x ?? ''))),
       contains: (c: string, v: unknown[]) => cmp(c, x => v.every(i => (x as unknown[] | null)?.includes(i))),
       // The simple form only: a.eq.1,b.is.null
       or: (expr: string) => {

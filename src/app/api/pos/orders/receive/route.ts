@@ -6,6 +6,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { captureReceiptCost } from '@/lib/inventory/resolve-cost'
+import { linesInUnits } from '@/lib/orders/received-lines'
+import { applyPackSizeChange } from '@/lib/inventory/uom'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
 
@@ -39,8 +41,23 @@ async function _POST(req: Request) {
   // that silently matches 0 rows on mismatch) on the final status update AFTER the loop below had
   // already read/written pos_purchase_order_items by item.line_id alone. Verify up front so every
   // item.line_id used below is scoped to an order this business actually owns (BUG-HUNT-1 Tier 0.3).
-  const { data: order } = await supabase.from('pos_purchase_orders').select('id').eq('id', order_id).eq('business_id', bid).maybeSingle();
+  const { data: order, error: orderErr } = await supabase.from('pos_purchase_orders').select('id, status').eq('id', order_id).eq('business_id', bid).maybeSingle();
+  if (orderErr) return NextResponse.json({ error: 'That could not be read. Try again.' }, { status: 500 })
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+  if (order.status === 'received') return NextResponse.json({ error: 'This order is already received. Nothing was added twice.' }, { status: 409 });
+
+  // M116 — the order page's lines are in cases; stock and cost are in single units. Worked out before anything is written.
+  const sizes: Record<string, number> = {};
+  for (const i of items as Array<{ product_id?: string; case_size?: number | string }>) if (i?.product_id && Number.isInteger(Number(i.case_size)) && Number(i.case_size) > 0) sizes[i.product_id] = Number(i.case_size);
+  const inUnits = await linesInUnits(supabase, bid, [order_id], sizes);
+  if (inUnits.error) return NextResponse.json({ error: 'The order could not be read. Nothing was received. Please try again.' }, { status: 500 });
+  const lineOf = new Map(inUnits.lines.map(l => [l.id, l]));
+  const askSize: Array<{ product_id: string | null; name: string }> = [];
+  for (const i of items as Array<{ line_id?: string; received_qty?: number; in_units?: boolean }>) {
+    const l = i?.line_id ? lineOf.get(i.line_id) : undefined;
+    if (l && !i.in_units && Number(i.received_qty) > 0 && l.cases > 0 && l.units == null) askSize.push({ product_id: l.product_id, name: l.product_name });
+  }
+  if (askSize.length) return NextResponse.json({ error: `How many are in a case? Not recorded for: ${askSize.map(a => a.name).join(', ')}. Nothing was received yet.`, needs_case_size: askSize }, { status: 409 });
 
   // Fetch primary outlet once (reused across all items)
   const { data: outlet } = await supabase
@@ -49,6 +66,7 @@ async function _POST(req: Request) {
   // COLUMN-TRUTH — every write below used to drop its error, so a refused stock change still answered ok.
   // What did not save is named in the reply. The order is still closed: a second try would add the good lines twice.
   const problems: string[] = [];
+  const short: string[] = [];
   const saved = (res: { error: { message: string } | null }, what: string): boolean => {
     if (!res.error) return true;
     console.error('[orders/receive]', what, res.error.message);
@@ -59,15 +77,29 @@ async function _POST(req: Request) {
   try {
     for (const item of items as Array<{
       line_id?: string; product_id: string; received_qty: number;
-      expiry_date?: string | null; quantity_ordered?: number; unit_cost?: number | null;
+      expiry_date?: string | null; quantity_ordered?: number; unit_cost?: number | null; in_units?: boolean; case_size?: number | null;
     }>) {
+      const line = item.line_id ? lineOf.get(item.line_id) : undefined;
+      if (line) {
+        if (line.product_id !== item.product_id) { if (item.product_id) problems.push(`${line.product_name} (it is not the item on that line)`); continue; }
+        // A page opened before this change still sends cases: turned into units here, all of them or a part.
+        if (!item.in_units && line.cases > 0 && line.units != null) item.received_qty = Number(item.received_qty) === line.cases ? line.units : Math.round(Number(item.received_qty) * (line.size ?? 1));
+        item.quantity_ordered = line.units ?? item.quantity_ordered;
+        item.unit_cost = line.unit_cost;
+        if (line.units != null && item.received_qty < line.units) short.push(`${line.product_name} ${item.received_qty} of ${line.units}`);
+      }
       if (!item.product_id || !item.received_qty) continue;
 
       // 1. Update pos_products.stock_quantity — atomic increment
       const { data: prod } = await supabase.from('pos_products')
-        .select('id, name').eq('id', item.product_id).eq('business_id', bid).maybeSingle();
+        .select('id, name, purchase_uom_qty').eq('id', item.product_id).eq('business_id', bid).maybeSingle();
       const label = (prod?.name as string | undefined) ?? 'one line';
       if (!prod) problems.push('a product on this order was not found, so its stock was not changed');
+      if (prod && line && sizes[item.product_id] && !(Number(prod.purchase_uom_qty) > 0)) {
+        // Told how many are in a case: kept, so the next order knows.
+        const change = applyPackSizeChange('case', sizes[item.product_id]);
+        if (change.ok) saved(await supabase.from('pos_products').update(change.patch).eq('id', item.product_id).eq('business_id', bid), `the case size for ${label}`);
+      }
       if (prod) {
         // SECURITY-P5 Tier 2 — `prod` above already verified item.product_id belongs to bid;
         // supabaseAdmin keeps this RPC callable after EXECUTE is revoked from anon/authenticated.
@@ -98,7 +130,7 @@ async function _POST(req: Request) {
         // INV-COST-1 — CAPTURE-ON-RECEIVE: write the REAL receipt unit cost (from the payload, else the PO
         // line's unit_cost) onto item_cost/last_item_cost. Only writes a positive cost; never fabricates.
         let unitCost = item.unit_cost ?? null;
-        if ((unitCost == null || unitCost <= 0) && item.line_id) {
+        if ((unitCost == null || unitCost <= 0) && item.line_id && !line) {
           // SECURITY-CRITICAL-1 — scoped to the already-verified order_id, not id alone.
           const { data: poLine } = await supabase.from('pos_purchase_order_items').select('unit_cost').eq('id', item.line_id).eq('order_id', order_id).maybeSingle();
           unitCost = poLine?.unit_cost ?? null;
@@ -107,7 +139,7 @@ async function _POST(req: Request) {
       }
 
       // 3. Update pos_purchase_order_items.quantity_received + receive_status
-      if (item.line_id) {
+      if (item.line_id && !line) {
         const ordered = item.quantity_ordered ?? item.received_qty;
         const receiveStatus = item.received_qty >= ordered ? 'received'
           : item.received_qty > 0 ? 'partial' : 'not_received';
@@ -126,7 +158,7 @@ async function _POST(req: Request) {
           outlet_id: outlet.id,
           product_id: item.product_id,
           purchase_order_id: order_id,
-          purchase_order_item_id: item.line_id ?? null,
+          purchase_order_item_id: line ? null : item.line_id ?? null,
           quantity_received: item.received_qty,
           quantity_remaining: item.received_qty,
           expiry_date: item.expiry_date,
@@ -167,7 +199,7 @@ async function _POST(req: Request) {
 
     // Mark order as received
     saved(await supabase.from('pos_purchase_orders')
-      .update({ status: 'received', received_at: new Date().toISOString() })
+      .update({ status: 'received', received_at: new Date().toISOString(), ...(short.length ? { receive_notes: `Came short: ${short.join(', ')}`.slice(0, 500) } : {}) })
       .eq('id', order_id).eq('business_id', bid), 'the order status');
 
     return NextResponse.json({ ok: true, items_received: items.length, ...(problems.length ? { problems } : {}) });

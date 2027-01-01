@@ -3,7 +3,7 @@ export const dynamic = 'force-dynamic'
 
 import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
-import { noShowUpdate } from '@/lib/bookings/no-show'
+import { dayKey, daysMarked, noShowUpdate } from '@/lib/bookings/no-show'
 import { toAESTWallClock } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -148,13 +148,16 @@ export async function GET(req: Request) {
   const yesterdayStr = new Date(now.getTime() - 86400000).toISOString().slice(0, 10)
   const { data: confirmedToday, error: confirmedErr } = await allRows(supabaseAdmin
     .from('bookings')
-    .select('id,business_id,booking_date,booking_time,duration_minutes')
+    .select('id,business_id,booking_date,booking_time,duration_minutes,status')
     .in('booking_date', [yesterdayStr, todayStr, tomorrowStr])
-    .eq('status', 'confirmed').order('id'))
+    .in('status', ['confirmed', 'completed']).order('id'))
   if (confirmedErr) console.error('[booking-reminders] no-show read failed:', confirmedErr.message)
 
+  // MS-OFF-SWITCH — only on a day when the shop marked somebody as arrived. Otherwise the owner is asked (attention.ts), and nothing is marked.
+  const marked = daysMarked(confirmedToday ?? [])
   const idsToMark: string[] = []
   for (const b of confirmedToday ?? []) {
+    if (b.status !== 'confirmed' || !marked.has(dayKey(b.business_id, b.booking_date))) continue
     const bookingMin = toMin(b.booking_time as string | null)
     if (bookingMin === null) continue
     const wall = toAESTWallClock(now.toISOString(), await resolveBusinessTimezone(b.business_id as string))
@@ -166,13 +169,13 @@ export async function GET(req: Request) {
   }
 
   if (idsToMark.length > 0) {
-    const { data: marked, error: markErr } = await supabaseAdmin.from('bookings')
+    const { data: saved, error: markErr } = await supabaseAdmin.from('bookings')
       .update(noShowUpdate(now))
       .in('id', idsToMark)
       .eq('status', 'confirmed')
       .select('id')
     if (markErr) console.error('[booking-reminders] no-shows were not saved:', markErr.message)
-    noShows = marked?.length ?? 0
+    noShows = saved?.length ?? 0
   }
 
   return NextResponse.json({ sent24h, sent24hEmail, sent2h, noShows })

@@ -1,4 +1,5 @@
 'use client';
+import { AskAboutLink } from '@/components/aria/AskAboutLink'
 import Mark from '@/components/pos/shop/Mark'
 import { Mail, Plus } from 'lucide-react'
 import { useShopView } from '@/components/pos/shop/use-shop-view';
@@ -115,6 +116,7 @@ export default function SuppliersPage() {
                     style={{ fontSize: 11, padding: '4px 10px', borderRadius: 6, border: `1px solid ${C.border}`, background: 'transparent', color: C.muted, cursor: 'pointer', fontFamily: 'inherit' }}>
                     Edit
                   </button>
+                  <AskAboutLink compact type="supplier" id={s.id} label={s.name} />
     </>
   );
 
@@ -157,7 +159,7 @@ export default function SuppliersPage() {
                 <td style={{ padding: '10px 14px', fontSize: 12, color: C.muted }}>{s.email || '—'}</td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: C.muted }}>{s.phone || '—'}</td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: C.muted }}>{s.product_count ?? '—'}</td>
-                <td style={{ padding: '10px 14px', textAlign: 'right', display: 'flex', gap: 8 }}>
+                <td style={{ padding: '10px 14px', textAlign: 'right', display: 'flex', alignItems: 'center', gap: 8 }}>
                   {rowActions(s)}
                 </td>
               </tr>
