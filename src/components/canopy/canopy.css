@@ -80,3 +80,5 @@
 
 /* ARIA-LIVE-1 — the character picker, in Canopy's own colours */
 .os-who { --text-primary:var(--c-ink); --text-secondary:var(--c-soft); --bg-elevated:color-mix(in srgb, var(--c-ink) 9%, transparent); --violet:var(--c-hot); } .os-who h3 { font-size:inherit !important; }
+.os-orb-btn { position:relative; } .os-orb-btn .os-face { position:absolute; left:50%; top:50%; width:calc(var(--ic) + 14px); height:calc(var(--ic) + 14px); transform:translate(-50%,-56%); object-fit:contain; pointer-events:none; transition:transform .35s cubic-bezier(.3,1.7,.5,1); } .os-orb-btn:hover .os-face, .os-orb-btn.on .os-face { transform:translate(-50%,-68%) scale(1.14); }
+@media (max-height:700px) { .os-lock .al-stand { display:none; } }

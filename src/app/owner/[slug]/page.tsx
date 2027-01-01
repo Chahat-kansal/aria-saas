@@ -1,4 +1,5 @@
 'use client'
+import AriaStand from '@/components/aria-live/AriaStand'
 import DailyMinute from '@/components/aria/DailyMinute'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -49,7 +50,8 @@ export default function OwnerTodayPage() {
         {data.handled_today} handled today. {coveringLine}
       </div>
       <div style={{ marginTop: 14, color: INK }}><DailyMinute light /></div>
-      {/* ARIA-LIVE-1 — the same day, done with Aria */}
+      {/* ARIA-LIVE-1 — Aria herself, and the same day done with her */}
+      <div style={{ marginTop: 12 }}><AriaStand height={150} line="I’m here." /></div>
       <Link href="/today" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, marginTop: 14, padding: '0 18px', borderRadius: 26, background: '#d9f54e', color: INK, fontWeight: 600, fontSize: 15, textDecoration: 'none' }}><span>Do today with Aria</span><span aria-hidden="true">→</span></Link>
 
       <div style={{ marginTop: 20, background: INK, borderRadius: 16, padding: 18 }}>

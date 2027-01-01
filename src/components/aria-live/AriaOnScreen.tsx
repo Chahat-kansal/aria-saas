@@ -25,7 +25,7 @@ export default function AriaOnScreen() {
       </button>)}
     </div>
     <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 22, maxWidth: 480 }}>
-      <span style={{ flex: 1 }}><span id="aria-on-screen" style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Aria on my screen</span><span style={{ display: 'block', fontSize: 13, lineHeight: 1.45, color: 'var(--text-secondary)' }}>On a computer she stands in the corner, works while you do, and tells you when something is done or needs you.</span></span>
+      <span style={{ flex: 1 }}><span id="aria-on-screen" style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Aria on my screen</span><span style={{ display: 'block', fontSize: 13, lineHeight: 1.45, color: 'var(--text-secondary)' }}>She stands at the bottom of every page, works while you do, and tells you when something is done or needs you.</span></span>
       <ToggleSquash checked={on} onChange={setCompanion} labelledBy="aria-on-screen" />
     </div>
   </div>

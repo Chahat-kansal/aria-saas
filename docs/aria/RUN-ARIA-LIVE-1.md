@@ -24,3 +24,8 @@ assistant in Canopy, take the wizard in the founder's Dribbble video as the desi
 **Canopy** (branch `preview-aria-live-canopy`, which carries `preview-canopy` and this work together): Aria is the assistant on the desktop.
 The orb opens her; "open stock" opens the app; she stands on the dock and the windows; the picker is also in Look. She is off the screen for
 staff, on the lock screen, on a slow computer, and whenever the Till is in front, because a test showed her catching a click meant for a window.
+
+**After the founder's first look:** he saw no character in Canopy. She was not drawn on phones, on computers Canopy judged slow, on the first
+screen or over the Till. Now: phones too (dashboard, Canopy, the phone app's first page), the first and locked screens, and the Aria button in
+the dock wears her face, so she is there even while the Till is in front. Where 3D cannot run, her picture stands in her place.
+Checked by `scripts/phone-pass/aria-everywhere.mjs`.

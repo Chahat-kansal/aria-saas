@@ -1,6 +1,7 @@
 'use client'
 import './aria-live.css'
 import './assistant.css'
+import AriaFace from './AriaFace'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import type { Aria } from '@/lib/aria-live/character'
@@ -25,8 +26,10 @@ export interface AssistantProps {
   /** What else she can stand on. */
   ledges?: () => HTMLElement[]
   open?: boolean
-  /** A slow computer: everything works, and nobody is drawn. */
+  /** The owner asked for less movement: her picture stands there instead of the live one. */
   quiet?: boolean
+  /** Something she must not stand over is in front (the Till). The button still opens her. */
+  away?: boolean
   onOpenChange?: (open: boolean) => void
 }
 
@@ -38,7 +41,7 @@ const rest = () => { const h = new Date().getHours(); return h >= 19 || h < 5 ? 
  * the owner carries on (the same background jobs as the phone app), comes back when it is finished or when she needs a yes, and opens things.
  * She never approves, sends or spends by herself: a decision is the owner's tap, and one that needs a PIN opens the page that asks for it.
  */
-export default function Assistant({ businessId, where, onOpen, findApp, ledges, open: asked, onOpenChange, quiet = false }: AssistantProps) {
+export default function Assistant({ businessId, where, onOpen, findApp, ledges, open: asked, onOpenChange, quiet = false, away = false }: AssistantProps) {
   const [own, setOwn] = useState(false), open = asked ?? own, [here, setHere] = useState(false), [drawn, setDrawn] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([]), [q, setQ] = useState(''), [thinking, setThinking] = useState(false), [conversation, setConversation] = useState<string | null>(null)
   const [wait, setWait] = useState<OwnerDecision[] | null>(null), [skip, setSkip] = useState(0), [jobs, setJobs] = useState<Jobs | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [unread, setUnread] = useState(false), [source, setSource] = useState<string | null>(null)
@@ -49,29 +52,28 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
   // ── Is she here? Not inside a Canopy window (that page is already on her desk), and not when the owner sent her off. ──
   useEffect(() => {
     if (window.self !== window.top) return
-    const wide = window.matchMedia(where === 'canopy' ? '(min-width: 700px)' : '(min-width: 1024px) and (pointer: fine)')
-    const look = () => { let v: string | null = null; try { v = localStorage.getItem(COMPANION_KEY) } catch { /* private window: she is here */ } setHere(wide.matches && !quiet && companionOn(v)) }
-    const told = (e: Event) => setHere(wide.matches && !quiet && (e as CustomEvent<boolean>).detail)
-    look(); wide.addEventListener('change', look); window.addEventListener(COMPANION_EVENT, told)
-    return () => { wide.removeEventListener('change', look); window.removeEventListener(COMPANION_EVENT, told) }
-  }, [where, quiet])
+    const look = () => { let v: string | null = null; try { v = localStorage.getItem(COMPANION_KEY) } catch { /* private window: she is here */ } setHere(!away && companionOn(v)) }
+    const told = (e: Event) => setHere(!away && (e as CustomEvent<boolean>).detail)
+    look(); window.addEventListener(COMPANION_EVENT, told)
+    return () => window.removeEventListener(COMPANION_EVENT, told)
+  }, [away])
 
   // ── Drawing her waits until the page itself is done ──
   useEffect(() => {
-    if (!here) return
-    let off = false, a: Aria | null = null
+    if (!here || quiet) return
+    let off = false, a: Aria | null = null, seen = 0
     const begin = () => void import('@/lib/aria-live/character').then(c => {
       if (off || !stage.current || !c.can3D()) return
       const g = ground.current!
-      a = aria.current = c.createAria({ stage: stage.current, window: { w: 380, h: 380 }, calm: true, stay: where === 'dashboard', size: () => (now.current.open ? 40 : 34), home: () => (now.current.open && panel.current ? panel.current : g),
+      a = aria.current = c.createAria({ stage: stage.current, window: { w: 380, h: 380 }, calm: true, stay: where === 'dashboard', size: () => (now.current.open ? 40 : 34) * (window.innerWidth < 720 ? .8 : 1), home: () => (now.current.open && panel.current ? panel.current : g),
         ledges: () => [g, ...(now.current.open && panel.current ? [panel.current] : []), ...(now.current.ledges?.() ?? [])], usable: (_, r, s) => r.t > 96 && r.t <= s.H + 2, start: { x: window.innerWidth - 190, y: -120 },
         onPoke: () => { if (now.current.open) return false; now.current.setOpen(true); return true }, onLost: () => { a?.destroy(); if (aria.current === a) aria.current = null; setDrawn(false) } })
-      setDrawn(true); a.hold(rest()); a.pose({ aL: 2.5, aR: 2.5, mouth: 1 }, 'wow'); const it = a
+      const made = a; seen = window.setInterval(() => { if (made.ready) { clearInterval(seen); setDrawn(true) } }, 80); a.hold(rest()); a.pose({ aL: 2.5, aR: 2.5, mouth: 1 }, 'wow'); const it = a
       it.act(async () => { await it.wait(1400); it.pose({ aR: 2.4, mouth: 1 }, 'happy'); await it.wait(900); it.pose({}, 'open') })
     }).catch(() => { /* she stays off the screen; everything still works from the button */ })
     const idle = window.requestIdleCallback ? window.requestIdleCallback(begin, { timeout: 4000 }) : window.setTimeout(begin, 1800)
-    return () => { off = true; if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else clearTimeout(idle); a?.destroy(); if (aria.current === a) aria.current = null; setDrawn(false) }
-  }, [here, where])
+    return () => { off = true; clearInterval(seen); if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else clearTimeout(idle); a?.destroy(); if (aria.current === a) aria.current = null; setDrawn(false) }
+  }, [here, where, quiet])
   const play = useCallback((f: (a: Aria) => Promise<void>) => { const a = aria.current; if (a) a.act(() => f(a)) }, [])
   /** Walk up, hands high, one line. */
   const announce = useCallback((line: string, kind: 'coin' | 'heart' | null, ms = 5200) => play(async a => { a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'happy'); if (kind) a.burst(kind, a.A.x, a.A.y - 80, 5); const h = now.current.open && panel.current ? panel.current : ground.current!; a.say(line, ms); await a.jump(h, h === ground.current ? .82 : .86, { flip: true }); a.hold(kind ? 'parcel' : 'clipboard'); a.pose({}, kind ? 'happy' : 'keen'); await a.wait(5200); a.hold(rest()); a.pose({}, 'open') }), [play])
@@ -169,9 +171,10 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
         <div className="row"><button type="submit" className="hot" disabled={!q.trim() || thinking}>Ask</button><button type="button" disabled={!q.trim() || busy} onClick={() => void hand(q)}>Do it in the background</button></div>
       </form>
       <footer><button className="link" onClick={() => onOpen(q.trim() ? '/dashboard/ask-aria?q=' + encodeURIComponent(q.trim()) : '/dashboard/ask-aria', 'Ask Aria')}>Open the full chat</button>
-        {here ? <button className="link" onClick={() => { setOpen(false); const go = () => setCompanion(false); if (aria.current) { window.setTimeout(go, 1700); play(async a => { a.pose({ aR: 2.4, mouth: 1 }, 'happy'); a.say('Call me if you need me.', 1500); await a.wait(1500) }) } else go() }}>Step off my screen</button> : !quiet && <button className="link" onClick={() => setCompanion(true)}>Come out on my screen</button>}</footer>
+        {here ? <button className="link" onClick={() => { setOpen(false); const go = () => setCompanion(false); if (aria.current) { window.setTimeout(go, 1700); play(async a => { a.pose({ aR: 2.4, mouth: 1 }, 'happy'); a.say('Call me if you need me.', 1500); await a.wait(1500) }) } else go() }}>Step off my screen</button> : !away && <button className="link" onClick={() => setCompanion(true)}>Come out on my screen</button>}</footer>
     </section>}
     <div ref={ground} className="al-ground" data-p="floor-line" aria-hidden="true" />
+    {here && !drawn && <button className="al-still" aria-label="Aria" onClick={() => setOpen(!open)}><AriaFace size={96} /></button>}
     <div ref={stage} className="al-stage" />
   </div>
 }

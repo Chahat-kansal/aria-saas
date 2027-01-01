@@ -6,6 +6,7 @@ import { APPS, ARIA, DOCK, appsFor, pageApp, search, type CanopyApp } from '@/li
 import { drawn, edgeFill, front, isPage, NARROW, readSaved, step, type Act, type Area, type Fill, type Win } from '@/lib/canopy/windows'
 import { LOOK, readLook, THEMES, themeOf, tooSlow, type Look } from '@/lib/canopy/themes'
 import { useReader } from '@/lib/query/use-read'
+import AriaFace from '@/components/aria-live/AriaFace'
 import AriaOnScreen from '@/components/aria-live/AriaOnScreen'
 import Assistant from '@/components/aria-live/Assistant'
 import Aria from './Aria'
@@ -159,12 +160,12 @@ export default function Desktop() {
       {shell()?.exitApp && !staff && !q && <button className="os-link os-exit" onClick={() => { if (window.confirm('Leave Canopy? The shop stays as it is.')) void shell()?.exitApp?.() }}>Leave Canopy</button>}
     </div>}
 
-    {/* ARIA-LIVE-1 — Aria lives on this desktop: she stands on the dock and the windows, opens apps by name, works while the owner does. Staff and the lock screen never see her, and she is off the screen while the Till is in front: nothing stands between a hand and a sale. */}
-    {!gate && !staff && d.v?.business.id ? <Assistant businessId={d.v.business.id} where="canopy" quiet={light || active?.app === 'till'} open={aria} onOpenChange={setAria} onOpen={openPage} findApp={findApp} ledges={ledges} />
+    {/* ARIA-LIVE-1 — Aria lives on this desktop: she stands on the dock and the windows, opens apps by name, works while the owner does. Staff and the lock screen never see her, and she keeps to her button while the Till is in front: nothing stands between a hand and a sale. */}
+    {!gate && !staff && d.v?.business.id ? <Assistant businessId={d.v.business.id} where="canopy" quiet={look.effects === 'light'} away={active?.app === 'till'} open={aria} onOpenChange={setAria} onOpen={openPage} findApp={findApp} ledges={ledges} />
       : aria && !gate && <Aria businessId={null} onClose={() => setAria(false)} onOpen={openPage} onAsk={t => { setAria(false); launch(ARIA, `/dashboard/ask-aria?q=${encodeURIComponent(t)}`) }} />}
 
     <nav className="os-dock" aria-label="Dock">{docked.slice(0, half).map(dockButton)}
-      {!staff && <button className={'os-orb-btn' + (aria ? ' on' : '')} aria-label="Aria" aria-expanded={aria} onClick={() => { setAll(false); setAria(x => !x) }}><i className="os-orb" /><span>Aria</span></button>}
+      {!staff && <button className={'os-orb-btn' + (aria ? ' on' : '')} aria-label="Aria" aria-expanded={aria} onClick={() => { setAll(false); setAria(x => !x) }}><i className="os-orb" /><AriaFace className="os-face" /><span>Aria</span></button>}
       {docked.slice(half).map(dockButton)}
       <button aria-label="All apps" aria-expanded={all} onClick={() => { setAria(false); setAll(x => !x); setQ('') }}><svg className="os-grid" viewBox="0 0 24 24">{[5, 12, 19].flatMap(y => [5, 12, 19].map(x => <circle key={`${x}${y}`} cx={x} cy={y} r="2.1" />))}</svg><span>All apps</span></button>
     </nav>
