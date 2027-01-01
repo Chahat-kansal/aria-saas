@@ -3,6 +3,8 @@ export const runtime = 'nodejs'
 
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { validateQuery } from '@/lib/api/validate'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -20,6 +22,7 @@ const minus = (ymd: string, days: number) => new Date(Date.parse(ymd + 'T00:00:0
 const dayName = (ymd: string) => new Date(ymd + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', timeZone: 'UTC' })
 
 /** MS-WATCH (M95b) — ?close=<when the day was closed>: that trading day, from the same figures as Made today, for the same people who may see those. */
+const Query = z.object({ close: z.string().max(40).optional() }).passthrough()
 async function closing(at: string, bid: string, userId: string) {
   const t = Date.parse(at), now = Date.now()
   if (!(t <= now + 300_000) || now - t > 36 * 3600_000) return NextResponse.json({ error: 'That closing is too long ago.' }, { status: 400 })
@@ -32,7 +35,8 @@ async function closing(at: string, bid: string, userId: string) {
 }
 
 async function _GET(req: Request, _ctx: unknown, { businessId: bid, userId }: BusinessContext) {
-  const close = new URL(req.url).searchParams.get('close')
+  const q = validateQuery(req, Query); if ('error' in q) return q.error
+  const close = q.params.get('close')
   if (close) return closing(close, bid, userId)
   const tz = await resolveBusinessTimezone(bid)
   const today = todayAEST(tz), y = minus(today, 1)
