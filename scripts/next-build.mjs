@@ -10,6 +10,7 @@
 // 16 GB machine 12.5 + 4 was more than there is and the worker was killed. A smaller heap only cleans up more often. An explicit ARIA_BUILD_HEAP_MB overrides it.
 import { spawn } from 'node:child_process'
 import os from 'node:os'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const totalMb = Math.floor(os.totalmem() / 1024 / 1024)
@@ -22,6 +23,31 @@ console.log(`[next-build] machine memory ${totalMb} MB → build heap ${heapMb} 
 const nextBin = createRequire(import.meta.url).resolve('next/dist/bin/next')
 const child = spawn(process.execPath, [nextBin, 'build', ...process.argv.slice(2)], {
   stdio: 'inherit',
-  env: { ...process.env, NODE_OPTIONS: nodeOptions },
+  env: {
+    // BUILD-MEM-3 — the compiler's native threads each keep a pool of memory the heap limit does not count. The same compile peaks at 9 GB on
+    // 2 cores and was killed at 16 GB on Vercel's 8. Two threads and two malloc pools; a value already set wins.
+    RAYON_NUM_THREADS: '2', MALLOC_ARENA_MAX: '2', UV_THREADPOOL_SIZE: '4',
+    ...process.env,
+    NODE_OPTIONS: nodeOptions,
+  },
 })
-child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)))
+
+// What the build's processes really hold, so a build that is killed says how big it was. Linux only; anywhere else it prints nothing.
+let peak = 0, said = 0
+const timer = setInterval(() => {
+  try {
+    let kb = 0
+    for (const pid of readdirSync('/proc')) {
+      if (!/^\d+$/.test(pid)) continue
+      try {
+        if (!readFileSync(`/proc/${pid}/cmdline`, 'utf8').startsWith(process.execPath)) continue
+        kb += Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))?.[1] ?? 0)
+      } catch { /* it ended while we looked */ }
+    }
+    const mb = Math.round(kb / 1024)
+    if (mb > peak) peak = mb
+    if (peak - said >= 1500) { said = peak; console.log(`[next-build] memory in use ${mb} MB of ${totalMb}`) }
+  } catch { clearInterval(timer) }
+}, 2000)
+timer.unref()
+child.on('exit', (code, signal) => { console.log(`[next-build] most memory in use ${peak} MB`); process.exit(code ?? (signal ? 1 : 0)) })

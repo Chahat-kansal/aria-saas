@@ -78,6 +78,8 @@ const nextConfig = {
       'ffmpeg-static',
     ],
     serverSourceMaps: false,
+    // BUILD-MEM-3 — spare lever: ARIA_SERVER_MINIFY=0 leaves server code unminified, 1.2 GB less at the peak (7.9 against 9.1 GB, measured). Off unless set.
+    ...(process.env.ARIA_SERVER_MINIFY === '0' ? { serverMinification: false } : {}),
     outputFileTracingExcludes: {
       '*': [
         './node_modules/puppeteer/**',
