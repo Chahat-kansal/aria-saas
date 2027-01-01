@@ -6,7 +6,7 @@ import { Sidebar } from '@/components/dashboard/Sidebar';
 import { AriaAwarenessBar } from '@/components/aria/AriaAwarenessBar';
 import { AriaCommandBar, OPEN_COMMAND_EVENT } from '@/components/aria/AriaCommandBar';
 import { showAriaBriefing } from '@/components/dashboard/DailyBriefingModal';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import TrialBanner from '@/components/dashboard/TrialBanner';
 import { trialDaysRemaining } from '@/lib/plans/resolve-plan';
 import { SchedulePDFButton } from '@/components/dashboard/SchedulePDFButton';
@@ -18,11 +18,16 @@ import { useLook } from '@/lib/ui/look';
 import { lookFont } from '@/lib/ui/look-font';
 import { startPainting } from '@/lib/ui/look-paint';
 import { NextBar, NextTabs } from '@/components/dashboard/next/NextBar';
+import nextDynamic from 'next/dynamic';
+
+// ARIA-LIVE-1 — Aria on the screen. Loaded after the page, on a computer only; the round button beside her is unchanged.
+const Assistant = nextDynamic(() => import('@/components/aria-live/Assistant'), { ssr: false });
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { business, loading, trialEndingSoon } = useBusinessContext();
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
   const look = useLook();
   const isAskAria = pathname?.startsWith('/dashboard/ask-aria') ?? false;
   // NEW LOOK — the theme sheet answers only to this mark on the page, and only while a dashboard page is open. Ask Aria brings its own colours, so there only the menu changes.
@@ -247,6 +252,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         {!isAskAria && <PhoneTables />}
         {/* PARITY-15A PHASE 2 — `?` opens the shortcut sheet; the keys it lists are handled here */}
         <KeyboardShortcuts />
+        {!isAskAria && <Assistant businessId={business.id} where="dashboard" onOpen={route => router.push(route)} />}
       </div>
     </div>
   );

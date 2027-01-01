@@ -28,7 +28,7 @@ const KIND = (() => {
 const TITLE = (() => {
   const arg = process.argv.find((a) => a.startsWith('--canopy-app-title='))
   if (arg) return decodeURIComponent(arg.split('=')[1])
-  return KIND === 'pos' ? 'POS' : 'AriaOS'
+  return KIND === 'pos' ? 'POS' : KIND === 'today' ? 'Today' : 'AriaOS'
 })()
 const BAR_HEIGHT = 34
 
