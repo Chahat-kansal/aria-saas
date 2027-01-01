@@ -23,3 +23,9 @@ Branch ms-net, not pushed. No database change, no model call, nothing sent, char
 - The till's hint said "discount puts item below cost" on items with no discount. Fixed.
 - **Left for the founder, because they set what is charged:** a wholesale order line with no price typed is charged at the catalogue COST, before the customer's tier is looked at, so made-up costs are being charged as prices there; and an approved price change is silently lifted to the catalogue cost when it is lower.
 - Till replay against live: 73 of 73 as expected, and 73 of 73 for the new look.
+
+**M99, the evidence for a card dispute**
+- "Get the evidence" on the dispute's card (Approvals, and the owner's phone) opens one page: the order, the times, the receipt, the hand-over or delivery record, the shop's texts and emails that name that order, refunds. "Save or print" makes the PDF. Owner only. Aria sends nothing.
+- What Aria has no record of says "Not recorded", and is listed at the end, off the printed page, so the owner can add their own. If any part cannot be read, no page is shown.
+- Left out: card details, the customer's phone and email, their other orders, and the address unless it was a delivery.
+- Invoices and booking deposits get their own facts. For a payment link, gift card or top-up Aria holds little more than the payment, and the page says so.

@@ -96,6 +96,7 @@ export default function ApprovalsList({ light = false, onAsk, onChanged }: { lig
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               <button style={{ ...b, background: light ? 'var(--ax-go)' : '#2D5240', borderColor: light ? 'var(--ax-go)' : '#2D5240', color: light ? 'var(--ax-go-ink)' : '#fff' }} disabled={busy !== null} onClick={() => void act(a, true)}>{busy === a.key ? 'Saving…' : 'Approve'}</button>
               <button style={b} disabled={busy !== null} onClick={() => void act(a, false)}>Not now</button>
+              {a.sort === 'Card payment disputes' && <a href={'/owner?to=dispute&id=' + a.ids[0]} style={{ ...b, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Get the evidence</a>}
               {onAsk && <button style={b} onClick={() => onAsk(a)}>Ask about it</button>}
             </div>
             {notes[a.key] && <p role="status" style={{ margin: '8px 0 0', fontSize: 13.5, color: /^Approved\. /.test(notes[a.key]) ? ink : light ? 'var(--ax-bad)' : '#F4A59B' }}>{notes[a.key]}</p>}

@@ -72,6 +72,7 @@ export function makeTestDb(tables: Record<string, Row[]> = {}, unique: Record<st
         not: (c: string, _o: string, v: unknown) => { filters.push(r => (r[c] ?? null) !== v); return q },
         gt: (c: string, v: string) => { filters.push(r => r[c] != null && String(r[c]) > v); return q },
         gte: (c: string, v: string) => { filters.push(r => r[c] != null && String(r[c]) >= v); return q },
+        like: (c: string, v: string) => { const re = new RegExp("^" + v.split("%").map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$"); filters.push(r => re.test(String(r[c] ?? ""))); return q },
         lt: (c: string, v: string) => { filters.push(r => r[c] != null && String(r[c]) < v); return q },
         lte: (c: string, v: string) => { filters.push(r => r[c] != null && String(r[c]) <= v); return q },
         contains: (c: string, v: Row) => { filters.push(r => Object.entries(v).every(([k, x]) => (r[c] as Row | undefined)?.[k] === x)); return q },
