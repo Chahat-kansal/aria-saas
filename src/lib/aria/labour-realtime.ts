@@ -1,7 +1,6 @@
 import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { todayAEST } from '@/lib/date-au'
-import { getRevenueSnapshot } from '@/lib/aria/revenue-snapshot'
+import { salesToday } from '@/lib/money/trading-day'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { payForSheets } from '@/lib/staff/rates-on-file'
 
@@ -39,7 +38,7 @@ export async function getLabourRealtime(businessId: string): Promise<LabourRealt
     // revenue-sum rule on push). Uses the canonical getRevenueSnapshot() instead — the same source
     // the owner-app's own Today screen uses for its SALES stat, so the two numbers (sales, and
     // labour% which divides by this same revenue figure) can never drift apart from each other.
-    getRevenueSnapshot(businessId, todayAEST()),
+    salesToday(businessId, now),
     supabaseAdmin
       .from('agent_settings')
       .select('config')
