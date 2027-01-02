@@ -8,6 +8,7 @@ import { saveReport, listSavedReports, type ReportSourceKind, type ReportGroundi
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
 import { getBid } from '@/lib/auth/get-bid'
+import { reportsDenied } from '@/lib/access/membership'
 
 // M21 — a report saved to Files. The handler keeps its own source_kind / title messages.
 const SaveReportBody = z.object({
@@ -67,6 +68,8 @@ export async function GET() {
 
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ reports: [] })
+  const denied = await reportsDenied(user.id, bid)
+  if (denied) return denied
 
   const reports = await listSavedReports(bid)
   return NextResponse.json({ reports })

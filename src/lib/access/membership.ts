@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { OWNER_PAGE_ROLES } from '@/lib/auth/get-bid'
 
 // ACCESS-MODEL-1 — role resolution + the server-side capability gate.
 //
@@ -39,7 +40,7 @@ export async function resolveMembership(userId: string, businessId: string): Pro
   if (!member) return null
 
   const role = String(member.role ?? '')
-  if (role !== 'owner' && role !== 'manager') return null // cashier/staff are not owner-app users
+  if (!(OWNER_PAGE_ROLES as readonly string[]).includes(role)) return null // cashier/staff are not owner-app users
 
   // A LINKED 'owner'-role pos_users row is still a MEMBER, never the business owner. is_owner
   // stays false so it can never clear an owner-only gate (money step-up, invite/revoke).
@@ -48,6 +49,11 @@ export async function resolveMembership(userId: string, businessId: string): Pro
 
 /** MS-WATCH — sales and till facts about named people: the owner, or a manager the owner lets see reports ("View reports" on their till permissions). */
 export const maySeeReports = (m: Membership | null): boolean => !!m && (m.is_owner || (m.role === 'manager' && m.permissions.can_view_reports === true))
+
+/** ROLE-WALL — the refusal for a page of sales or profit, or null when they may see it. */
+export async function reportsDenied(userId: string, businessId: string): Promise<NextResponse | null> {
+  return maySeeReports(await resolveMembership(userId, businessId)) ? null : NextResponse.json({ error: 'Only the owner, or a manager they let see reports, can see this.' }, { status: 403 })
+}
 
 /** Domains a non-owner member may act on. Money is deliberately absent — see requireDecisionAction. */
 const MEMBER_ACTIONABLE_DOMAINS = new Set(['people', 'growth', 'supply', 'compliance'])

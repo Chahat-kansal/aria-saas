@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 
 export const SHOP_A = 'aaaaaaaa-0000-4000-8000-00000000000a', SHOP_B = 'bbbbbbbb-0000-4000-8000-00000000000b'
-export const OWNER_A = 'aaaaaaaa-1111-4000-8000-00000000000a', OWNER_B = 'bbbbbbbb-1111-4000-8000-00000000000b', GONE = 'cccccccc-1111-4000-8000-00000000000c'
+export const OWNER_A = 'aaaaaaaa-1111-4000-8000-00000000000a', OWNER_B = 'bbbbbbbb-1111-4000-8000-00000000000b', GONE = 'cccccccc-1111-4000-8000-00000000000c', MANAGER = 'eeeeeeee-1111-4000-8000-00000000000e', CASHIER = 'ffffffff-1111-4000-8000-00000000000f'
 export const ROW_A = 'aaaaaaaa-2222-4000-8000-00000000000a', ROW_B = 'bbbbbbbb-2222-4000-8000-00000000000b'
 export const SECRET_B = 'OTHER_SHOP_SECRET', SERVICE = 'service-key-for-probe'
 type Row = Record<string, any>
@@ -15,8 +15,10 @@ export const people: Record<string, Row[]> = {
     { id: SHOP_A, user_id: OWNER_A, slug: 'shop-a', name: 'Shop A', is_active: true, created_at: '2026-01-01T00:00:00Z' },
     { id: SHOP_B, user_id: OWNER_B, slug: 'shop-b', name: SECRET_B + '_name', is_active: true, created_at: '2026-01-01T00:00:00Z' },
   ],
-  user_active_business: [{ id: '1', user_id: OWNER_A, business_id: SHOP_A }, { id: '2', user_id: OWNER_B, business_id: SHOP_B }, { id: '3', user_id: GONE, business_id: SHOP_B }],
-  pos_users: [{ id: 'dddddddd-1111-4000-8000-00000000000c', business_id: SHOP_B, auth_user_id: GONE, user_id: null, role: 'manager', name: 'Removed', permissions: {}, is_active: false }],
+  user_active_business: [{ id: '1', user_id: OWNER_A, business_id: SHOP_A }, { id: '2', user_id: OWNER_B, business_id: SHOP_B }, { id: '3', user_id: GONE, business_id: SHOP_B }, { id: '4', user_id: MANAGER, business_id: SHOP_B }, { id: '5', user_id: CASHIER, business_id: SHOP_B }],
+  pos_users: [{ id: 'dddddddd-1111-4000-8000-00000000000c', business_id: SHOP_B, auth_user_id: GONE, user_id: null, role: 'manager', name: 'Removed', permissions: {}, is_active: false },
+    { id: 'dddddddd-1111-4000-8000-00000000000e', business_id: SHOP_B, auth_user_id: MANAGER, user_id: null, role: 'manager', name: 'Manager', permissions: {}, is_active: true },
+    { id: 'dddddddd-1111-4000-8000-00000000000f', business_id: SHOP_B, auth_user_id: CASHIER, user_id: null, role: 'cashier', name: 'Cashier', permissions: {}, is_active: true }],
 }
 export interface Touch { table: string; op: string; why: string }
 export const touched: Touch[] = []

@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { validateOptionalBody, zId } from '@/lib/api/validate';
 import { validateQuery } from '@/lib/api/validate'
 import { getBid } from '@/lib/auth/get-bid'
+import { reportsDenied } from '@/lib/access/membership'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ from: z.string().optional(), to: z.string().optional() }).passthrough()
@@ -32,6 +33,8 @@ async function _GET(req: Request) {
 
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ rows: [], rules: [], totalRevenue: 0, totalCommission: 0, commissionPct: 0, insight: null });
+  const denied = await reportsDenied(user.id, bid)
+  if (denied) return denied
 
   const qp = validateQuery(req, RouteQuery)
   if ('error' in qp) return qp.error
@@ -79,6 +82,8 @@ async function _PATCH(req: Request) {
 
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business found' }, { status: 400 });
+  const denied = await reportsDenied(user.id, bid)
+  if (denied) return denied
 
   const parsed = await validateOptionalBody(req, CommissionPayBody);
   if ('error' in parsed) return parsed.error;

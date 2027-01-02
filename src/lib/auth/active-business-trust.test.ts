@@ -13,6 +13,7 @@ function table(name: string) {
   Object.assign(q, {
     select: () => q,
     eq: (c: string, v: unknown) => { filters.push([c, v]); return q },
+    in: (c: string, v: unknown[]) => { filters.push(['__in', [c, v]]); return q },
     or: (expr: string) => {
       const ids = [...expr.matchAll(/\.eq\.([^,]+)/g)].map(m => m[1])
       filters.push(['__or_user', ids]); return q
@@ -20,7 +21,7 @@ function table(name: string) {
     order: () => q, limit: () => q,
     maybeSingle: async () => {
       const hit = (rows[name] ?? []).find(r => filters.every(([c, v]) =>
-        c === '__or_user' ? (v as string[]).some(id => r.user_id === id || r.auth_user_id === id) : r[c] === v))
+        c === '__in' ? (v as [string, unknown[]])[1].includes(r[(v as [string, unknown[]])[0]]) : c === '__or_user' ? (v as string[]).some(id => r.user_id === id || r.auth_user_id === id) : r[c] === v))
       return { data: hit ?? null, error: null }
     },
   })
@@ -52,7 +53,7 @@ describe('the active-business row is never proof of access', () => {
   })
 
   it('getBid keeps an active row for a business the user is a POS user of', async () => {
-    rows.pos_users = [{ id: 'p1', business_id: 'victim-biz', auth_user_id: 'attacker', is_active: true }]
+    rows.pos_users = [{ id: 'p1', business_id: 'victim-biz', auth_user_id: 'attacker', role: 'manager', is_active: true }]
     const { getBid } = await import('./get-bid')
     expect(await getBid(fakeSession, 'attacker')).toBe('victim-biz')
   })

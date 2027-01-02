@@ -14,6 +14,7 @@ import { guardOutput, numbersIn } from '@/lib/aria/ground-guard'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
 import { getBid } from '@/lib/auth/get-bid'
+import { reportsDenied } from '@/lib/access/membership'
 
 // M21 — which week to report on (its Monday, YYYY-MM-DD). Left out = last week.
 const WeeklyReportBody = z.object({
@@ -27,6 +28,8 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ reports: [] })
+  const denied = await reportsDenied(user.id, bid)
+  if (denied) return denied
   const { data } = await supabase.from('pos_weekly_reports').select('*').eq('business_id', bid).order('week_start', { ascending: false }).limit(12)
   return NextResponse.json({ reports: data ?? [] })
 }

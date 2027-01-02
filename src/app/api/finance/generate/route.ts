@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { ReconciliationAgent } from '@/lib/agents/reconciliation-agent'
 import { getBid } from '@/lib/auth/get-bid'
+import { reportsDenied } from '@/lib/access/membership'
 
 // WIRE-4 — owner-triggered refresh: runs the reconciliation agent for THIS business now
 // (daily reconciliation + expense anomalies + cash-flow forecast). The daily cron does this
@@ -19,6 +20,8 @@ async function _POST() {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  const denied = await reportsDenied(user.id, bid)
+  if (denied) return denied
   // Confirm ownership (never trust a resolved id alone).
   const { data: owns } = await supabaseAdmin.from('businesses').select('id').eq('id', bid).eq('user_id', user.id).maybeSingle()
   if (!owns) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
