@@ -258,6 +258,11 @@ export function queueSaleV2(ref: string, body: QueuedSaleBody): void {
   writeQueue(queue)
 }
 
+/** The server has it: off the list. Read again first, so a sale queued meanwhile stays. */
+export function dropQueued(ref: string): void {
+  writeQueue(readQueue().filter(s => s.ref !== ref))
+}
+
 /**
  * Applies a sync result. THE HEART OF THIS SPRINT.
  *

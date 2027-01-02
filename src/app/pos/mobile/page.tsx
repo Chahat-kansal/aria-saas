@@ -10,8 +10,9 @@ import { useCustomerPrices } from '@/components/pos/useCustomerPrices';
 import { HouseAccountPay, useHouseAccounts } from '@/components/pos/HouseAccount';
 import { sentPrice, type CartPrice, type PriceKind } from '@/lib/pos/customer-price';
 import MobileCustomer, { type MobileBuyer } from '@/components/pos/MobileCustomer';
+import { dueNow, readyToSend, sellFromPhone, wasRefused, RETRY_MS } from '@/lib/pos/phone-sale';
 import { isMobileDevice, hasCameraSupport } from '@/lib/mobile-detect';
-import { saveProductsToCache, loadProductsFromCache, readQueue, writeQueue, queueSaleV2, settledQueue, syncableSales, stuckSales, whyKept, offlineIdempotencyKey, MAX_SYNC_ATTEMPTS } from '@/lib/pos-offline';
+import { saveProductsToCache, loadProductsFromCache, readQueue, writeQueue, settledQueue, syncableSales, stuckSales, whyKept, offlineIdempotencyKey, MAX_SYNC_ATTEMPTS } from '@/lib/pos-offline';
 
 // Lazy-load ZXing — never loads server-side or until user opens camera
 const BarcodeScanner = lazy(() => import('@/components/pos/BarcodeScanner'));
@@ -91,7 +92,7 @@ export default function MobileTerminal() {
   const [processing,   setProcessing]   = useState(false);
   const [payMethod,    setPayMethod]    = useState<'cash' | 'eftpos' | 'account'>('eftpos');
   const [cashTendered, setCashTendered] = useState('');
-  const [saleResult,   setSaleResult]   = useState<{ offline: boolean; total: number; change: number; how: string } | null>(null);
+  const [saleResult,   setSaleResult]   = useState<{ ref: string; offline: boolean; total: number; change: number; how: string } | null>(null);
   const [syncMsg,      setSyncMsg]      = useState('');
 
   const [appMode,       setAppMode]       = useState<AppMode>('sell')
@@ -188,12 +189,26 @@ export default function MobileTerminal() {
   // This used to be `if (d.synced > 0) clearOfflineQueue()`: one success in a batch of ten cleared
   // all ten, and the nine that failed ceased to exist — no row, no retry, no trace. A partial
   // failure is now the normal case the code is built around, not an edge it ignores.
-  async function syncOfflineQueue() {
-    const queue = readQueue();
+  const syncing = useRef(false), nextTry = useRef(0);
+  async function syncOfflineQueue(byItself = false) {
+    if (syncing.current) return;
+    syncing.current = true; nextTry.current = Date.now() + RETRY_MS;
+    try { await sendKept(byItself); } finally { syncing.current = false; }
+  }
+  // TILL-STALL — the receipt says a kept sale goes by itself. It went only when this page was opened or somebody pressed "Sync now".
+  const syncRef = useRef(syncOfflineQueue); syncRef.current = syncOfflineQueue;
+  useEffect(() => {
+    const go = () => { if (dueNow(syncableSales(readQueue())).length) void syncRef.current(true); };
+    const tick = setInterval(() => { if (Date.now() >= nextTry.current && navigator.onLine !== false) go(); }, 5_000);
+    window.addEventListener('online', go);
+    return () => { clearInterval(tick); window.removeEventListener('online', go); };
+  }, []);
+  async function sendKept(byItself: boolean) {
+    const queue = byItself ? dueNow(readQueue()) : readyToSend(readQueue());
     const sendable = syncableSales(queue);
     if (sendable.length === 0) {
       // Nothing sendable does not mean nothing queued — exhausted items are still here.
-      setOfflineCount(queue.length);
+      setOfflineCount(readQueue().length);
       return;
     }
     try {
@@ -212,6 +227,7 @@ export default function MobileTerminal() {
       // A sale rung up while this was on its way is in the list now too: it stays.
       const next = settledQueue(queue, synced, failed);
       writeQueue(next);
+      wasRefused(next, failed.map(f => f.ref));
       setOfflineCount(next.length);
 
       const stuck = stuckSales(next).length;
@@ -339,15 +355,24 @@ export default function MobileTerminal() {
       source:                'mobile',
     };
 
-    let offline = false;
     // TILL-FIX-1 P3 — minted before the first try and sent with it, with the same key the queue replays
     // under. A sale the server saved but could not answer for is then found, not recorded again.
     const offlineRef = (typeof crypto !== 'undefined' && crypto.randomUUID)
       ? crypto.randomUUID()
       : `offline-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
-    try {
-      const r = await fetch('/api/pos/sale', {
+    // POS-OFFLINE-1a — QUEUE THE REQUEST WE COULD NOT SEND, VERBATIM.
+    //
+    // The old call stored `total_amount` and dollar-denominated items while the server read
+    // `total_cents`, `subtotal_cents`, `tax_cents` and `unit_price_cents`. Every one of those
+    // arrived undefined, `undefined / 100` is NaN, NaN serialises to null, and pos_sales
+    // .total_amount is NOT NULL — so every offline sale failed its insert and the swallow hid it.
+    // That is why `synced_from_offline = true` matched 0 rows in production: the offline path had
+    // never once worked. Storing the exact /api/pos/sale body removes the second format entirely.
+    const onAccount = payMethod === 'account' ? buyer : null;
+    const offline = (await sellFromPhone({
+      ref: offlineRef, keyed: !!businessId,
+      send: () => fetch('/api/pos/sale', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({
@@ -374,22 +399,8 @@ export default function MobileTerminal() {
           cash_tendered:  payMethod === 'cash' ? tenderedCents / 100 : null,
           change_given:   payMethod === 'cash' ? changeCents / 100 : null,
         }),
-      });
-      offline = !r.ok;
-    } catch {
-      offline = true;
-    }
-
-    if (offline) {
-      // POS-OFFLINE-1a — QUEUE THE REQUEST WE COULD NOT SEND, VERBATIM.
-      //
-      // The old call stored `total_amount` and dollar-denominated items while the server read
-      // `total_cents`, `subtotal_cents`, `tax_cents` and `unit_price_cents`. Every one of those
-      // arrived undefined, `undefined / 100` is NaN, NaN serialises to null, and pos_sales
-      // .total_amount is NOT NULL — so every offline sale failed its insert and the swallow hid it.
-      // That is why `synced_from_offline = true` matched 0 rows in production: the offline path had
-      // never once worked. Storing the exact /api/pos/sale body removes the second format entirely.
-      queueSaleV2(offlineRef, {
+      }),
+      body: {
         business_id:     businessId,
         session_id:      session?.id ?? null,
         items:           cart.map(i => ({
@@ -410,13 +421,18 @@ export default function MobileTerminal() {
         cash_tendered:   payMethod === 'cash' ? tenderedCents / 100 : null,
         change_given:    payMethod === 'cash' ? changeCents / 100 : null,
         customer_id:     buyer?.id ?? null,
-      });
-      setOfflineCount(readQueue().length);
-    }
+      },
+      savedLate: () => {
+        setOfflineCount(readQueue().length);
+        if (onAccount) house.sold(onAccount.id, totalCents, offlineRef);
+        setSaleResult(now => now?.ref === offlineRef ? { ...now, offline: false } : now);
+      },
+    })) === 'kept';
+    setOfflineCount(readQueue().length);
 
     if (payMethod === 'account' && buyer && !offline) house.sold(buyer.id, totalCents, offlineRef);
     accountToken.current = null;
-    setSaleResult({ offline, total: totalCents, change: changeCents, how: payMethod === 'account' ? 'On account' : payMethod.toUpperCase() });
+    setSaleResult({ ref: offlineRef, offline, total: totalCents, change: changeCents, how: payMethod === 'account' ? 'On account' : payMethod.toUpperCase() });
     setCart([]); setBuyer(null); if (payMethod === 'account') setPayMethod('eftpos');
     setCashTendered('');
     setView('receipt');
@@ -1140,7 +1156,7 @@ export default function MobileTerminal() {
         <div className="mx-4 mt-3 px-4 py-2.5 rounded-xl text-sm font-medium text-amber-400 flex items-center justify-between"
           style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.25)' }}>
           <span>⚠ {offlineCount} sale{offlineCount > 1 ? 's' : ''} waiting to sync{whyKept(readQueue()) ? <span className="block text-xs">{whyKept(readQueue())}</span> : null}</span>
-          <button onClick={syncOfflineQueue} className="text-xs underline">Sync now</button>
+          <button onClick={() => void syncOfflineQueue()} className="text-xs underline">Sync now</button>
         </div>
       )}
 

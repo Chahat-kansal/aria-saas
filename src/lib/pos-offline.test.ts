@@ -228,7 +228,7 @@ describe('POS-OFFLINE-1a · both till clients honour the new contract', () => {
 
   it('mobile queues the exact /api/pos/sale body, not a second format', () => {
     const c = code(MOBILE)
-    expect(c).toMatch(/queueSaleV2\(offlineRef, \{/)
+    expect(c).toMatch(/sellFromPhone\(\{\s+ref: offlineRef/)
     expect(c).toMatch(/tax_amount:\s+gstCents \/ 100/)
     expect(c).toMatch(/subtotal:\s+totalCents \/ 100/ /* POS-2: a weekend surcharge is a line of the sale, so it is in the subtotal */)
   })

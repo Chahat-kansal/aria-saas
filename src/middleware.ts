@@ -292,9 +292,13 @@ async function guard(request: NextRequest, watch: Watch): Promise<NextResponse> 
   const isPOSSaleAPI = pathname === '/api/pos/sale' || pathname.startsWith('/api/pos/sale')
 
   if (isPOSTerminal || isPOSSaleAPI) {
-    const { data: { user } } = await makeSupabase().auth.getUser()
+    // TILL-STALL — this only asks whether the plan has run out, and lets the sale through when it cannot find out. So it may not hold a sale: it
+    // waited up to 18 seconds on a full database, and the till (which gives up at 20) sent the same sale again and again. The sale route checks who
+    // is signed in for itself. The till page keeps the patient sign-in check, or a slow moment would show the login page.
+    const brief = briefFetch(watch)
+    const { data: { user } } = await makeSupabase(isPOSSaleAPI ? brief : undefined).auth.getUser()
     if (user) {
-      const supabase = makeSupabase()
+      const supabase = makeSupabase(brief)
       const { data: activeBizRow } = await supabase
         .from('user_active_business')
         .select('business_id')

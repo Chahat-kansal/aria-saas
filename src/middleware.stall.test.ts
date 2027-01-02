@@ -88,3 +88,14 @@ describe('asking', () => {
     await expect(f('https://x', { method: 'POST' })).rejects.toBeTruthy(); expect(w.slow).toBe(true); expect(n).toBe(1)
   })
 })
+
+describe('TILL-STALL: a sale', () => {
+  const hang = (_: unknown, i?: RequestInit) => new Promise<Response>((_ok, no) => { if (i!.signal!.aborted) return no(i!.signal!.reason); i!.signal!.addEventListener('abort', () => no(i!.signal!.reason)) })
+  it.each(['/api/pos/sale', '/pos/terminal'])('%s is not held by the plan check when the database is full', async path => {
+    state.mode = 'in'; state.label = 'stuck'; vi.stubGlobal('fetch', vi.fn(hang))
+    const began = Date.now(), r = await go(path); expect(r.status).toBe(200); expect(Date.now() - began).toBeLessThan(4_000)
+  }, 30_000)
+  it('a plan that has run out still stops it', async () => {
+    state.mode = 'in'; state.label = 'ended'; expect((await go('/api/pos/sale')).status).toBe(402); expect(new URL((await go('/pos/terminal')).headers.get('location')!).pathname).toBe('/billing')
+  })
+})

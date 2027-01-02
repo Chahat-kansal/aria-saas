@@ -4,7 +4,7 @@ test.describe('Reports', () => {
   test('reports index loads', async ({ authedPage: page }) => {
     await page.goto('/pos/reports')
     await expect(
-      page.getByRole('heading', { name: /reports/i })
+      page.getByRole('heading', { name: 'Reports', exact: true })
     ).toBeVisible()
   })
 
