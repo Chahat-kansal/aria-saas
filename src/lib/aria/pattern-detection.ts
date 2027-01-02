@@ -1,6 +1,6 @@
 import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { toAESTWallClock } from '@/lib/date-au'
+import { wallClockReader } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 
 // PATTERN-MEMORY-1 (I3) — SQL-only (NO LLM, deterministic) detection of DURABLE data patterns,
@@ -20,26 +20,13 @@ const CONFIDENCE_THRESHOLD = 0.6
 const total = (list: number[]): number => { let t = 0; for (const n of list) t += n; return t }
 const DOW_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
-/**
- * M133 — the shop's own wall clock. This was UTC + 10 hours for everybody, so for half the year a Melbourne shop's "peak hour" was an hour early,
- * and a Perth shop's two hours late. Working out a zone is slow and there are thousands of sales, so each hour is worked out once.
- */
-function clockOf(tz: string): (iso: string) => Date {
-  const offsets = new Map<number, number>()
-  return iso => {
-    const at = Date.parse(iso), hour = Math.floor(at / 3_600_000)
-    let off = offsets.get(hour)
-    if (off === undefined) { off = toAESTWallClock(new Date(hour * 3_600_000).toISOString(), tz).getTime() - hour * 3_600_000; offsets.set(hour, off) }
-    return new Date(at + off)
-  }
-}
 /** A half-read list is not a pattern: the detector is skipped, and the log says which. */
 const read = <T>(r: { data: unknown; error: { message: string } | null }): T[] => { if (r.error) throw new Error(r.error.message); return (r.data ?? []) as T[] }
 const skipped = (what: string, e: unknown) => console.error('[pattern-detection] ' + what + ' skipped:', (e as Error).message)
 
 export async function detectPatterns(businessId: string): Promise<DetectedPattern[]> {
   const now = Date.now()
-  const aest = clockOf(await resolveBusinessTimezone(businessId))
+  const aest = wallClockReader(await resolveBusinessTimezone(businessId))
   const since30 = new Date(now - 30 * 86400000).toISOString()
   const since56 = new Date(now - 56 * 86400000).toISOString()
   const since90 = new Date(now - 90 * 86400000).toISOString()

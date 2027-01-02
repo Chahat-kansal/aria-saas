@@ -5,6 +5,7 @@ export const maxDuration = 120
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { allRows } from '@/lib/pos/read-all'
 import { sameMemory } from '@/lib/aria/memory/fade'
 
 type Memory = {
@@ -47,15 +48,16 @@ export async function GET(req: Request) {
 
   try {
     // Fetch all active businesses that have memories
-    const { data: bizIds } = await supabaseAdmin
+    const { data: bizIds, error: bizErr } = await allRows(supabaseAdmin
       .from('aria_business_memory')
       .select('business_id')
       .eq('is_active', true)
-      .is('deleted_at', null)
+      .is('deleted_at', null).order('id'))
+    if (bizErr) throw new Error('memories not read: ' + bizErr.message)
 
     const uniqueBizIds = [...new Set((bizIds ?? []).map((r: { business_id: string }) => r.business_id))]
 
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString()
+    const lastRun = new Date(Date.now() - 7 * 86400000).toISOString()
 
     for (const bid of uniqueBizIds) {
       try {
@@ -92,7 +94,7 @@ export async function GET(req: Request) {
           .eq('business_id', bid)
           .eq('acted_on', true)
           .not('recommendation_detail', 'is', null)
-          .gte('acted_on_at', thirtyDaysAgo)
+          .gte('acted_on_at', lastRun) // one week, as often as this runs: thirty days would raise the same memory four times for one thing
 
         if (outcomes && outcomes.length > 0) {
           const outcomeTexts = (outcomes as Array<{ recommendation_detail: string | null }>)
