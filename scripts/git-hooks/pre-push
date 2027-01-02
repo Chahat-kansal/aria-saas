@@ -69,7 +69,9 @@ if ! NODE_OPTIONS="--max-old-space-size=9000" npx tsx scripts/ask-provenance-gua
 fi
 
 echo "[pre-push] typecheck: npx tsc --noEmit"
-if ! NODE_OPTIONS="--max-old-space-size=9000" npx tsc --noEmit; then
+# ARIA_TSC_PARTS=3: the same check of every file, in parts, for a machine with too little memory for one go (scripts/tsc-in-parts.mjs).
+typecheck() { if [ -n "${ARIA_TSC_PARTS:-}" ]; then NODE_OPTIONS="--max-old-space-size=5400" node scripts/tsc-in-parts.mjs "$ARIA_TSC_PARTS"; else NODE_OPTIONS="--max-old-space-size=9000" npx tsc --noEmit; fi; }
+if ! typecheck; then
   echo "[pre-push] BLOCKED — tsc found type errors (see above). Fix them, or"
   echo "[pre-push] bypass with: git push --no-verify (deliberate escape hatch, not recommended)."
   exit 1

@@ -121,11 +121,13 @@ export function openFloor(canvas: HTMLCanvasElement, width: number, height: numb
   const floorTex = woodTexture(true, '#7d4d2a', '#4a2a15'), oakTex = woodTexture(false, '#b9824c', '#8a5830'), glow = glowTexture()
   let S = new THREE.Scene(), cam: THREE.PerspectiveCamera, at: Room | null = null, groups = new Map<string, THREE.Group>()
   const mark = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xd9f54e, transparent: true, opacity: 0.5, depthWrite: false })); mark.rotation.order = 'YXZ'
+  /** Figures somebody else puts in the room and takes out again. */
+  const extra = new THREE.Group(); let hemi: THREE.HemisphereLight, moon: THREE.DirectionalLight
   const wipe = () => S.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m !== mark) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } })
   const show = (s?: Spot | null) => { mark.visible = !!s; if (s) { mark.position.set(s.x, 0.02, s.z); mark.rotation.set(-Math.PI / 2, s.r, 0); mark.scale.set(s.w + 0.3, s.d + 0.3, 1) } }
 
   function draw(rows: FloorRow[], edit?: { room: Room; chosen: string | null }) {
-  wipe(); S = new THREE.Scene(); groups = new Map()
+  extra.removeFromParent(); wipe(); S = new THREE.Scene(); S.add(extra); groups = new Map()
   const spots = spotsOf(rows), room = edit?.room ?? roomOf(spots), R = seeded(4); cam = cameraFor(room, width / height); at = room
   S.environment = env; S.environmentIntensity = edit ? 0.4 : 0.11
   if (edit) { S.add(mark); show(spots.find(s => s.row.id === edit.chosen)) }
@@ -229,8 +231,8 @@ export function openFloor(canvas: HTMLCanvasElement, width: number, height: numb
   if (!edit && best[1] - best[0] > 1.6) box(S, (best[0] + best[1]) / 2, 0.95, z0 + 0.03, Math.min(2.6, best[1] - best[0] - 0.5), 1.1, 0.05, board)
 
   // Light: a cool evening from the window side, a warm lamp over every table that is taken
-  S.add(new THREE.HemisphereLight(0x9fc0d8, 0x2a1a10, edit ? 1.3 : 0.5))
-  const moon = new THREE.DirectionalLight(0xb9d6f0, 1.5); moon.position.set(x0 - 5, 8, cz + 3); moon.target.position.set(cx, 0, cz); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); moon.shadow.radius = 6; moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.02
+  hemi = new THREE.HemisphereLight(0x9fc0d8, 0x2a1a10, edit ? 1.3 : 0.5); S.add(hemi)
+  moon = new THREE.DirectionalLight(0xb9d6f0, 1.5); moon.position.set(x0 - 5, 8, cz + 3); moon.target.position.set(cx, 0, cz); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); moon.shadow.radius = 6; moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.02
   const q = Math.max(W, D) * 0.75; Object.assign(moon.shadow.camera, { left: -q, right: q, top: q, bottom: -q, near: 0.5, far: 30 }); S.add(moon, moon.target)
   const rim = new THREE.DirectionalLight(0xc5dcf5, 0.55); rim.position.set(x1 + 5, 7, z0 + 1); rim.target.position.set(cx, 0, cz); S.add(rim, rim.target)
   const lit = lampAt.filter(l => l.on).length
@@ -261,7 +263,10 @@ export function openFloor(canvas: HTMLCanvasElement, width: number, height: numb
     where(x: number, y: number, z: number) { const p = new THREE.Vector3(x, y, z).project(cam); return { x: (p.x + 1) * width / 2, y: (1 - p.y) * height / 2, seen: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 } },
     /** Slides one thing while it is dragged; the full room is drawn again when it is let go. */
     slide(s: Spot) { const g = groups.get(s.row.id); if (!g) return; g.position.set(s.x, 0, s.z); show(s); gl.render(S, cam) },
-    close() { wipe(); mark.geometry.dispose(); (mark.material as THREE.Material).dispose(); floorTex.dispose(); oakTex.dispose(); glow.dispose(); env.dispose(); pm.dispose(); gl.dispose(); gl.forceContextLoss() },
+    extra,
+    /** The light of an hour: 0 is night and 1 midday; warm is early and late sun. The room itself is not drawn again. */
+    hour(day: number, warm: number) { hemi.intensity = 0.34 + day * 1.5; hemi.color.setRGB(0.62 + warm * 0.3, 0.75, 0.86 - warm * 0.3); moon.intensity = 1.1 + day * 2.1; moon.color.setRGB(0.72 + Math.max(day * 0.28, warm * 0.28), 0.84 - warm * 0.16 + day * 0.12, 0.95 - warm * 0.5) },
+    close() { extra.removeFromParent(); wipe(); mark.geometry.dispose(); (mark.material as THREE.Material).dispose(); floorTex.dispose(); oakTex.dispose(); glow.dispose(); env.dispose(); pm.dispose(); gl.dispose(); gl.forceContextLoss() },
   }
 }
 export function drawFloor(canvas: HTMLCanvasElement, rows: FloorRow[], width: number, height: number) { const f = openFloor(canvas, width, height); f.draw(rows); return f.close }

@@ -124,3 +124,18 @@ Found by the tests and fixed: the new icons had pushed Stock off the first page 
 Checks: touch test 151/151 at 390x800 and 360x640. Not done: a physical phone, a real login, `check:live`. Tilt measured 21 fps in the moments she is moving, on a machine without a graphics chip; not measured on a phone.
 
 Gates: tsc 0, vitest 10,597 green, lint 0 errors, `BUILD_EXIT=0`. This machine allows 6 GB, so type check, lint and compile ran one after another (`BENCH_BUILD=1`), not in one process; Vercel's preview runs them together. An open bill is decided by the till's own `isOpen`, so a paid bill left on a table is not counted.
+
+## ARIA-PHONE-7 — Time machine and Clock off (2 to 3 Jan 2027)
+
+Chahat asked for something nobody would expect, then "do it and make sure you do it better than them". Looked at Square (Squaremates), Toast IQ, Lightspeed AI (all chat helpers) and Sinqro Live Data, the one found that replays a shift (system states for disputes and training).
+
+- **Time machine** (`/owner/<slug>/space/replay`): any day with a sale in about the last year, played in about a minute in the owner's own 3D room. One figure is one sale: in at the door, at the counter when it was paid, out. Somebody sits only where the sale was kept with a table. Staff stand there while they were clocked in. Races a usual or the best same weekday. Stops at the first sale, busiest half hour, biggest sale, quietest spell, and what ran out. The next open day is a guess from at least three of the same weekday, or says there are too few. Also a list.
+- **Clock off** (`/owner/<slug>/rest`): reads eight things (sales, till, tables, team, online orders, tomorrow's roster, stock, answers) and says "You're fine" only when every one was read and none needs the owner. Then dark and quiet, for 3 hours, until 7 am, or until 7 am the day after. Wakes only for what was chosen, once each, and if the shop cannot be read for about 15 minutes. Comes back with what sold and what woke them, and a way into the Time machine.
+- While the owner is off, Aria's other phone alerts to them are held, except a new sign-in to the account. If that setting cannot be read, alerts go out as usual.
+- No database change: the rest is one `agent_settings` document (`owner_rest`). Waking runs in the existing five-minute `live-sales` job, and when the open page or the Android app asks. No new cron, no LLM call.
+- Android: the background check asks about a rest first, and wakes at any hour for it. Needs the new app file.
+- Also fixed: on a busy phone a hold could open an app instead of its menu; how long the thumb was really down now decides.
+
+Not done: a physical phone, a real login, a real push. Whether alert keys are set on the live site could not be read from here; the page says so itself when they are not. The five-minute job does not run on a preview. Sip Café's past sales have no tables kept with them, so nobody sits on those days.
+
+Gates: every file type-checked (in three parts, `scripts/tsc-in-parts.mjs`: one go needs more than this machine’s 6 GB), vitest green, lint 0 errors, touch test 177/177 at 390x800 and 360x640, `BUILD_EXIT=0` (type check, lint and compile one after another).

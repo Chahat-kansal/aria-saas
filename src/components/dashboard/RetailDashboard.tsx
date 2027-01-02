@@ -19,6 +19,8 @@ import { stockVerdict } from '@/lib/aria/all-clear-verdict';
 import { useLook } from '@/lib/ui/look';
 import NextHome from './next/NextHome';
 import { MadeTodayCard } from '@/components/money/MadeTodayCard';
+import { StatusStrip } from '@/components/today/StatusStrip';
+import { HomeTiles } from '@/components/today/HomeTiles';
 
 interface Business { id: string; name: string; owner_name?: string; industry?: string; pos_enabled?: boolean | null; lat?: number | null; lng?: number | null; suburb?: string | null; city?: string | null; business_state?: string | null; timezone?: string | null; }
 interface Product  { id: string; name: string; stock_quantity: number; low_stock_threshold: number; track_stock?: boolean | null; track_inventory?: boolean | null; }
@@ -194,6 +196,11 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
         @keyframes an-tile-ripple-anim{0%{opacity:.85;transform:scale(.4)}100%{opacity:0;transform:scale(1.6)}}
         @media (prefers-reduced-motion: reduce){.an-tile-ripple:active::after{animation:none!important;opacity:0!important}}
       ` }} />
+
+      {/* M28 — always on, above everything. */}
+      <StatusStrip businessId={business.id} />
+      {/* M56 — the numbers the owner keeps here. */}
+      <HomeTiles businessId={business.id} />
 
       {look === 'next' && <NextHome heading={business.name} hasTill={business.pos_enabled !== false} />}
 

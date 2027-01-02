@@ -212,6 +212,7 @@ export async function createDecision(params: CreateDecisionParams): Promise<stri
       title,
       body: subtitle ?? 'Tap to review it in Decisions.',
       url: '/owner/' + slug + '/decisions?open=' + decisionId,
+      always: /^security_/.test(String(kind)), // never kept from an owner who clocked off
     }).catch(() => {})
   }
 

@@ -36,6 +36,8 @@ export function spaceApps(slug: string): PhoneApp[] {
     { id: 'my-shop', label: 'My shop', href: base(slug) + '/space/shop' },
     { id: 'shelf', label: 'Shelf', href: base(slug) + '/space/shelf', quick: [{ label: 'What to reorder', href: '/dashboard/reorder' }] },
     { id: 'sales-3d', label: 'Sales 3D', href: base(slug) + '/space/sales' },
+    { id: 'replay', label: 'Replay', href: base(slug) + '/space/replay' },
+    { id: 'clock-off', label: 'Clock off', href: base(slug) + '/rest' },
   ]
 }
 

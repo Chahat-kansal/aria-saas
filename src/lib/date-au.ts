@@ -301,6 +301,20 @@ export function toAESTWallClock(iso: string, tz?: string | null): Date {
   return new Date(at.getTime() + offsetMinutes(at, zone) * 60000);
 }
 
+/**
+ * M133 / M138 — toAESTWallClock for a long list of sales. Working out a zone is slow and there are thousands of them, so each UTC hour is worked out
+ * once. Read the answer with the getUTC… methods. It replaces "UTC + 10 hours", which is an hour early in Melbourne all summer and two late in Perth.
+ */
+export function wallClockReader(tz?: string | null): (iso: string) => Date {
+  const offsets = new Map<number, number>();
+  return iso => {
+    const at = Date.parse(iso), hour = Math.floor(at / 3_600_000);
+    let off = offsets.get(hour);
+    if (off === undefined) { off = toAESTWallClock(new Date(hour * 3_600_000).toISOString(), tz).getTime() - hour * 3_600_000; offsets.set(hour, off); }
+    return new Date(at + off);
+  };
+}
+
 // The local wall-clock HOUR of a UTC instant, DST-aware. Convenience wrapper over toAESTWallClock.
 export function hourOfDayAEST(iso: string, tz?: string | null): number {
   return toAESTWallClock(iso, tz).getUTCHours();

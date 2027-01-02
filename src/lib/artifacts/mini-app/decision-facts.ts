@@ -8,6 +8,7 @@
 import { allRows } from '@/lib/pos/read-all'
 import type { ArtifactLedger, LedgerFigure } from '../types'
 import type { TurnLedger } from '@/lib/aria/evidence/ledger'
+import { ENOUGH_MOVES, type PriceMoves } from '@/lib/pricing/price-moves'
 
 export interface DecisionProduct {
   id: string; name: string; category: string | null; price: number | null
@@ -16,6 +17,8 @@ export interface DecisionProduct {
   stock: { outlet: string; on_hand: number }[]
   /** Units in a case, when recorded for an outlet. */
   per_case: number | null
+  /** M214 — what its past price changes did. Read only for the items asked about. */
+  moves?: PriceMoves
 }
 export interface DecisionSource { products: DecisionProduct[]; window: { start: string; end: string; days: number } | null }
 
@@ -87,6 +90,8 @@ export function addDecisionFacts(ledger: ArtifactLedger, turn: TurnLedger, reque
       const est = p.cost_source === 'catalogue'
       fig('cost_' + s, p.name + ' — unit cost' + (est ? ' (estimated from your catalogue)' : p.cost_source === 'last_delivery' ? ' (last delivery)' : p.cost_source === 'purchase_order' ? ' (purchase order)' : ''), p.cost, 'AUD', sid)
       fig('weekly_' + s, p.name + ' — sold per week' + span, weekly(p.units), 'count', sid)
+      // M214 — measured, or left blank with how many there were. Never a figure from a model or an industry average.
+      if (p.moves) { const n = p.moves.moves.length; fig('qty_change_' + s, p.name + (p.moves.per_pct ? ` — % change in amount sold for each 1% the price goes up, middle of ${n} past price changes` : ` — % change in amount sold for each 1% the price goes up (${n} past price ${n === 1 ? 'change' : 'changes'} measured, ${ENOUGH_MOVES} needed to tell)`), p.moves.per_pct?.mid ?? null, 'percent', sid) }
       if (p.per_case && p.per_case > 1) fig('case_' + s, p.name + ' — units in a case', p.per_case, 'count', sid)
       for (const o of p.stock.slice(0, 4)) fig('stock_' + s + (p.stock.length > 1 ? '_' + slug(o.outlet).slice(0, 16) : ''), p.name + ' — on hand' + (p.stock.length > 1 ? ' at ' + o.outlet : ''), o.on_hand, 'count', sid)
     }
@@ -112,7 +117,7 @@ export function addDecisionFacts(ledger: ArtifactLedger, turn: TurnLedger, reque
 }
 
 /** The real source. Throws on a failed read (the caller names it); never an empty that reads as "none". */
-export async function readDecisionSource(businessId: string): Promise<DecisionSource> {
+export async function readDecisionSource(businessId: string, ask = ''): Promise<DecisionSource> {
   const [{ supabaseAdmin }, { computeVelocity }, { resolveCostBatch }, { resolveOutletId }] = await Promise.all([
     import('@/lib/supabase-admin'), import('@/lib/inventory/velocity'), import('@/lib/inventory/resolve-cost'), import('@/lib/inventory/outlet-stock'),
   ])
@@ -135,7 +140,7 @@ export async function readDecisionSource(businessId: string): Promise<DecisionSo
     if (typeof r.items_on_hand === 'number') stock.set(id, [...(stock.get(id) ?? []), { outlet: outletName.get(String(r.outlet_id)) ?? 'Outlet', on_hand: r.items_on_hand }])
     if (Number(r.items_per_case) > 1) perCase.set(id, Number(r.items_per_case))
   }
-  return {
+  const source: DecisionSource = {
     window: vel.window.days > 0 ? vel.window : null,
     products: (prods.data ?? []).map(p => {
       const id = String(p.id), c = costs.get(id)
@@ -149,4 +154,11 @@ export async function readDecisionSource(businessId: string): Promise<DecisionSo
       }
     }),
   }
+  // Only a question about a price needs a year of sales read. Without it the tool is what it was before.
+  const about = /pric|charg|rais|increas|cheap|discount|mark.?up|margin/i.test(ask) ? matchProducts(ask, source.products).products : []
+  if (about.length) {
+    try { const { loadPriceMoves } = await import('@/lib/pricing/price-moves-load'), m = await loadPriceMoves(businessId, about.map(p => p.id)); for (const p of about) p.moves = m.get(p.id) }
+    catch (e) { console.error('[decision-facts] past price changes not read:', (e as Error).message) }
+  }
+  return source
 }

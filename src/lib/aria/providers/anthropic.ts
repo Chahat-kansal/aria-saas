@@ -10,6 +10,7 @@ import { OPUS_MODEL_ID, resolveCheapModelId, resolveMindModelId, shapeRequestFor
 import { sendAlert } from '@/lib/monitoring/alert'
 import { privateSafe } from '@/lib/aria/privacy/turn-scope'
 import { rateLimit } from '@/lib/security/rate-limit'
+import { agentMaySpend } from '@/lib/aria/agents/job-scope'
 
 const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -311,6 +312,7 @@ export async function callAnthropic<T = Record<string, unknown>>(
   input_tokens: number
   output_tokens: number
 }> {
+  await agentMaySpend() // M46 — inside an agent's run: has it reached the owner's limit?
   const modelId = MODEL_IDS[params.model]
   const t0 = Date.now()
   let inputTokens = 0, outputTokens = 0, cachedReadTokens = 0, cachedWriteTokens = 0
@@ -533,6 +535,7 @@ export function withCacheMark(prompt: string | unknown[]): unknown[] {
 }
 
 export async function callAnthropicWithTools(params: ToolLoopParams): Promise<ToolLoopResult> {
+  await agentMaySpend()
   const modelId = MODEL_IDS[params.model]
   const t0 = Date.now()
   let totalInputTokens = 0, totalOutputTokens = 0, totalCachedRead = 0, totalCachedWrite = 0

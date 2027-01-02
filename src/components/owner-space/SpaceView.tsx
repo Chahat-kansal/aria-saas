@@ -14,6 +14,7 @@ import { readSaved } from '@/lib/owner-phone/layout'
 import { buzz, reduced } from '@/lib/owner-phone/motion'
 import { count, dateName, dayName, groupsOf, hourName, isLow, onShelf, satFor, type BillLine, type Room, type ShelfItem, type ShopRow, type Week } from '@/lib/owner-phone/space'
 import type { Look } from './stage'
+import { Tabs } from './Tabs'
 import type { Limits, View } from './turn'
 
 type Shop = { rows: ShopRow[] }
@@ -32,7 +33,7 @@ const tableName = (r: ShopRow) => r.display_name || (/^\d+$/.test(r.name) ? 'Tab
 const isTable = (r: ShopRow) => (r.element_type ?? 'table') === 'table'
 
 /** The same design and light as the phone this opened on. */
-function useLook(bid: string): Look & { design: string; theme: string } {
+export function useLook(bid: string): Look & { design: string; theme: string } {
   const [l, set] = useState({ dark: false, green: false, ink: '#1d1830', accent: '#6a45dd', design: 'pearl', theme: 'light' })
   useLayoutEffect(() => {
     let raw: string | null = null; try { raw = localStorage.getItem('aria_phone_' + bid + '_os') } catch { /* private window: the usual */ }
@@ -120,7 +121,7 @@ export default function SpaceView({ room, business }: { room: Room; business: { 
         <h1>{NAME[room]}<small>{failed && !data ? '' : data ? said : 'Looking'}</small></h1>
         {has && !flat && <button type="button" className="sp-x" aria-pressed={list} aria-label={list ? 'Show in 3D' : 'Show as a list'} onClick={() => { setPicked(null); setAsList(v => !v) }}>{list ? <Box size={20} aria-hidden="true" /> : <List size={20} aria-hidden="true" />}</button>}
       </header>
-      <nav className="sp-tabs" aria-label="3D rooms">{(['shop', 'shelf', 'sales'] as const).map(r => <button type="button" key={r} aria-current={r === room ? 'page' : undefined} onClick={() => { if (r !== room) { buzz(4); router.replace(base + '/space/' + r) } }}>{NAME[r]}</button>)}</nav>
+      <Tabs at={room} base={base} />
       {shelf && shelf.items.length > 0 && <div className="sp-chips" role="group" aria-label="Show">{[['All', null], ...(low ? [['Low', 'low']] : []), ...(groups.length > 1 ? groups.map(g => [g, g]) : [])].map(([n, g]) => <button type="button" key={g ?? 'all'} aria-pressed={group === g} onClick={() => { buzz(4); setPicked(null); setGroup(g as string | null) }}>{n}</button>)}</div>}
       {week && <div className="sp-week"><button type="button" aria-label="The week before" disabled={back >= 26} onClick={() => { setPicked(null); setBack(b => b + 1) }}><ChevronLeft size={20} aria-hidden="true" /></button><b>{back ? dateName(week.days[0].date) + ' to ' + dateName(week.days[6].date) : 'Last 7 days'}</b><button type="button" aria-label="The week after" disabled={!back} onClick={() => { setPicked(null); setBack(b => Math.max(0, b - 1)) }}><ChevronRight size={20} aria-hidden="true" /></button></div>}
 

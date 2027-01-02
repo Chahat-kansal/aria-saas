@@ -152,6 +152,7 @@ export default function OwnerJobsPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ fontWeight: 700, fontSize: 26, color: INK }}>Jobs</div>
         {/* PARITY-12 — rules, approvals in advance, and how Aria reaches you. */}
+        <a href={'/owner/' + business.slug + '/agents'} style={{ fontSize: 13, color: INK, minHeight: 44, lineHeight: '44px', textDecoration: 'underline', marginLeft: 'auto', marginRight: 16 }}>Agents</a>
         <a href={'/owner/' + business.slug + '/autopilot'} style={{ fontSize: 13, color: INK, minHeight: 44, lineHeight: '44px', textDecoration: 'underline' }}>Rules &amp; alerts</a>
       </div>
       <div style={{ fontSize: 14, color: SUBTEXT, marginTop: 4, lineHeight: 1.5 }}>

@@ -151,11 +151,36 @@ export function cashDays(cash: Cash | null, week: Made): CashDays {
   return { days, at_most, per_day: r2(perDay), says: `${at_most ? 'At most ' : ''}${many(days, 'day', 'days')} if nothing came in, at ${dollars(perDay)} a day. That is what the last seven full days cost${at_most ? ', as far as Aria knows' : ''}.` }
 }
 
-export interface SafeParts { bills_due: number; bills_count: number; bills_no_date: number; super_aside: number; super_unknown: string[]; wages_unpaid: number; hours_unpriced: number; pay_approved_unpaid: number }
+export interface SafeParts { bills_due: number; bills_count: number; bills_no_date: number; super_aside: number; super_unknown: string[]; wages_unpaid: number; hours_unpriced: number; pay_approved_unpaid: number
+  /** M94 — GST taken at the till and not yet paid to the tax office. Left out = not looked at. */ gst?: GstAside }
+export interface GstAside { /** Taken off. */ total: number; quarters: Array<{ label: string; amount: number; due: string }>; /** Sales with no GST recorded either way. */ sales_unknown: number; /** The business said it is not registered. */ not_registered: boolean }
 export interface Safe { amount: number | null; at_most: boolean; says: string }
 /** The balance less what is already spoken for. Only with a balance. */
 export function safeToSpend(cash: Cash | null, p: SafeParts): Safe {
   if (!cash) return { amount: null, at_most: false, says: 'Needs your bank balance. Connect your bank, or type it in.' }
-  const amount = r2(cash.balance - p.bills_due - p.super_aside - p.wages_unpaid - p.pay_approved_unpaid), at_most = p.super_unknown.length > 0 || p.hours_unpriced > 0 || p.bills_no_date > 0
-  return { amount, at_most, says: (amount < 0 ? `You are ${dollars(-amount)} short of what is already owed. ` : '') + 'Your balance less bills due in the next 14 days, unpaid wages and super. GST, other tax and rent still to pay are not taken off.' + (at_most ? ' The real figure is lower: ' + [p.super_unknown.length ? `${some(p.super_unknown)} ${p.super_unknown.length === 1 ? 'has' : 'have'} no pay rate` : p.hours_unpriced > 0 ? 'some hours have no pay rate' : '', p.bills_no_date ? many(p.bills_no_date, 'unpaid bill has', 'unpaid bills have') + ' no due date' : ''].filter(Boolean).join(', and ') + '.' : '') }
+  const amount = r2(cash.balance - p.bills_due - p.super_aside - p.wages_unpaid - p.pay_approved_unpaid - (p.gst?.total ?? 0)), at_most = p.super_unknown.length > 0 || p.hours_unpriced > 0 || p.bills_no_date > 0 || !!p.gst?.sales_unknown
+  return { amount, at_most, says: (amount < 0 ? `You are ${dollars(-amount)} short of what is already owed. ` : '') + (p.gst ? 'Your balance less GST on your sales, bills due in the next 14 days, unpaid wages and super. Tax taken from wages, income tax and rent still to pay are not taken off.' : 'Your balance less bills due in the next 14 days, unpaid wages and super. GST, other tax and rent still to pay are not taken off.') + (at_most ? ' The real figure is lower: ' + [p.super_unknown.length ? `${some(p.super_unknown)} ${p.super_unknown.length === 1 ? 'has' : 'have'} no pay rate` : p.hours_unpriced > 0 ? 'some hours have no pay rate' : '', p.bills_no_date ? many(p.bills_no_date, 'unpaid bill has', 'unpaid bills have') + ' no due date' : '', p.gst?.sales_unknown ? many(p.gst.sales_unknown, 'sale has', 'sales have') + ' no GST recorded' : ''].filter(Boolean).join(', and ') + '.' : '') }
+}
+
+/** M94 — the working of "Spendable today", line by line. null = not known, and what is not known is named in `missing`. */
+export interface SpendLine { label: string; amount: number | null; source: string }
+export function spendWorking(cash: (Cash & { accounts?: number }) | null, p: SafeParts): { lines: SpendLine[]; missing: string[] } {
+  const g = p.gst, missing: string[] = []
+  if (!cash) missing.push('Your bank balance')
+  if (!g) missing.push('GST on your sales')
+  if (g?.not_registered) missing.push('GST, because you are set as not registered for it')
+  if (g?.sales_unknown) missing.push(`GST on ${many(g.sales_unknown, 'sale', 'sales')} with none recorded`)
+  if (p.bills_no_date) missing.push(many(p.bills_no_date, 'unpaid bill', 'unpaid bills') + ' with no due date')
+  if (p.super_unknown.length) missing.push(`Pay and super for ${some(p.super_unknown)}: no pay rate`)
+  else if (p.hours_unpriced > 0) missing.push('Pay for some hours: no pay rate')
+  missing.push('Tax taken from wages, income tax, loan repayments and rent still to pay')
+  return {
+    lines: [
+      { label: 'In the bank', amount: cash ? cash.balance : null, source: cash ? (cash.from === 'bank' ? `Your connected bank${cash.accounts && cash.accounts > 1 ? `, ${cash.accounts} accounts` : ''}` : 'The balance you typed in') : 'No balance yet' },
+      { label: 'GST to set aside', amount: g ? -g.total || 0 : null, source: !g ? 'Not read' : g.not_registered ? 'You are set as not registered for GST' : g.quarters.map(q => `${q.label}: ${dollars(q.amount)}, due ${q.due}`).join('. ') + '. From your sales. GST you can claim back on bills is not counted, so you may owe less' },
+      { label: 'Wages due', amount: -(p.wages_unpaid + p.pay_approved_unpaid) || 0, source: 'Hours worked and approved pay runs, not marked as paid' },
+      { label: 'Super due', amount: -p.super_aside || 0, source: 'For pay already worked and the shifts left this week' },
+      { label: 'Bills due', amount: -p.bills_due || 0, source: p.bills_count ? `${many(p.bills_count, 'supplier bill', 'supplier bills')} late or due in the next 14 days` : 'No supplier bills late or due in the next 14 days' },
+    ], missing,
+  }
 }

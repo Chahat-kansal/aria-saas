@@ -448,7 +448,10 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   /* ── Aria on the home screen: the same switch as "Aria on my screen" in Settings ── */
   const [herOn, setHerOn] = useState(false)
   useEffect(() => { const get = () => { try { setHerOn(companionOn(localStorage.getItem(COMPANION_KEY))) } catch { setHerOn(true) } }; get(); window.addEventListener(COMPANION_EVENT, get); return () => window.removeEventListener(COMPANION_EVENT, get) }, [])
+  const offTill = (() => { const u = Date.parse(now && isOwner ? store.get(K + '_off') ?? '' : ''); return u > t0 ? new Date(u).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }) : null })()
   const lines = herLines({ waiting: toAnswer.map(p => ({ key: p.key, title: p.d.title ?? 'Something needs you', asked: p.all.length })), ahead: isOwner ? ahead(usual) : null, next: next[0] ? { text: next[0].title, when: next[0].when } : null })
+  // clocked off: that comes before everything else she could say
+  if (offTill) lines.unshift({ key: 'clock-off', text: 'You are clocked off until ' + offTill + '. Tap me when you are back.' })
   const answeredOnce = (p: Pile) => { if (quickApprove(p.d) && p.all.length > 1) hide(p.all.slice(1).map(d => d.id)) }
   const newsBox = useRef<HTMLDivElement>(null), [allNews, setAllNews] = useState(false), [sifting, setSifting] = useState(false), [sift, setSift] = useState<string | null>(null)
   const areaName = (d: OwnerDecision) => forDomain(d)?.label ?? 'Other', areas = [...new Set(toAnswer.map(p => areaName(p.d)))], listed = sift && areas.includes(sift) ? toAnswer.filter(p => areaName(p.d) === sift) : toAnswer
@@ -534,6 +537,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
             {ctl('Aria', <Smile {...I} />, () => setCompanion(!herOn), herOn)}
             {ctl('3D depth', <Layers {...I} />, () => { if (!saved.depth) askForTilt(); saveOs(s => ({ ...s, depth: !s.depth })) }, saved.depth)}
             {ctl('For you', <Bell {...I} />, () => { layerNow.current = 'shade'; setLayer('shade') })}
+            {isOwner && ctl('Clock off', <Moon {...I} />, () => { then.current = () => openApp({ href: '/owner/' + business.slug + '/rest' }); shut() })}
             {ctl('Lock', <Lock {...I} />, () => { then.current = () => lockNow(true); shut() })}
             {can.includes('torch') ? ctl('Torch', <Flashlight {...I} />, () => void native<boolean>('torch').then(v => { if (v !== null) setTorch(v) }), torch) : ctl('Photos', <Images {...I} />, () => openApp({ href: PHOTOS }))}
           </div>
@@ -594,7 +598,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
         </section>
       )}
 
-      {herOn && <HomeAria root={home} resting={apps.mode !== 'home' || !!layer || editing || glance || !!open || !!menu} lines={lines} open={k => { const p = toAnswer.find(x => x.key === k); if (p) setOpen(p) }} />}
+      {herOn && <HomeAria root={home} resting={apps.mode !== 'home' || !!layer || editing || glance || !!open || !!menu} lines={lines} open={k => { if (k === 'clock-off') { openApp({ href: '/owner/' + business.slug + '/rest' }); return } const p = toAnswer.find(x => x.key === k); if (p) setOpen(p) }} />}
       <AppWindows ref={deck} who={business.id + (isOwner ? ':owner' : ':member')} home={home} onMode={onMode} onTint={setTopLight} />
 
       {menu && (() => {

@@ -1,6 +1,6 @@
 import { parseAttachment } from '@/lib/aria/attachments'
 import type { ResolvedCredential } from './vault'
-import { callCustomMcpTool } from './mcp-client'
+import { callCustomMcpTool, type McpToolInfo } from './mcp-client'
 
 /**
  * PARITY-11 P3 — WHAT EACH CONNECTOR TOOL ACTUALLY DOES against the provider's real API.
@@ -29,6 +29,8 @@ export interface ProviderCall {
   /** For custom MCP rows: the integration key holds which server. */
   integrationKey: string
   timezone?: string
+  /** M49 — custom MCP only: the definition the owner approved. A different one now stops the call (ToolChanged). */
+  approved?: McpToolInfo | null
 }
 
 const MAX_TEXT = 12_000
@@ -270,7 +272,7 @@ export async function runProviderTool(c: ProviderCall): Promise<unknown> {
   /* Custom MCP: tools are named mcp__<slug>__<tool> */
   if (tool.startsWith('mcp__')) {
     const remote = tool.split('__').slice(2).join('__')
-    return callCustomMcpTool(s(cred.context.url), cred.accessToken || null, remote, i, f)
+    return callCustomMcpTool(s(cred.context.url), cred.accessToken || null, remote, i, f, undefined, c.approved ?? null)
   }
   throw new Error('Unknown connector tool: ' + tool)
 }

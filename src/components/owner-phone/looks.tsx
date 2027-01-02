@@ -12,12 +12,14 @@ export type OnHold = (t: Tile, at: DOMRect, el: HTMLElement) => void
 
 /** Tap opens, hold asks what to do with it. A thumb that moves is scrolling, however slowly: never a long press. */
 export function useHold(t: Tile, onHold?: OnHold, onTouch?: (t: Tile) => void) {
-  const hold = useRef({ timer: 0, held: false, x: 0, y: 0 })
+  const hold = useRef({ timer: 0, held: false, x: 0, y: 0, at: 0, still: false })
   const clear = () => window.clearTimeout(hold.current.timer)
   return {
-    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => { const el = e.currentTarget; clear(); onTouch?.(t); Object.assign(hold.current, { held: false, x: e.clientX, y: e.clientY }); if (onHold) hold.current.timer = window.setTimeout(() => { hold.current.held = true; buzz(12); onHold(t, el.getBoundingClientRect(), el) }, 420) },
-    onPointerMove: (e: React.PointerEvent) => { if (Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 6) clear() },
-    onPointerUp: clear, onPointerCancel: clear, onPointerLeave: clear,
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => { const el = e.currentTarget; clear(); onTouch?.(t); Object.assign(hold.current, { held: false, x: e.clientX, y: e.clientY, at: e.timeStamp, still: true }); if (onHold) hold.current.timer = window.setTimeout(() => { hold.current.held = true; buzz(12); onHold(t, el.getBoundingClientRect(), el) }, 420) },
+    onPointerMove: (e: React.PointerEvent) => { if (Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 6) { hold.current.still = false; clear() } },
+    // a phone busy with something else can be late with its timer: how long the thumb was really down decides, so a hold never opens the app instead
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => { clear(); const h = hold.current; if (onHold && !h.held && h.still && e.timeStamp - h.at >= 420) { h.held = true; buzz(12); onHold(t, e.currentTarget.getBoundingClientRect(), e.currentTarget) } },
+     onPointerCancel: clear, onPointerLeave: clear,
     onContextMenu: (e: React.MouseEvent<HTMLButtonElement>) => { e.preventDefault(); if (onHold && !hold.current.held) { clear(); hold.current.held = true; onHold(t, e.currentTarget.getBoundingClientRect(), e.currentTarget) } },
     onClick: (e: React.MouseEvent<HTMLButtonElement>) => { if (hold.current.held) { hold.current.held = false; return } t.run(e.currentTarget) },
   }

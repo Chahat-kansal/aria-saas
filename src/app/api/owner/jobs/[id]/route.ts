@@ -10,6 +10,8 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { toOwnerJob } from '@/lib/owner-app/jobs'
 import { waitUntil } from '@vercel/functions'
 import { steerPlan } from '@/lib/aria/proactive/steer'
+import { changeAgent, type AgentRow } from '@/lib/aria/agents/versions'
+import { resolveMembership } from '@/lib/access/membership'
 import { z } from 'zod'
 import { validateOptionalBody, zId, zFlag, validateQuery } from '@/lib/api/validate'
 
@@ -69,6 +71,13 @@ async function _PATCH(req: Request, { params }: Params) {
   const denied = await verifyBusinessAccess(user.id, business_id)
   if (denied) return denied
 
+  // M46 — a standing job is an agent the owner hired: only the owner or a manager they linked may stop, start or change it.
+  if (!(await resolveMembership(user.id, business_id))) {
+    const { data: standing, error: readErr } = await supabaseAdmin.from('aria_user_tasks').select('schedule').eq('id', id).eq('business_id', business_id).maybeSingle()
+    if (readErr) return NextResponse.json({ error: 'That was not saved. Try again.' }, { status: 503 })
+    if (standing?.schedule) return NextResponse.json({ error: 'Only the owner or a manager can change this.' }, { status: 403 })
+  }
+
   // PARITY-12 P5 — STEER a job from the phone: "change it" mid-flight. Additive: cancel / enabled are unchanged.
   if (body.action === 'steer') return steerJob(id, business_id, String(body.note ?? ''))
 
@@ -99,8 +108,10 @@ async function steerJob(id: string, business_id: string, note: string): Promise<
   if ('error' in plan) return NextResponse.json({ error: plan.error }, { status: 409 })
   const now = new Date().toISOString()
   if (plan.mode === 'amend') {
+    // M46 — a change to a standing job is a new version of it, so the owner can go back.
+    const versioned = row.schedule ? changeAgent({ ...(row as AgentRow), spec: plan.spec }, { task_prompt: plan.prompt }, 'owner', note.trim().slice(0, 160), new Date()) : null
     const { data: up, error: upErr } = await supabaseAdmin.from('aria_user_tasks')
-      .update({ task_prompt: plan.prompt, spec: plan.spec, updated_at: now }).eq('id', id).eq('business_id', business_id).select('*').maybeSingle()
+      .update({ task_prompt: plan.prompt, spec: versioned?.spec ?? plan.spec, updated_at: now }).eq('id', id).eq('business_id', business_id).select('*').maybeSingle()
     if (upErr || !up) return NextResponse.json({ error: upErr?.message ?? 'Not found' }, { status: 409 })
     return NextResponse.json({ job: toOwnerJob(up), restarted: false })
   }

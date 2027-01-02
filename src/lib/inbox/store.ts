@@ -31,6 +31,10 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'food_safety'
   // MS-WATCH — the live sales push: on or off, from how many dollars, the quiet hours, and how far it has told.
   | 'live_sales'
+  // ARIA-PHONE-7 — Clock off: whether the owner is off, until when, what may wake them, and what has.
+  | 'owner_rest'
+  // M56 — the numbers pinned to Home, and the offers somebody said no to.
+  | 'home_tiles'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

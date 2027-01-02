@@ -2,6 +2,7 @@
 <resources>
   <string name="app_name">Aria</string>
   <string name="channel">Waiting for your call</string>
+  <string name="channel_wake">Waking you while you are clocked off</string>
   <string name="offline">Aria could not be reached. Your phone’s apps are still here.</string>
   <string name="retry">Try again</string>
   <string name="many_waiting">%1$d things are waiting for your call</string>

@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { recordEvent } from '@/lib/moat/recordEvent'
+import { LIMIT_NOTE, recordRun, runWithinLimit } from '@/lib/aria/agents/spend'
 import { findJobSkill } from '@/lib/aria/skills/registry'
 import { runJobSkill } from '@/lib/aria/ask/strategies/skill'
 import { runKey } from '@/lib/aria/proactive/run-key'
@@ -17,14 +17,17 @@ export function roleOutputHtml(title: string, text: string): string {
   return '<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5"><h2 style="font-size:18px">' + esc(title) + '</h2>' + body + '</div>'
 }
 
-export async function runRoleSkill(job: { id: string; business_id: string; title: string; spec: { skill?: string } }): Promise<void> {
+/** The first thing the result says, for the run history. */
+export const plainFirstLine = (t: string): string => t.replace(/\*\*/g, '').split('\n').map(l => l.trim()).find(l => l && !l.startsWith('|')) ?? ''
+
+export async function runRoleSkill(job: { id: string; business_id: string; title: string; spec: { skill?: string } & Record<string, unknown> }): Promise<void> {
   const started = new Date().toISOString()
   const skill = findJobSkill(job.spec.skill ?? null)
-  const fail = async (msg: string) => {
+  const fail = async (msg: string, cost: number | null = 0) => {
     const at = new Date().toISOString()
     const { error } = await supabaseAdmin.from('aria_user_tasks').update({ status: 'failed', error_message: msg.slice(0, 500), completed_at: at, updated_at: at }).eq('id', job.id)
     if (error) console.error('[role-skill] failure could not be recorded:', error.message)
-    await recordEvent({ business_id: job.business_id, entity_type: 'job', entity_id: job.id, event_type: 'job_failed', actor: 'cron' })
+    await recordRun(job, false, { cost_cents: cost, note: msg, stopped_by_limit: msg === LIMIT_NOTE })
   }
   if (!skill) return fail('This role\u2019s job skill (' + String(job.spec.skill) + ') no longer exists.')
   const { error: runErr } = await supabaseAdmin.from('aria_user_tasks').update({
@@ -32,7 +35,10 @@ export async function runRoleSkill(job: { id: string; business_id: string; title
   }).eq('id', job.id)
   if (runErr) console.error('[role-skill] running update failed:', runErr.message)
   try {
-    const out = await runJobSkill(skill, job.business_id, '/' + skill.slash)
+    const ran = await runWithinLimit(job, () => runJobSkill(skill, job.business_id, '/' + skill.slash))
+    if ('held' in ran) return await fail(ran.held)
+    if ('error' in ran) return await fail(ran.error.message, ran.cost_cents)
+    const out = ran.value
     const day = started.slice(0, 10)
     const { data: saved, error: oErr } = await supabaseAdmin.from('aria_task_outputs').insert({
       business_id: job.business_id, title: job.title + ' — ' + day, task_prompt: '/' + skill.slash, output_kind: 'document',
@@ -48,12 +54,12 @@ export async function runRoleSkill(job: { id: string; business_id: string; title
       steps: [{ label: skill.name + ' — done', state: 'done' }],
     }).eq('id', job.id)
     if (doneErr) console.error('[role-skill] done update failed:', doneErr.message)
-    await recordEvent({ business_id: job.business_id, entity_type: 'job', entity_id: job.id, event_type: 'job_completed', actor: 'cron' })
+    await recordRun(job, true, { cost_cents: ran.cost_cents, output_id: (saved?.id as string) ?? null, note: plainFirstLine(out.text) })
     const { deliverToOwner } = await import('@/lib/aria/proactive/channels')
     const { data: b, error: bErr } = await supabaseAdmin.from('businesses').select('slug').eq('id', job.business_id).maybeSingle()
     if (bErr) console.error('[role-skill] slug read failed:', bErr.message)
     await deliverToOwner({
-      businessId: job.business_id, kind: 'job', subjectKey: runKey('role', job.id, day), subjectType: 'job', reason: 'job_done',
+      businessId: job.business_id, kind: 'job', subjectKey: runKey('role', job.id, job.spec.event_state ? started : day), subjectType: 'job', reason: 'job_done',
       title: job.title + ': ' + skill.name, body: out.text, short: ('Aria · ' + job.title + ': ' + out.text.replace(/\*\*/g, '')).slice(0, 290),
       url: '/owner/' + ((b?.slug as string) ?? '') + '/jobs',
     })

@@ -42,7 +42,7 @@ export class Speed {
 export const project = (x: number, v: number) => x + (v / 1000) * 220
 /** Past the end a drag gets heavier instead of stopping dead. */
 export const rubber = (over: number, size: number) => (1 - 1 / ((over * 0.55) / size + 1)) * size
-export const buzz = (ms = 8) => { try { navigator.vibrate?.(ms) } catch { /* this phone does not */ } }
+export const buzz = (ms: number | number[] = 8) => { try { navigator.vibrate?.(ms) } catch { /* this phone does not */ } }
 
 /** A whole spring worked out at once, 60 steps a second. Handed to the browser as one animation, it runs on the graphics chip and stays smooth while the page is busy. */
 export function curve(o: { v?: number; response?: number; damping?: number }): number[] {

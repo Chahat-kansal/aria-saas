@@ -13,6 +13,7 @@ import { logRefused } from '@/lib/db/log-refused'
 export const freshFetch: typeof fetch = async (input, init) => {
   // SPEED-2 — a read made by Aria's background work waits its turn (db/slow-lane.ts). Everything else, and every write, goes straight through.
   const reading = !init?.method || init.method === 'GET' || init.method === 'HEAD'
+  if (!reading) { const held = laneHook.write(String(typeof input === 'object' && 'url' in input ? input.url : input), init!); if (held) return held }
   const release = reading ? await laneHook.take() : null
   const res = await fetch(input, { ...init, cache: 'no-store' }).finally(() => release?.())
   if (!res.ok) await logRefused(input, init, res)

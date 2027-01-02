@@ -60,7 +60,7 @@ public class DecisionCheck extends JobService {
 
   @Override public boolean onStartJob(JobParameters params) {
     // While Aria is open it shows the count itself, and two askers must not renew the sign-in at once.
-    if (MainActivity.visible || quiet(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) return false;
+    if (MainActivity.visible) return false;
     Thread t = new Thread(() -> {
       try { check(); } catch (Exception ignored) { /* no connection: the next run asks again */ }
       jobFinished(params, false);
@@ -79,19 +79,20 @@ public class DecisionCheck extends JobService {
     String cookie = cm.getCookie(Aria.BASE);
     if (id.isEmpty() || cookie == null) return;
 
-    HttpURLConnection h = (HttpURLConnection) new URL(Aria.BASE + "/api/owner/decisions?status=waiting&business_id=" + Uri.encode(id)).openConnection();
-    h.setRequestProperty("Cookie", cookie);
-    h.setInstanceFollowRedirects(false);
-    h.setConnectTimeout(15000);
-    h.setReadTimeout(20000);
-    try {
-      int status = h.getResponseCode();
-      // Aria may renew the sign-in while answering. Dropping the renewed cookies would sign the owner out.
-      for (Map.Entry<String, List<String>> e : h.getHeaderFields().entrySet())
-        if ("Set-Cookie".equalsIgnoreCase(e.getKey())) for (String v : e.getValue()) cm.setCookie(Aria.BASE, v);
-      cm.flush();
-      if (status != 200) return; // signed out: say nothing, the app asks for sign-in when opened
-      JSONArray a = new JSONObject(read(h.getInputStream())).optJSONArray("decisions");
+    // Clocked off: only what the owner chose may wake them, at any hour, and nothing else is asked.
+    JSONObject rest = ask(cm, "/api/owner/rest?see=phone&business_id=" + Uri.encode(id));
+    if (rest != null && rest.optBoolean("off")) {
+      JSONObject w = rest.optJSONObject("wake");
+      if (w == null || w.optString("key").equals(p.getString("woke", ""))) return;
+      p.edit().putString("woke", w.optString("key")).apply();
+      wake(w.optString("title"), w.optString("body"), slug);
+      return;
+    }
+    if (quiet(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) return;
+    JSONObject said = ask(cm, "/api/owner/decisions?status=waiting&business_id=" + Uri.encode(id));
+    if (said == null) return; // signed out: say nothing, the app asks for sign-in when opened
+    {
+      JSONArray a = said.optJSONArray("decisions");
       if (a == null) return;
       List<String> ids = new ArrayList<>();
       for (int i = 0; i < a.length(); i++) ids.add(a.getJSONObject(i).getString("id"));
@@ -101,7 +102,36 @@ public class DecisionCheck extends JobService {
       String title = null;
       if (fresh.size() == 1) for (int i = 0; i < a.length(); i++) { JSONObject d = a.getJSONObject(i); if (fresh.contains(d.getString("id")) && !d.isNull("title")) title = d.getString("title"); }
       buzz(title != null ? title : getString(R.string.many_waiting, fresh.size()), slug);
+    }
+  }
+
+  /** One question to Aria as the signed-in person. Null when it was not answered. */
+  private static JSONObject ask(CookieManager cm, String path) throws Exception {
+    HttpURLConnection h = (HttpURLConnection) new URL(Aria.BASE + path).openConnection();
+    h.setRequestProperty("Cookie", cm.getCookie(Aria.BASE));
+    h.setInstanceFollowRedirects(false);
+    h.setConnectTimeout(15000);
+    h.setReadTimeout(30000);
+    try {
+      int status = h.getResponseCode();
+      // Aria may renew the sign-in while answering. Dropping the renewed cookies would sign the owner out.
+      for (Map.Entry<String, List<String>> e : h.getHeaderFields().entrySet())
+        if ("Set-Cookie".equalsIgnoreCase(e.getKey())) for (String v : e.getValue()) cm.setCookie(Aria.BASE, v);
+      cm.flush();
+      return status == 200 ? new JSONObject(read(h.getInputStream())) : null;
     } finally { h.disconnect(); }
+  }
+
+  /** Louder than a decision, because the owner asked to be woken for it. */
+  private void wake(String title, String body, String slug) {
+    NotificationManager nm = getSystemService(NotificationManager.class);
+    NotificationChannel ch = new NotificationChannel("wake", getString(R.string.channel_wake), NotificationManager.IMPORTANCE_HIGH);
+    ch.enableVibration(true); ch.setVibrationPattern(new long[] { 0, 400, 200, 400, 200, 600 });
+    nm.createNotificationChannel(ch);
+    Intent i = new Intent(this, MainActivity.class).putExtra("go", "/owner/" + Uri.encode(slug) + "/rest").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    nm.notify(NOTE + 1, new Notification.Builder(this, "wake").setSmallIcon(R.drawable.ic_note).setContentTitle(title).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
+        .setAutoCancel(true).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE)
+        .setContentIntent(PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
   }
 
   private static String read(InputStream in) throws Exception {

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { getLevelThresholds, pointsToLevel } from '@/lib/community/levels'
 import { getLifetimePointsBatch } from '@/lib/community/points'
 import { awardPointsViaLedger } from '@/lib/loyalty/award-ledger'
+import { allRows } from '@/lib/pos/read-all'
 
 // CX-GAME-2 — level-up award issuance. Money-adjacent: PRELOAD-grade care.
 // Idempotency: community_level_awards' UNIQUE(business_id, loyalty_identity_id, level) IS the gate.
@@ -19,8 +20,9 @@ export interface LevelAwardResult {
 }
 
 export async function processLevelAwards(supabase: SupabaseClient, businessId: string): Promise<LevelAwardResult> {
-  const { data: links } = await supabase.from('community_member_loyalty_links')
-    .select('loyalty_identity_id, customer_id').eq('business_id', businessId)
+  const { data: links, error: linkErr } = await allRows(supabase.from('community_member_loyalty_links')
+    .select('loyalty_identity_id, customer_id').eq('business_id', businessId).order('id'))
+  if (linkErr) throw new Error('members not read: ' + linkErr.message)
   // Distinct by loyalty_identity_id — the real-world identity, not the community_members row.
   const identities = [...new Map(((links ?? []) as Array<{ loyalty_identity_id: string; customer_id: string }>)
     .map(l => [l.loyalty_identity_id, l.customer_id])).entries()]
@@ -30,8 +32,9 @@ export async function processLevelAwards(supabase: SupabaseClient, businessId: s
   const thresholds = await getLevelThresholds(supabase, businessId)
   const pointsMap = await getLifetimePointsBatch(identities.map(i => i.customerId))
 
-  const { data: existingAwards } = await supabase.from('community_level_awards')
-    .select('loyalty_identity_id, level').eq('business_id', businessId)
+  const { data: existingAwards, error: hadErr } = await allRows(supabase.from('community_level_awards')
+    .select('loyalty_identity_id, level').eq('business_id', businessId).order('id'))
+  if (hadErr) throw new Error('earlier awards not read: ' + hadErr.message)
   const maxAwardedMap = new Map<string, number>()
   for (const a of (existingAwards ?? []) as Array<{ loyalty_identity_id: string; level: number }>) {
     maxAwardedMap.set(a.loyalty_identity_id, Math.max(maxAwardedMap.get(a.loyalty_identity_id) ?? 0, a.level))
@@ -75,11 +78,15 @@ export async function processLevelAwards(supabase: SupabaseClient, businessId: s
       business_id: businessId, loyalty_identity_id: p.loyaltyIdentityId, level: p.level,
       snapshot_points: p.points, reward_rule_id: p.perkRewardRuleId,
     })
-    if (claimErr) continue // UNIQUE conflict — already issued for this identity+level, never re-issue
+    if (claimErr) { // UNIQUE conflict — already issued for this identity+level, never re-issue
+      if (claimErr.code !== '23505') { errors++; console.error('[level-awards] not recorded, so nothing given:', claimErr.message) }
+      continue
+    }
 
     if (p.perkRewardRuleId) {
       try {
-        const { data: rule } = await supabase.from('loyalty_reward_rules').select('points_value').eq('id', p.perkRewardRuleId).maybeSingle()
+        const { data: rule, error: ruleErr } = await supabase.from('loyalty_reward_rules').select('points_value').eq('id', p.perkRewardRuleId).maybeSingle()
+        if (ruleErr) throw new Error('reward not read: ' + ruleErr.message)
         const perkPoints = Math.max(0, Math.round(Number(rule?.points_value ?? 0)))
         if (perkPoints > 0) await awardPointsViaLedger(p.customerId, businessId, perkPoints)
         issued++

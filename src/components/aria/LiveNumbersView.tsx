@@ -1,5 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import { useBusiness } from '@/components/providers/BusinessProvider'
+import { PinToHome } from '@/components/today/HomeTiles'
 
 /**
  * PARITY-8 P4 (C8) — live numbers. Every open re-reads every tile from the canonical helpers (the
@@ -12,6 +14,7 @@ type Live = { id: string; title: string; tiles: Tile[]; as_of: string; tz: strin
 const C = { ink: '#101828', muted: '#475467', forest: '#2D5240', sage: '#7FB897', warn: '#8A4B08', border: 'rgba(16,24,40,0.10)', surface: '#F1F4EF' }
 
 export function LiveNumbersView({ id, compact = false }: { id: string; compact?: boolean }) {
+  const businessId = useBusiness()?.id ?? null // M56
   const [d, setD] = useState<Live | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -58,6 +61,7 @@ export function LiveNumbersView({ id, compact = false }: { id: string; compact?:
               <div style={{ fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: C.muted }}>{t.label}</div>
               <div style={{ fontFamily: 'var(--font-fraunces, Fraunces), Georgia, serif', fontStyle: 'italic', fontWeight: 600, fontSize: t.unknown ? 18 : 26, color: t.unknown ? C.warn : C.forest, margin: '4px 0' }}>{t.display}</div>
               <div style={{ fontSize: 11, color: C.muted }}>Source: {t.source.name}</div>
+              {businessId && <PinToHome businessId={businessId} figure={t.key} />}
             </div>
           ))}
         </div>

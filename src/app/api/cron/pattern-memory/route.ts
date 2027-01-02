@@ -15,9 +15,10 @@ export async function GET(req: Request) {
   const denied = verifyCronAuth(req)
   if (denied) return denied
 
-  const { data: businesses } = await supabaseAdmin
+  const { data: businesses, error: bizErr } = await supabaseAdmin
     .from('businesses').select('id').eq('is_active', true)
     .in('subscription_status', ['active', 'trialing'])
+  if (bizErr) { console.error('[pattern-memory] businesses not read:', bizErr.message); return NextResponse.json({ ok: false, error: 'businesses not read' }, { status: 500 }) }
   if (!businesses?.length) return NextResponse.json({ ok: true, processed: 0 })
 
   let processed = 0, detected = 0, written = 0, superseded = 0, skipped = 0
@@ -62,10 +63,11 @@ export async function GET(req: Request) {
         written++
         // Supersede the old one (preserve history)
         if (existing && inserted?.id) {
-          await supabaseAdmin.from('aria_business_memory')
+          const { error: oldErr } = await supabaseAdmin.from('aria_business_memory')
             .update({ is_active: false, deleted_at: new Date().toISOString(), deleted_reason: 'superseded', superseded_by: inserted.id })
             .eq('id', existing.id)
-          superseded++
+          if (oldErr) console.error('[pattern-memory] the old pattern is still in use beside the new one:', bid, p.topic, oldErr.message)
+          else superseded++
         }
       }
       processed++

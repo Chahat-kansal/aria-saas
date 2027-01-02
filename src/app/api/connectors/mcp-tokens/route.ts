@@ -6,6 +6,8 @@ import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
 import { withBusinessContext } from '@/lib/api/with-error-capture'
 import { createMcpToken, listMcpTokens, revokeMcpToken } from '@/lib/connectors/mcp-server'
+import { mcpUse } from '@/lib/connectors/mcp-usage'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { oauthRedirectOrigin } from '@/lib/integrations/oauth-redirect-uri'
 
 /**
@@ -18,7 +20,10 @@ const PostBody = z.object({ name: z.unknown().optional() }).passthrough()
 
 async function _GET(_req: Request, _ctx: unknown, biz: { businessId: string }) {
   try {
-    return NextResponse.json({ endpoint: oauthRedirectOrigin() + '/api/public/mcp', tokens: await listMcpTokens(biz.businessId) })
+    const tokens = await listMcpTokens(biz.businessId)
+    // M51 — how much each key that still works is used.
+    const use = await mcpUse(biz.businessId, tokens.filter(t => !t.revoked).map(t => t.id), await resolveBusinessTimezone(biz.businessId))
+    return NextResponse.json({ endpoint: oauthRedirectOrigin() + '/api/public/mcp', tokens: tokens.map(t => ({ ...t, use: use[t.id] ?? null })) })
   } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }) }
 }
 

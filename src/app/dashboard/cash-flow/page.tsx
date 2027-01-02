@@ -4,6 +4,7 @@ import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { saveFetch } from '@/lib/api/save-fetch'
 import BankTab from './BankTab'
+import { MoneyInOut, SpendableToday } from '@/components/money/SpendableToday'
 import { cashVerdict } from './verdict'
 import { MadeTodayCard } from '@/components/money/MadeTodayCard'
 import { toAESTWallClock, todayAEST, addDaysYmd } from '@/lib/date-au'
@@ -37,7 +38,7 @@ const DEFAULT_EXPENSES: ManualExpense[] = [
 
 export default function CashFlowPage() {
   const { business } = useBusinessContext()
-  const [activeTab, setActiveTab] = useState<'forecast' | 'bank'>('forecast')
+  const [activeTab, setActiveTab] = useState<'forecast' | 'inout' | 'bank'>('forecast')
   const [bank, setBank] = useState<BankStatus | null>(null)
   const [bankSyncing, setBankSyncing] = useState(false)
   const [days, setDays] = useState<DayForecast[]>([])
@@ -289,7 +290,7 @@ export default function CashFlowPage() {
 
       {/* Tab switcher */}
       <div style={{ display: 'flex', gap: 4, marginBottom: 24, background: 'rgba(255,255,255,0.03)', borderRadius: 10, padding: 4, width: 'fit-content' }}>
-        {([['forecast', 'Forecast'], ['bank', 'Bank Feed']] as const).map(([t, label]) => (
+        {([['forecast', 'Forecast'], ['inout', 'Money in and out'], ['bank', 'Bank Feed']] as const).map(([t, label]) => (
           <button key={t} onClick={() => setActiveTab(t)}
             style={{ padding: '7px 18px', borderRadius: 7, border: 'none', background: activeTab === t ? C.card : 'transparent', color: activeTab === t ? C.text : C.muted, fontSize: 12, fontWeight: activeTab === t ? 700 : 400, cursor: 'pointer', fontFamily: 'inherit', boxShadow: activeTab === t ? '0 1px 4px rgba(0,0,0,0.3)' : 'none' }}>
             {label}
@@ -297,6 +298,9 @@ export default function CashFlowPage() {
         ))}
       </div>
 
+      {/* M94 — one figure to spend from, with its working; and every dollar in and out. */}
+      {activeTab === 'forecast' && business?.id && <div style={{ marginBottom: 20 }}><SpendableToday businessId={business.id} /></div>}
+      {activeTab === 'inout' && business?.id && <MoneyInOut businessId={business.id} />}
       {activeTab === 'forecast' && business?.id && <div style={{ marginBottom: 20 }}><MadeTodayCard businessId={business.id} open background={C.card} /></div>}
 
       {activeTab === 'bank' && (

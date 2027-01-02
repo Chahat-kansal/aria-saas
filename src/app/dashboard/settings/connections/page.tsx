@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
-import type { ConnectorCard } from '@/lib/connectors/directory'
+import type { CardTool, ConnectorCard, ToolLook } from '@/lib/connectors/directory'
+import { saveFetch } from '@/lib/api/save-fetch'
 import type { PermissionMode } from '@/lib/connectors/permissions'
 import AriaMcpKeys from '@/components/connectors/AriaMcpKeys'
 
@@ -18,6 +19,55 @@ const PRIMARY: React.CSSProperties = { ...BTN, background: '#2D5240', color: '#f
 const GHOST: React.CSSProperties = { ...BTN, background: 'rgba(255,255,255,0.06)', color: 'var(--text-primary,#fff)', border: '1px solid rgba(255,255,255,0.12)' }
 const INPUT: React.CSSProperties = { width: '100%', boxSizing: 'border-box', minHeight: 44, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10, padding: '0 12px', fontSize: 16, color: 'var(--text-primary,#fff)', fontFamily: 'inherit' }
 const STATE_COLOUR: Record<string, string> = { connected: '#7FB897', not_connected: 'rgba(255,255,255,0.5)', needs_setup: '#E0B050', partner_only: 'rgba(255,255,255,0.55)', expired: '#E07A5F', error: '#E07A5F' }
+
+function ToolRow({ t, setMode, save }: { t: CardTool; setMode: (m: PermissionMode) => void; save: (b: { daily_cap?: number | null; accept?: string }) => Promise<void> }) {
+  const [cap, setCap] = useState(t.daily_cap ? String(t.daily_cap) : '')
+  useEffect(() => { setCap(t.daily_cap ? String(t.daily_cap) : '') }, [t.daily_cap])
+  const grey: React.CSSProperties = { display: 'block', fontSize: 12, color: 'rgba(255,255,255,0.55)', lineHeight: 1.5 }
+  const same = cap.trim() === (t.daily_cap ? String(t.daily_cap) : '')
+  const look = (name: string, l: ToolLook) => (
+    <div style={{ flex: '1 1 220px', minWidth: 0, overflowWrap: 'anywhere' }}>
+      <strong style={{ fontSize: 13 }}>{name}</strong>
+      <span style={{ ...grey, color: 'rgba(255,255,255,0.8)' }}>{l.description || 'It gives no description.'}</span>
+      <span style={grey}>Aria gives it: {l.given.length ? l.given.join(', ') : 'nothing'}</span>
+      <span style={grey}>{l.reads_only ? 'Says it only reads' : 'Can send or change something'}</span>
+    </div>
+  )
+  return (
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', fontSize: 14, paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+      <span style={{ flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere' }}>{t.label}<span style={grey}>{t.changed ? 'Paused: it changed since you approved it' : t.access === 'write' ? 'Sends or changes something' : 'Reads only'}</span></span>
+      {!t.changed && (
+        <>
+          <select aria-label={'When Aria may use ' + t.label} value={t.mode} onChange={e => setMode(e.target.value as PermissionMode)} style={{ ...INPUT, width: 'auto', minWidth: 160 }}>
+            {t.can_always && <option value="always">Always allow</option>}
+            <option value="ask">Ask each time</option>
+            <option value="never">Never</option>
+          </select>
+          {t.mode !== 'never' && (
+            <form onSubmit={e => { e.preventDefault(); void save({ daily_cap: cap.trim() === '' ? null : Number(cap) }) }} style={{ display: 'flex', gap: 8, alignItems: 'center', flex: '1 1 100%' }}>
+              <label style={{ ...grey, display: 'flex', gap: 8, alignItems: 'center', flex: 1, minWidth: 0 }}>Most times a day
+                <input inputMode="numeric" value={cap} placeholder="No limit" onChange={e => setCap(e.target.value.replace(/\D/g, '').slice(0, 3))} style={{ ...INPUT, width: 110 }} />
+              </label>
+              {!same && <button type="submit" style={GHOST}>Save</button>}
+            </form>
+          )}
+        </>
+      )}
+      {t.changed && (
+        <div style={{ flex: '1 1 100%', display: 'grid', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+            {look('What you approved', t.changed.before)}
+            {t.changed.now ? look('What it says now', t.changed.now) : <div style={{ flex: '1 1 220px', fontSize: 13 }}>The server no longer has this tool.</div>}
+          </div>
+          {t.changed.now && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" style={GHOST} onClick={() => void save({ accept: t.changed!.print })}>Allow it as it is now</button>
+            <span style={grey}>Leave it as it is and Aria does not use it. If you did not expect this, disconnect the server.</span>
+          </div>}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function ConnectionsPage() {
   const [cards, setCards] = useState<ConnectorCard[]>([])
@@ -83,6 +133,16 @@ export default function ConnectionsPage() {
     void load()
   }
 
+  /** M49 — a daily limit, or the owner taking a changed tool as it is now. */
+  async function saveTool(card: ConnectorCard, tool: string, body: { daily_cap?: number | null; accept?: string }): Promise<void> {
+    setError(null)
+    const r = await saveFetch(`/api/connectors/${card.key}`, { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool, integration_key: card.integration_key, ...body }) })
+    const j = await r.json().catch(() => ({}))
+    if (!r.ok) setError(j.error ?? 'Could not save. Check your connection and try again.')
+    else setNotice(body.accept ? 'Aria may use it again. It asks you first each time.' : body.daily_cap ? `At most ${body.daily_cap} a day.` : 'No daily limit.')
+    void load()
+  }
+
   const groups = [...new Set(cards.map(c => c.category))]
 
   return (
@@ -142,14 +202,7 @@ export default function ConnectionsPage() {
                     <div style={{ marginTop: 12, display: 'grid', gap: 8 }}>
                       {c.tools.length === 0 && <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', margin: 0 }}>This server offers no tools.</p>}
                       {c.tools.map(t => (
-                        <label key={t.name} style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', fontSize: 14 }}>
-                          <span style={{ flex: '1 1 160px' }}>{t.label}<span style={{ display: 'block', fontSize: 12, color: 'rgba(255,255,255,0.55)' }}>{t.access === 'write' ? 'Sends or changes something' : 'Reads only'}</span></span>
-                          <select value={t.mode} onChange={e => void setMode(c, t.name, e.target.value as PermissionMode)} style={{ ...INPUT, width: 'auto', minWidth: 160 }}>
-                            {t.can_always && <option value="always">Always allow</option>}
-                            <option value="ask">Ask each time</option>
-                            <option value="never">Never</option>
-                          </select>
-                        </label>
+                        <ToolRow key={t.name} t={t} setMode={m => void setMode(c, t.name, m)} save={b => saveTool(c, t.name, b)} />
                       ))}
                     </div>
                   )}

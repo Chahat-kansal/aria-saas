@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { turnGoal } from '@/lib/aria/privacy/turn-scope'
+import { isPrivateTurn, turnGoal } from '@/lib/aria/privacy/turn-scope'
+import { ageNote, pickFor, type FadingMemory } from '@/lib/aria/memory/fade'
 import { semanticRecall } from '@/lib/aria/memory/semantic'
 import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 
@@ -32,6 +33,19 @@ const TOPIC_KEYWORDS: Record<string, string[]> = {
   marketing: ['marketing', 'promotion', 'campaign', 'sms', 'social'],
 }
 
+export interface Row extends FadingMemory { id: string; topic: string | null }
+
+/** M35 — remembers that these were used for a question they are about. Not awaited, and never in a private chat (it writes nothing). */
+export function countUses(businessId: string, used: readonly Row[]): void {
+  if (!used.length || isPrivateTurn()) return
+  const at = new Date().toISOString(), byCount = new Map<number, string[]>()
+  for (const m of used) byCount.set(m.reference_count ?? 0, [...(byCount.get(m.reference_count ?? 0) ?? []), m.id])
+  for (const [n, ids] of byCount) {
+    void Promise.resolve(supabaseAdmin.from('aria_business_memory').update({ reference_count: n + 1, last_referenced_at: at }).eq('business_id', businessId).in('id', ids))
+      .then(r => { if (r?.error) console.error('[memory] use not counted:', r.error.message) }, e => console.error('[memory] use not counted:', (e as Error).message))
+  }
+}
+
 export async function recallMemories(
   businessId: string,
   question: string,
@@ -43,41 +57,32 @@ export async function recallMemories(
     if (!privacy.memoryEnabled) return []
     const base = supabaseAdmin
       .from('aria_business_memory')
-      .select('kind, content, topic, importance, confidence, created_at')
+      .select('id, kind, content, topic, importance, confidence, created_at, source_type, owner_edited_at, last_referenced_at, reference_count')
       .eq('business_id', businessId)
       .eq('is_active', true)
       .is('deleted_at', null)
       .gte('confidence', 0.6)
       // GAPS-1 (G5) — another goal's memories are not this chat's. (The id is our own row's, never client text.)
       .or(turnGoal() ? 'goal_id.is.null,goal_id.eq.' + turnGoal()!.id : 'goal_id.is.null')
-    const { data } = await (privacy.sensitiveOptIn ? base : base.eq('sensitivity', 'normal'))
+    const { data, error } = await (privacy.sensitiveOptIn ? base : base.eq('sensitivity', 'normal'))
       .order('importance', { ascending: false })
-      .limit(limit * 3)
+      .limit(limit * 10)
+    if (error) console.error('[memory] not read:', error.message)
 
     if (!data || data.length === 0) return []
-
-    const qLower = question.toLowerCase()
-
-    const scored = (data as Array<{ kind: string; content: string; topic: string | null; importance: number; created_at: string }>).map(m => {
-      let score = m.importance
-      if (m.topic) {
-        const keywords = TOPIC_KEYWORDS[m.topic] ?? []
-        if (keywords.some(k => qLower.includes(k))) score += 3
-      }
-      if (m.importance >= 9) score += 5
-      return { ...m, _score: score }
-    })
 
     // PARITY-FEAT-1 P4 — a memory recalled BY MEANING (when embeddings are configured) outranks the
     // keyword score; recall.ts's own filters still apply to the rows it scores.
     const semantic = await semanticRecall(businessId, question, limit)
     const byMeaning = new Map(semantic.map(m => [m.content, Number(m.similarity) || 0]))
-    for (const m of scored) { const sim = byMeaning.get(m.content); if (sim != null) m._score += 10 + sim * 10 }
-    scored.sort((a, b) => b._score - a._score)
+    // M35 — an old memory nobody used or confirmed counts for less, and the best bring along the one linked to them (memory/fade.ts).
+    const now = Date.now()
+    const { picked, about } = pickFor(data as Row[], question, limit, now, m => { const sim = byMeaning.get(m.content); return sim == null ? 0 : 10 + sim * 10 }, m => (m.topic ? TOPIC_KEYWORDS[m.topic] ?? [] : []))
+    countUses(businessId, about)
 
-    return scored.slice(0, limit).map(m => ({
+    return picked.map(m => ({
       kind: m.kind,
-      content: m.content,
+      content: m.content + ageNote(m, now),
       topic: m.topic,
       importance: m.importance,
       age_days: Math.round((Date.now() - new Date(m.created_at).getTime()) / 86400000),

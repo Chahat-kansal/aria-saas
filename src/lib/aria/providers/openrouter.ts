@@ -8,6 +8,7 @@
  *
  * Read 26 Dec 2026: openrouter.ai/docs/guides/routing/provider-selection and the model's endpoints list.
  */
+import { agentMaySpend } from '@/lib/aria/agents/job-scope'
 import { logAICallSafe, type AiCallRole } from '@/lib/aria/log-ai-call'
 
 export const DEFAULT_DESIGN_MODEL = 'deepseek/deepseek-v4.1-flash-1214'
@@ -33,6 +34,7 @@ export interface DrawResult { ok: boolean; raw: string; cost_cents: number; erro
 export async function callDesigner(p: { businessId: string; agentKey: string; role: AiCallRole; system: string; user: string; maxTokens: number; timeoutMs: number; summary: string; json?: boolean }, deps: { fetch?: typeof fetch; env?: Env; log?: typeof logAICallSafe } = {}): Promise<DrawResult> {
   const env = deps.env ?? process.env, model = designModel(env)
   if (!model) return { ok: false, raw: '', cost_cents: 0, error: 'no design model is connected', model: null }
+  await agentMaySpend()
   const t0 = Date.now()
   let raw = '', error: string | null = null, tokensIn = 0, tokensOut = 0, usd: number | null = null
   try {

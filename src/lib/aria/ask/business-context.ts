@@ -18,6 +18,8 @@ import { expiryGroundTruth } from '@/lib/inventory/fresh'
 import { replenishmentGroundTruth } from '@/lib/inventory/replenishment-agent'
 import { exceptionGroundTruth } from '@/lib/inventory/exception-agent'
 import { normalizePlan } from '@/lib/plans/resolve-plan'
+import { weightOf } from '@/lib/aria/memory/fade'
+import type { Row as MemoryRow } from '@/lib/aria/memory/recall'
 import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
 import { getBusinessSnapshot, takingsFromSnapshot, type TakingsKey } from '@/lib/aria/snapshot/business-snapshot'
 
@@ -110,6 +112,8 @@ export interface AskAriaContext {
   fresh_signals: Array<{ signal_type: string; payload: Record<string, unknown>; created_at: string }>
   // Distilled memories from prior conversations
   memories: Array<{ id: string; kind: string; content: string; topic: string | null; importance: number }>
+  /** M35 — what main.ts chooses from for the question. Optional: a fake context in a test has none. */
+  memory_pool?: MemoryRow[]
   // MS14 PHASE 6 — the owner's STATED operating rules. Fetched separately from `memories` on
   // purpose: they must never lose a top-15 importance slot to an inferred pattern.
   house_rules: Array<{ content: string; topic: string | null }>
@@ -516,30 +520,22 @@ export async function buildAskAriaContext(
   const privacy = await readPrivacySettings(businessId)
   const memoryQuery = supabaseAdmin
     .from('aria_business_memory')
-    .select('id,kind,content,topic,importance')
+    .select('id,kind,content,topic,importance,created_at,source_type,owner_edited_at,last_referenced_at,reference_count')
     .eq('business_id', businessId)
     .eq('is_active', true)
     .is('deleted_at', null)
   const { data: memoryRows } = !privacy.memoryEnabled
-    ? { data: null as Array<{ id: string; kind: string; content: string; topic: string | null; importance: number }> | null }
+    ? { data: null as MemoryRow[] | null }
     : await (privacy.sensitiveOptIn ? memoryQuery : memoryQuery.eq('sensitivity', 'normal'))
       .order('importance', { ascending: false })
       .order('confidence', { ascending: false })
-      .limit(15)
+      .limit(60)
       .then(r => r, () => ({ data: null }))
 
-  // Mark as referenced — fire-and-forget
-  if (memoryRows && memoryRows.length > 0) {
-    void (async () => {
-      try {
-        const ids = memoryRows.map((m: { id: string }) => m.id)
-        await supabaseAdmin
-          .from('aria_business_memory')
-          .update({ last_referenced_at: new Date().toISOString() })
-          .in('id', ids)
-      } catch (e) { console.error('[business-context] memory last_referenced_at update failed:', e) }
-    })()
-  }
+  // M35 — the strongest 15 by weight, and the wider pool for the question to choose from. Which ones were used is counted where the question is
+  // known (main.ts): stamping the same 15 on every turn said nothing about use.
+  const memoryNow = Date.now(), memoryPool = (memoryRows ?? []) as MemoryRow[]
+  const strongest = [...memoryPool].sort((a, b) => weightOf(b, memoryNow) - weightOf(a, memoryNow)).slice(0, 15)
 
   // Sales prediction — last 30 days pattern by day of week + busiest hour (skip on quick)
   const { data: salesPattern } = isQuick ? { data: null } : await allRows(supabaseAdmin
@@ -686,7 +682,8 @@ export async function buildAskAriaContext(
     conversation_history: convHistory,
     recent_conversations: recentConvs,
     fresh_signals: (signalRows ?? []) as Array<{ signal_type: string; payload: Record<string, unknown>; created_at: string }>,
-    memories: (memoryRows ?? []) as Array<{ id: string; kind: string; content: string; topic: string | null; importance: number }>,
+    memories: strongest as Array<{ id: string; kind: string; content: string; topic: string | null; importance: number }>,
+    memory_pool: memoryPool,
     house_rules: (houseRuleRows ?? []) as Array<{ content: string; topic: string | null }>,
     advice_weights: adviceWeights,
     competitor_intelligence: (competitorsRes.data ?? []).map((c: Record<string, unknown>) => ({

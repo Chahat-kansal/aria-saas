@@ -103,7 +103,7 @@ export async function GET() {
       id: b.id, name: b.name, industry: b.industry, suburb: b.suburb, city: b.city,
       logo_url: b.logo_url, community_verified: b.community_verified, community_bio: b.community_bio,
       followers: followerCount[b.id] ?? 0,
-      busy_now: busyMap[b.id] ?? 0,
+      busy_now: Math.min(3, busyMap[b.id] ?? 0), // never how many
       promo_live: !!promoMap[b.id],
     })
 

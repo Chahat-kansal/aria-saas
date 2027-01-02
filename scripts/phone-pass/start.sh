@@ -18,7 +18,7 @@ export MANAGER_TOKEN_SECRET=phone-pass-stub-secret-0000000000 STAFF_PIN_PEPPER=s
 # The pretend shop must never reach the real text service.
 export NODE_OPTIONS="${NODE_OPTIONS:-} --require $PWD/scripts/phone-pass/fake-sms.cjs"
 if [ -n "${BUILT:-}" ]; then
-  if [ -z "${SKIP_BUILD:-}" ]; then BENCH_BUILD=1 NODE_OPTIONS=--max-old-space-size=7400 node node_modules/next/dist/bin/next build > "$L/build.log" 2>&1 || { echo "build failed, see $L/build.log"; exit 1; }; fi
+  if [ -z "${SKIP_BUILD:-}" ]; then BENCH_BUILD=1 NODE_OPTIONS=--max-old-space-size=${ARIA_BUILD_HEAP_MB:-7400} node node_modules/next/dist/bin/next build > "$L/build.log" 2>&1 || { echo "build failed, see $L/build.log"; exit 1; }; fi
   while true; do node node_modules/next/dist/bin/next start -p ${APP_PORT:-3199} -H 127.0.0.1 >> "$L/next.log" 2>&1; echo "restarted $(date +%T)" >> "$L/start.log"; sleep 2; done
 fi
 while true; do node node_modules/next/dist/bin/next dev ${TURBO:+--turbo} -p ${APP_PORT:-3199} -H 127.0.0.1 >> "$L/next.log" 2>&1; echo "restarted $(date +%T)" >> "$L/start.log"; sleep 2; done

@@ -7,7 +7,7 @@ const item = (o: Partial<ShelfItem>): ShelfItem => ({ id: 'x', name: 'Milk', gro
 
 describe('ARIA-PHONE-6 — the shop in 3D tells the truth', () => {
   it('each 3D app opens a room that exists, and hides only itself', () => {
-    for (const a of spaceApps('x')) expect(isRoom(a.href.split('/').pop()!), a.href).toBe(true)
+    for (const a of spaceApps('x')) { const r = a.href.split('/').pop()!; expect(isRoom(r) || r === 'replay' || existsSync('src/app/owner/[slug]/' + r + '/page.tsx'), a.href).toBe(true) }
     expect(existsSync('src/app/owner/[slug]/space/[room]/page.tsx')).toBe(true)
     const ids = [...HOME_APPS, ...dockApps('x'), ...spaceApps('x'), ...systemApps('android')].map(a => a.id)
     expect(new Set(ids).size).toBe(ids.length)

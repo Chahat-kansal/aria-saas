@@ -29,6 +29,7 @@ export function showFloatingAria(pathname: string): boolean {
   const first = pathname.split('/')[1] ?? ''
   if (PUBLIC_SEGMENTS.has(first)) return false
   if (/^\/owner\/[^/]+\/phone\/?$/.test(pathname)) return false // the phone's home screen has Aria herself, and her icon in the dock
+  if (/^\/owner\/[^/]+\/(rest|space\/replay)\/?$/.test(pathname)) return false // it would lie on the film's buttons, and Clock off is meant to be quiet
   if (!APP_SEGMENTS.has(first)) return false // a business slug → the customer-facing [slug] pages
   return true
 }

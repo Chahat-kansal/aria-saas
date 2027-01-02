@@ -207,7 +207,7 @@ public class MainActivity extends Activity {
       case "link": return link(s);
       case "isHome": return isHome();
       case "setHome": askHome(); return true;
-      case "can": { JSONArray c = new JSONArray(); c.put("panel"); c.put("level"); if (torchId() != null) c.put("torch"); return c; }
+      case "can": { JSONArray c = new JSONArray(); c.put("panel"); c.put("level"); c.put("rest"); if (torchId() != null) c.put("torch"); return c; }
       case "torchOn": return torch;
       case "torch": return setTorch(!torch);
       case "panel": return panel(s);
