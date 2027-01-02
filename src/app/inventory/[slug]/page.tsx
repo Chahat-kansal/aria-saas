@@ -781,6 +781,20 @@ export default function InventoryStaffApp() {
       if (r.ok) { const d = await r.json(); setStLines(d.lines ?? []) }
     } catch { /* ignore */ }
   }, [slug])
+  // M127 — one full count per shop: what is open, who counts, and what is left, whichever screen it was begun on.
+  const [stLeft, setStLeft] = useState<{ open: { id: string; counted: number; people: string[]; started_by: string | null } | null; total: number; left: Array<{ id: string; name: string; never_counted: boolean }>; left_total: number } | null>(null)
+  const loadStLeft = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/inventory/app/${slug}/stocktake?left=1${outletId ? `&outlet_id=${outletId}` : ''}`)
+      if (r.ok) { const d = await r.json(); if (Array.isArray(d.left)) setStLeft(d) }
+    } catch { /* the count works without it */ }
+  }, [slug, outletId])
+  useEffect(() => {
+    if (tab !== 'stocktake' || (stState === 'active' && stType !== 'full') || stState === 'submitted') return
+    void loadStLeft()
+    const t = setInterval(() => { void loadStLeft(); if (stSession && stType === 'full') void loadStLines(stSession.id) }, 10_000)
+    return () => clearInterval(t)
+  }, [tab, stState, stType, stSession, loadStLeft, loadStLines])
   const loadStCycle = useCallback(async (oid: string | null) => {
     try {
       const r = await fetch(`/api/inventory/app/${slug}/stocktake?cycle=1${oid ? `&outlet_id=${oid}` : ''}`)
@@ -827,7 +841,7 @@ export default function InventoryStaffApp() {
       if (r.ok && d.ok) {
         const pickName = stPick.name
         const recountNeeded = d.line?.recount_required ?? false
-        setStPick(null); await loadStLines(stSession.id); if (stType === 'cycle') await loadStCycle(outletId)
+        setStPick(null); await loadStLines(stSession.id); if (stType === 'full') void loadStLeft(); if (stType === 'cycle') await loadStCycle(outletId)
         setStRecountWarn(recountNeeded ? pickName : null)  // INV-DEPTH-COUNTING B
       }
     } catch { /* ignore */ }
@@ -2350,7 +2364,7 @@ export default function InventoryStaffApp() {
               {modes.map(m => (
                 <div key={m.k} onClick={() => !stBusy && openStocktakeUi(m.k)} style={{ display: 'flex', alignItems: 'center', gap: 13, background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 20, padding: '14px 15px', boxShadow: HARD_SHADOW, cursor: 'pointer' }}>
                   <div style={{ width: 46, height: 46, borderRadius: 13, border: `1.5px solid ${P.ink}`, background: P.lime, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><PIcon name={m.icon} size={22} /></div>
-                  <div style={{ flex: 1 }}><div style={{ fontWeight: 800, fontSize: 16, lineHeight: 1.1 }}>{m.label}</div><div style={{ fontSize: 12, color: P.muted, fontWeight: 500, marginTop: 2 }}>{m.sub}</div></div>
+                  <div style={{ flex: 1 }}><div style={{ fontWeight: 800, fontSize: 16, lineHeight: 1.1 }}>{m.label}</div><div style={{ fontSize: 12, color: P.muted, fontWeight: 500, marginTop: 2 }}>{m.k === 'full' && stLeft?.open ? `already open: ${stLeft.open.counted} of ${stLeft.total} counted${stLeft.open.people.length ? ` by ${stLeft.open.people.join(', ')}` : ''}. Tap to carry on` : m.sub}</div></div>
                   <span aria-hidden="true" style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><PIcon name="back" size={18} stroke={P.muted} /></span>
                 </div>
               ))}
@@ -2437,6 +2451,14 @@ export default function InventoryStaffApp() {
                     </div>
                   ) : (
                     <div style={{ marginBottom: 14 }}>
+                      {stType === 'full' && stLeft && stLeft.left.length > 0 && !stMatches.length && (
+                        <div data-testid="still-to-count" style={{ marginBottom: 12 }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: P.muted, margin: '2px 2px 9px' }}>{stLeft.left_total} still to count</div>
+                          {stLeft.left.slice(0, 6).map(p => (
+                            <button key={p.id} onClick={() => void stPickProduct(p.id, p.name, 0)} style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 14, padding: '11px 13px', marginBottom: 8, cursor: 'pointer', fontFamily: BODY, color: P.ink, textAlign: 'left', minHeight: 44 }}>
+                              <span style={{ fontWeight: 700, fontSize: 13.5, minWidth: 0, overflowWrap: 'anywhere' }}>{p.name}</span><span style={{ fontSize: 11.5, color: P.muted, whiteSpace: 'nowrap' }}>{p.never_counted ? 'never counted' : 'not yet'}</span>
+                            </button>))}
+                        </div>)}
                       <div style={{ display: 'flex', gap: 8, marginBottom: 11 }}>
                         <input value={stSearch} onChange={e => setStSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') stSearchRun(stSearch) }} placeholder="Find a product to count…"
                           onFocus={e => { e.currentTarget.style.boxShadow = `0 0 0 3px ${P.lime}` }} onBlur={e => { e.currentTarget.style.boxShadow = 'none' }}

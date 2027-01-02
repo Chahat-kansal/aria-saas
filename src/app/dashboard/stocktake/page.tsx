@@ -3,6 +3,7 @@ import { venueDay } from '@/lib/ui/venue-time'
 import { saveFetch } from '@/lib/api/save-fetch'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import SharedCount from '@/components/stock/SharedCount'
 import { AriaSays } from '@/components/dashboard/AriaSays'
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 
@@ -13,6 +14,8 @@ interface StocktakeItem {
   expected_qty: number
   counted_qty: number | null
   variance: number | null
+  counted_by?: string | null
+  never_counted?: boolean
 }
 
 interface Stocktake {
@@ -127,6 +130,21 @@ export default function StocktakePage() {
     } catch (e) { console.warn('[non-fatal]', e) }
     setLoading(false)
   }
+
+  // M127 — the same count may be going on a phone or at the till: bring in what they count, and never touch a box this person has typed in.
+  useEffect(() => {
+    if (view !== 'active' || !activeId || finished) return
+    const look = async () => {
+      const d = await fetch('/api/pos/stock-takes/' + activeId).then(r => (r.ok ? r.json() : null)).catch(() => null) as { stock_take?: { status?: string }; items?: StocktakeItem[] } | null
+      if (!d?.items) return
+      if (d.stock_take?.status !== 'in_progress') setFinished(true)
+      const was = new Map(items.map(i => [i.id, i.counted_qty != null ? String(i.counted_qty) : '']))
+      setCounts(now => { const next = { ...now }; for (const i of d.items!) if ((now[i.id] ?? '') === (was.get(i.id) ?? '')) next[i.id] = i.counted_qty != null ? String(i.counted_qty) : ''; return next })
+      setItems(d.items)
+    }
+    const t = setInterval(() => void look(), 10_000)
+    return () => clearInterval(t)
+  }, [view, activeId, finished, items])
 
   async function saveCount(itemId: string, qty: string) {
     if (!activeId || !business?.id) return
@@ -270,6 +288,8 @@ export default function StocktakePage() {
             </div>
           </div>
 
+          <SharedCount onOpen={id => void openStocktake(id)} />
+
           {loading ? (
             <p style={{ color: C.muted }}>Loading...</p>
           ) : stocktakes.length === 0 ? (
@@ -412,7 +432,7 @@ export default function StocktakePage() {
                   const hasDiff = variance != null && variance !== 0
                   return (
                     <tr key={item.id} style={{ borderBottom: '1px solid ' + C.border, background: hasDiff ? (variance! < 0 ? 'rgba(239,68,68,0.03)' : 'rgba(34,197,94,0.03)') : 'transparent' }}>
-                      <td style={{ padding: '10px 8px', color: C.text, fontWeight: 500 }}>{item.product_name}</td>
+                      <td style={{ padding: '10px 8px', color: C.text, fontWeight: 500 }}>{item.product_name}{(item.never_counted || (item.counted_by && item.counted_by !== 'You')) && <span style={{ display: 'block', fontSize: 11, color: C.dim, fontWeight: 400 }}>{item.counted_by && item.counted_by !== 'You' ? 'Counted by ' + item.counted_by : 'Never counted before'}</span>}</td>
                       <td style={{ padding: '10px 8px', textAlign: 'center', color: C.muted }}>{item.expected_qty}</td>
                       <td style={{ padding: '10px 8px', textAlign: 'center' }}>
                         <input
