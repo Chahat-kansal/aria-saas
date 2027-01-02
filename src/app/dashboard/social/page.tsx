@@ -8,6 +8,8 @@ import ContentCalendar from '@/components/dashboard/social/ContentCalendar';
 import { BestTimesHeatmap } from '@/components/dashboard/social/BestTimesHeatmap';
 import { PostFromSales } from '@/components/dashboard/social/PostFromSales';
 import { draftedBy } from '@/lib/social/drafted-by';
+import { isTillDraft } from '@/lib/social/till-draft';
+import { TillDrafts } from '@/components/dashboard/social/TillDrafts';
 import { loadJson } from '@/lib/ui/load-json';
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
 import { useVerticalCopy } from '@/lib/industry/use-industry'
@@ -208,7 +210,7 @@ export default function SocialPage() {
   const [inboxFilter, setInboxFilter] = useState<'all' | 'unread' | 'replied'>('unread')
   const [inboxLoading, setInboxLoading] = useState(false)
   // Analytics state
-  const [analytics, setAnalytics] = useState<{ posts: Array<{ id: string; platform: string; caption: string | null; impressions?: number | null; likes?: number | null; comments?: number | null; shares?: number | null; created_at: string }>; summary: { totals: { impressions: number; reach: number; likes: number; comments: number; shares: number }; engagement_rate: number; top_post: { caption: string | null; engagement: number } | null; by_type: { image: number; text: number }; count: number } | null } | null>(null)
+  const [analytics, setAnalytics] = useState<{ around?: { note: string; posts: Array<{ id: string; caption: string | null; says: string }> } | null; around_error?: string; posts: Array<{ id: string; platform: string; caption: string | null; impressions?: number | null; likes?: number | null; comments?: number | null; shares?: number | null; created_at: string }>; summary: { totals: { impressions: number; reach: number; likes: number; comments: number; shares: number }; engagement_rate: number; top_post: { caption: string | null; engagement: number } | null; by_type: { image: number; text: number }; count: number } | null } | null>(null)
   // Library upload form
   const [libCaption, setLibCaption] = useState('')
   const [libHashtags, setLibHashtags] = useState('')
@@ -1046,7 +1048,7 @@ export default function SocialPage() {
       {/* ANALYTICS TAB */}
       {activeTab === 'analytics' && (
         <div>
-          {!analytics?.summary ? <p style={{ fontSize: 13, color: C.muted, padding: 24, textAlign: 'center' }}>Loading analytics…</p> : (
+          {!analytics?.summary ? <p style={{ fontSize: 13, color: C.muted, padding: 24, textAlign: 'center' }}>{(analytics as { error?: string } | null)?.error ?? 'Loading analytics…'}</p> : (
             <>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 20 }}>
                 {[
@@ -1081,6 +1083,20 @@ export default function SocialPage() {
                   </div>
                 </div>
               </div>
+
+              {!!analytics.around?.posts.length && (
+                <div data-around style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12, padding: '14px 18px', marginBottom: 20 }}>
+                  <p style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Sales around each post</p>
+                  <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, marginBottom: 12 }}>{analytics.around.note}</p>
+                  {analytics.around.posts.map(a => (
+                    <div key={a.id} style={{ borderTop: '1px solid rgba(255,255,255,0.08)', padding: '10px 0' }}>
+                      <p style={{ fontSize: 14, color: C.text, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.caption || '(no words)'}</p>
+                      <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, margin: '4px 0 0' }}>{a.says}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {analytics.around_error && <p role="alert" style={{ fontSize: 13, color: C.text, marginBottom: 20 }}>{analytics.around_error}</p>}
 
               {/* Gap 7: Reel performance + billing */}
               <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12, padding: '14px 18px', marginBottom: 20 }}>
@@ -1334,6 +1350,8 @@ export default function SocialPage() {
 
       {bid && <PostFromSales businessId={bid} onSaved={() => { void loadAll(bid) }} />}
 
+      <TillDrafts />
+
       {/* Generate button */}
       <section style={{ marginBottom: 28 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -1462,8 +1480,8 @@ export default function SocialPage() {
                   {/* Aria reasoning */}
                   {post.aria_reasoning && (
                     <div style={{ background: 'rgba(127,184,151,0.06)', borderRadius: 10, padding: '10px 14px', marginBottom: 12 }}>
-                      <p style={{ fontSize: 12, color: C.muted }}><span style={{ color: C.violet }}>💡 Why this works:</span> {post.aria_reasoning}</p>
-                      {post.industry_context && <p style={{ fontSize: 11, color: C.dim, marginTop: 4 }}>🎯 {post.industry_context}</p>}
+                      <p style={{ fontSize: 12, color: C.muted }}><span style={{ color: C.violet }}>{isTillDraft(post.industry_context) ? 'What your till showed:' : '💡 Why this works:'}</span> {post.aria_reasoning}</p>
+                      {post.industry_context && !isTillDraft(post.industry_context) && <p style={{ fontSize: 11, color: C.dim, marginTop: 4 }}>🎯 {post.industry_context}</p>}
                     </div>
                   )}
 
