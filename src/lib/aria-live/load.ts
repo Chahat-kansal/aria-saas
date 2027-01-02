@@ -5,7 +5,7 @@
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { packConversion } from '@/lib/inventory/uom'
-import { allRows } from '@/lib/pos/read-all'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { computeParReadonly } from '@/lib/inventory/par-levels'
 import { createDraftPO, approveAndSendPO, productSupplierMap, supplierCost } from '@/lib/inventory/buying'
 import { resolveCostFor } from '@/lib/inventory/resolve-cost'
@@ -33,7 +33,7 @@ async function onTheWay(bid: string): Promise<Set<string>> {
 }
 
 /** A flat white is made, not bought: its ingredients are what runs out. */
-async function madeHere(bid: string): Promise<Set<string>> {
+export async function madeHere(bid: string): Promise<Set<string>> {
   const made = await allRows(supabaseAdmin.from('recipes').select('product_id, linked_product_id').eq('business_id', bid).is('deleted_at', null).order('id'))
   return new Set(read('recipes', made).flatMap(r => [r.product_id, r.linked_product_id]).filter(Boolean).map(String))
 }
@@ -145,17 +145,20 @@ export async function chosenShift(bid: string, s: NewShift): Promise<ShiftJob | 
   return { id: 'new', title: 'Fill the shift', when: `${DAYS[new Date(s.date + 'T12:00:00Z').getUTCDay()]}, ${clock(s.start)} to ${clock(s.end)}${g.break_minutes ? ', 30 min break' : ''}`, people: faces(c.people, long) }
 }
 /** The same two steps the roster page takes: an open shift, then this person on it. If the second fails, the first is taken down again. */
+export async function putShift(bid: string, s: { staff_id: string; start: string; end: string; break_minutes: number; role: string | null; outlet_id: string | null }): Promise<{ ok: true; name: string; published: boolean } | { ok: false; status: number; error: string }> {
+  const made = await openShiftRows(bid, [{ date: s.start.slice(0, 10), start: s.start.slice(11, 16), end: s.end.slice(11, 16), break_minutes: s.break_minutes, role: s.role, notes: null, outlet_id: s.outlet_id }])
+  if (!made.ok) return { ok: false, status: made.status, error: made.error }
+  const r = await fillOpenShift(bid, made.ids[0], s.staff_id, false).catch((e: unknown) => ({ ok: false as const, status: 500, error: e instanceof Error ? e.message : 'The roster could not be saved.' }))
+  if (r.ok) return { ok: true, name: r.name, published: r.published }
+  const { error } = await supabaseAdmin.from('staff_shifts').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', made.ids[0]).eq('business_id', bid).eq('status', 'open')
+  if (error) console.error('[aria-live] the unused open shift was not taken down:', error.message)
+  return { ok: false, status: r.status, error: r.error }
+}
 export async function putOn(bid: string, s: NewShift & { staff_id: string }): Promise<{ status: number; body: Record<string, unknown> }> {
   const tz = await resolveBusinessTimezone(bid), g = newGap(s)
   if (shiftInstant(g.start, tz).getTime() <= Date.now()) return { status: 400, body: { error: 'That time has already started. Pick a later one.' } }
-  const made = await openShiftRows(bid, [{ date: s.date, start: s.start, end: s.end, break_minutes: g.break_minutes, role: null, notes: null }])
-  if (!made.ok) return { status: made.status, body: { error: made.error } }
-  const r = await fillOpenShift(bid, made.ids[0], s.staff_id, false).catch((e: unknown) => ({ ok: false as const, status: 500, error: e instanceof Error ? e.message : 'The roster could not be saved.' }))
-  if (!r.ok) {
-    const { error } = await supabaseAdmin.from('staff_shifts').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', made.ids[0]).eq('business_id', bid).eq('status', 'open')
-    if (error) console.error('[aria-live] the unused open shift was not taken down:', error.message)
-    return { status: r.status, body: { error: r.error } }
-  }
+  const r = await putShift(bid, { staff_id: s.staff_id, start: g.start, end: g.end, break_minutes: g.break_minutes, role: null, outlet_id: null })
+  if (!r.ok) return { status: r.status, body: { error: r.error } }
   try { await syncNotices(bid) } catch (e) { console.error('[aria-live] notice sync failed:', e instanceof Error ? e.message : String(e)) }
   return { status: 200, body: { ok: true, name: r.name, published: r.published } }
 }
@@ -203,4 +206,38 @@ export async function orderStock(bid: string, o: { product_id: string; quantity:
   if (!s.has_email || !process.env.RESEND_API_KEY) return { status: 200, body: { ok: true, sent: false, order_number: po.order_number, supplier: s.name } }
   const r = await approveAndSendPO(supabaseAdmin, bid, po.id, 'Owner')
   return { status: 200, body: { ok: true, sent: r.channel === 'email', order_number: po.order_number, supplier: s.name } }
+}
+
+/** Already on its way (sent in the last two weeks), and already written up to ring through (the last two days). Neither is offered, or ordered, again. */
+export async function onOrder(bid: string, notPo?: string): Promise<{ sent: Map<string, string>; kept: Map<string, string>; first: Map<string, string> }> {
+  const rows = read('pos_purchase_order_items', await allRows(supabaseAdmin.from('pos_purchase_order_items')
+    .select('id, order_id, product_id, product_name, pos_purchase_orders!inner(business_id, status, created_at)').eq('pos_purchase_orders.business_id', bid).in('pos_purchase_orders.status', ['sent', 'draft']).gte('pos_purchase_orders.created_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('id'))) as unknown as Array<{ order_id: string; product_id: string | null; product_name: string | null; pos_purchase_orders: { status: string; created_at: string } | null }>
+  const sent = new Map<string, string>(), kept = new Map<string, string>(), first = new Map<string, string>()
+  for (const r of rows) { const po = r.pos_purchase_orders; if (!r.product_id || !po || r.order_id === notPo) continue
+    if (po.status !== 'sent' && Date.parse(po.created_at) < Date.now() - 2 * 864e5) continue
+    ;(po.status === 'sent' ? sent : kept).set(r.product_id, r.product_name ?? 'Item'); const k = `${po.created_at} ${r.order_id}`, was = first.get(r.product_id); if (!was || k < was) first.set(r.product_id, k) }
+  return { sent, kept, first }
+}
+
+/** CANOPY-TOMORROW-1 — the same for a whole order to one supplier: the owner pressed yes on these lines. `kept`: written up, with no address to send it to. */
+export async function orderLines(bid: string, supplierId: string, want: Array<{ product_id: string; quantity: number }>): Promise<{ ok: true; supplier: string; order_number: string; sent: boolean; kept: boolean; lines: number; skipped: string[] } | { ok: false; error: string }> {
+  const ids = [...new Set(want.map(w => w.product_id))]
+  const [found, suppliers, coming] = await Promise.all([allRowsFor(ids, some => supabaseAdmin.from('pos_products').select('id, name').eq('business_id', bid).in('id', some).order('id')), loadSuppliers(bid), onOrder(bid)])
+  const name = new Map(read('pos_products', found).map(p => [String(p.id), String(p.name)])), s = suppliers.find(x => x.id === supplierId)
+  if (!s) return { ok: false, error: 'That supplier is no longer there, so nothing was ordered from them.' }
+  const taken = (id: string) => coming.sent.has(id) || coming.kept.has(id), go = want.filter((w, i) => name.has(w.product_id) && !taken(w.product_id) && want.findIndex(x => x.product_id === w.product_id) === i), skipped = ids.filter(taken).map(i => name.get(i) ?? 'An item')
+  if (!go.length) return { ok: false, error: `Nothing was sent to ${s.name}: ${skipped.length ? 'it is already on order' : 'those items are no longer there'}.` }
+  const lines = await Promise.all(go.map(async w => ({ product_id: w.product_id, product_name: name.get(w.product_id)!, quantity: w.quantity, unit_cost: await supplierCost(supabaseAdmin, bid, s.id, w.product_id) ?? (await resolveCostFor(supabaseAdmin, bid, w.product_id, null).catch(() => null))?.cost ?? null })))
+  const po = await createDraftPO(supabaseAdmin, bid, s.id, lines, 'Owner')
+  if (!po) return { ok: false, error: `The order for ${s.name} was not saved. Please try again.` }
+  // Two yeses in the same second (the shop's computer and a phone) both get this far. The earlier order stands, and the later one is taken down before anything is sent.
+  const [now, { data: mine, error: mineErr }] = await Promise.all([onOrder(bid, po.id), supabaseAdmin.from('pos_purchase_orders').select('created_at').eq('id', po.id).eq('business_id', bid).single()])
+  if (mineErr || go.some(w => { const k = now.first.get(w.product_id); return k !== undefined && k < `${(mine as { created_at: string }).created_at} ${po.id}` })) {
+    const { error } = await supabaseAdmin.from('pos_purchase_orders').update({ status: 'cancelled' }).eq('id', po.id).eq('business_id', bid).eq('status', 'draft')
+    if (error) console.error('[canopy] the second copy of an order was not taken down:', error.message)
+    return { ok: false, error: mineErr ? `The order for ${s.name} could not be checked, so it was not sent.` : `Nothing more was sent to ${s.name}: it was just ordered from somewhere else.` }
+  }
+  const out = { ok: true as const, supplier: s.name, order_number: po.order_number, lines: go.length, skipped }
+  if (!s.has_email || !process.env.RESEND_API_KEY) return { ...out, sent: false, kept: true }
+  return { ...out, sent: (await approveAndSendPO(supabaseAdmin, bid, po.id, 'Owner')).channel === 'email', kept: false }
 }
