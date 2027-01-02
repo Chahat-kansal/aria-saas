@@ -25,7 +25,7 @@ describe('is it in stock', () => {
     expect(guardPublicReply({ message: 'oat milk in stock?', modelReply: 'Yes, 700 left in stock.', catalogue: [item], policy: { showPrices: true, stockVisibility: 'in_out', showOutOfStock: true } }).reply).toBe('From our live list:\n• Oat milk — A$4.50 · in stock, counted today')
   })
   it('the item page, the home page and the kiosk keep the count on the server', () => {
-    expect(readFileSync('src/app/[slug]/item/[id]/page.tsx', 'utf8')).toMatch(/const \{ stock_quantity, track_stock, track_inventory, \.\.\.bare \}/); expect(readFileSync('src/app/[slug]/page.tsx', 'utf8')).toMatch(/\.map\(\(\{ stock_quantity, track_stock, track_inventory, \.\.\.p \}\)/)
+    expect(readFileSync('src/app/[slug]/item/[id]/page.tsx', 'utf8')).toMatch(/const \{ stock_quantity, track_stock, track_inventory, \.\.\.bare \}/); expect(readFileSync('src/app/[slug]/page.tsx', 'utf8')).toMatch(/\.map\(\(\{ track_stock, track_inventory, stock_quantity, \.\.\.p \}\)/)
     expect(readFileSync('src/app/api/public/instore/chat/route.ts', 'utf8')).not.toMatch(/^\s+stock: (qty|Number\(p\.stock_quantity \?\? 0\)),/m)
   })
 })
