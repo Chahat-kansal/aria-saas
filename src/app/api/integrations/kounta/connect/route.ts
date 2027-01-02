@@ -8,6 +8,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getKountaOAuthUrl, isKountaConfigured } from '@/lib/integrations/kounta'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getBid } from '@/lib/auth/get-bid'
+import { ACCOUNTS_OWNER_ONLY, isShopOwner } from '@/lib/access/membership'
 
 
 async function _GET(req: Request) {
@@ -23,6 +24,7 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.redirect(new URL('/login', req.url))
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  if (!(await isShopOwner(user.id, bid))) return NextResponse.redirect(new URL(ACCOUNTS_OWNER_ONLY, req.url))
 
   // FIX-SECURITY-LEFTOVERS-1 (20 Dec 2026) — the stored nonce was `${bid}:${Date.now()}`: business
   // ids are public (kiosk URLs) and a millisecond timestamp is guessable, so the callback's

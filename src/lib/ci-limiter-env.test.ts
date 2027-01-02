@@ -131,3 +131,11 @@ describe('S10 phase 1 · the limiter reaches every CI web server', () => {
     expect(jobsOf(smoke).find(x => x.name === 'smoke')!.env).toContain('UPSTASH_REDIS_REST_TOKEN')
   })
 })
+
+describe('only one test run visits the live site at a time', () => {
+  // 3 Jan 2027: two waited for the other suites, both started at 1:50 am, and the live site timed out for its visitors.
+  it('a newer production run replaces the one still going', () => {
+    const job = jobsOf(read('.github/workflows/e2e.yml')).find(j => j.name === 'test')!
+    expect(job.block).toMatch(/concurrency:\n {6}group: live-site\n {6}cancel-in-progress: true/)
+  })
+})

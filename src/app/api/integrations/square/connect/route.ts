@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { randomUUID } from 'crypto'
 import { getBid } from '@/lib/auth/get-bid'
+import { ACCOUNTS_OWNER_ONLY, isShopOwner } from '@/lib/access/membership'
 
 const OAUTH_BASE = process.env.SQUARE_ENVIRONMENT === 'production'
   ? 'https://connect.squareup.com'
@@ -35,6 +36,7 @@ async function _GET(req: Request) {
   if (!bid) {
     return NextResponse.json({ error: 'No business found. Complete onboarding first.' }, { status: 400 });
   }
+  if (!(await isShopOwner(user.id, bid))) return NextResponse.redirect(new URL(ACCOUNTS_OWNER_ONLY, req.url));
 
   // Derive origin from the incoming request — guaranteed to match what Square sees
   const reqUrl = new URL(req.url);

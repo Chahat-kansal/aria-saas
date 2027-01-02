@@ -13,6 +13,8 @@ const BID = '11111111-1111-4111-8111-111111111111'
 const upserts: Array<Record<string, unknown>> = []
 
 // Which shop this is has its own tests (src/lib/auth/shop-wall.test.ts).
+// Whether they are the owner has its own tests (src/lib/access/owner-only.test.ts).
+vi.mock('@/lib/access/membership', () => ({ isShopOwner: async () => true, ACCOUNTS_OWNER_ONLY: '/x' }))
 vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => BID, userCanUseBusiness: async () => true }))
 vi.mock('@/lib/supabase-server', () => ({
   createServerSupabaseClient: () => ({
