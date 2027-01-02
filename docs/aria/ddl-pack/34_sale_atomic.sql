@@ -1,4 +1,4 @@
--- MS-SOLID (M57) DRAFT — NOT RUN. In plain words: a sale, its lines and its payments are saved in one step. All of them, or nothing.
+-- MS-SOLID (M57) APPLIED 2 Jan 2027 with the founder's yes, as 20270102012328_sale_atomic; the proof below passed. In plain words: a sale, its lines and its payments are saved in one step. All of them, or nothing.
 -- Today they are three writes, and a failure in the middle is put right by voiding the sale. A crash in the middle leaves half a sale until the till asks again.
 -- On its own this changes nothing anybody sees: Aria uses it only when ARIA_SALE_ATOMIC=on is set in Vercel. It adds one function; no table, column or row changes.
 --
