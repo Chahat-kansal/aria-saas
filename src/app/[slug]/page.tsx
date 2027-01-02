@@ -26,7 +26,7 @@ import { HubClient, type HubBusiness, type CxCustomer } from './HubClient'
 const RESERVED = new Set([
   'dashboard', 'admin', 'api', 'auth', 'book', 'businesses', 'community', 'contact', 'about',
   'demo', 'kiosk', 'login', 'loyalty', 'menu', 'monitoring', 'onboarding', 'pickup-display',
-  'pos', 'deliver', 'pricing', 'print', 'privacy', 'profile', 'quote', 'receipt', 'security', 'share',
+  'pos', 'deliver', 'pricing', 'print', 'privacy', 'profile', 'quote', 'receipt', 'record', 'security', 'share',
   'signup', 'staff', 'terms', 'track', 'visa', 'vs', 'in-store', 'data-deletion', 'join', 'jobs',
   'forgot-password', 'goodbye', 'install-chat', 'sitemap.xml', 'robots.txt', 'favicon.ico',
 ])
@@ -115,7 +115,9 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
 
   const { enabled: ordering } = await loadPublicOrdering(biz.id as string)
   const menu = await loadActiveMenu(biz.id as string, biz.timezone as string | null)
-  const products: ProdRow[] = onMenu((await onOfferNow(biz.id as string, (productsRes.data ?? []) as unknown as Array<MenuItem & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, ordering)).rows, menu).map(({ stock_quantity, track_stock, track_inventory, ...p }) => ({ ...p, status: shownStatus({ ...p, stock_quantity, track_stock, track_inventory }, ordering) })).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as ProdRow[]
+  type Counted = { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }
+  // The stock figures choose "sold out" here and stay here: they used to go to the browser with each item.
+  const products: ProdRow[] = (onMenu((await onOfferNow(biz.id as string, (productsRes.data ?? []) as unknown as Array<MenuItem & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, ordering)).rows, menu) as Array<ProdRow & Counted>).map(({ stock_quantity, track_stock, track_inventory, ...p }) => ({ ...p, status: shownStatus({ ...p, stock_quantity, track_stock, track_inventory }, ordering) })).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as ProdRow[]
   const rewardThreshold: number | null = (rewardRes.data as { threshold_value?: number | null } | null)?.threshold_value ?? null
   const posts: PostRow[] = (postsRes.data ?? []) as PostRow[]
 

@@ -19,6 +19,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'cx_app'
   // TRY-OUT — the items being tried with a new name and price, and how each one went.
   | 'try_outs'
+  // MS-GROW — sales records the owner has shared with a landlord, supplier or buyer.
+  | 'trading_records'
   // MS-MONEY — what the owner typed for the Made today card: cash in the bank, and what their card machine charges.
   | 'money_today'
   // MS-MONEY — supplier bills that came by email; the invoice chase; payment links.
