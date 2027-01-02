@@ -10,6 +10,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { waitUntil } from '@vercel/functions';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { getBid } from '@/lib/auth/get-bid'
+import { reportsDenied } from '@/lib/access/membership'
 
 interface CustRow { id: string; total_spent: number | null; points_balance: number | null; loyalty_points: number | null; last_visit_at: string | null; loyalty_tier: string | null }
 
@@ -20,6 +21,8 @@ async function _POST() {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
+  const denied = await reportsDenied(user.id, bid)
+  if (denied) return denied
 
   const { data: customers } = await allRows(supabase.from('pos_customers')
     .select('id, total_spent, points_balance, loyalty_points, last_visit_at, loyalty_tier')

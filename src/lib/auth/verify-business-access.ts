@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { OWNER_PAGE_ROLES } from '@/lib/auth/get-bid'
 
 /**
  * Authorization gate for /api/pos/* routes that accept a client-supplied
@@ -45,6 +46,7 @@ export async function verifyBusinessAccess(
     .select('id')
     .eq('business_id', businessId)
     .eq('is_active', true) // SHOP-WALL — someone removed from the team is no longer a member
+    .in('role', [...OWNER_PAGE_ROLES]) // ROLE-WALL — nor is a cashier an owner-page user
     .or(`user_id.eq.${userId},auth_user_id.eq.${userId}`)
     .limit(1)
     .maybeSingle()
