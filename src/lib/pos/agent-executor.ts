@@ -1,3 +1,4 @@
+import { CLOSED, orderClosed } from '@/lib/suppliers/cutoff'
 import { approveLinkedDraft, supplierIdForDb } from '@/lib/agents/reorder-draft'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -150,6 +151,8 @@ export async function executeApprovedDecision(
 
   const bid = decision.business_id as string
   const decData = (decision.decision_data ?? {}) as Record<string, unknown>
+
+  if (orderClosed(decision)) return { ok: false, message: CLOSED } // C-D7
 
   let result: ExecuteResult
   switch (decision.agent_type as string) {

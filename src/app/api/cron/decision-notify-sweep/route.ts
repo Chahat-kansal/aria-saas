@@ -6,7 +6,8 @@ import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { notifyOwnerBatch } from '@/lib/push/notifyOwner'
+import { notifyOwnerBatch, pushToDevices } from '@/lib/push/notifyOwner'
+import { heldSince, markTold, weigh, type Weight } from '@/lib/push/allowance'
 
 // OWNER-APP PH-4 — the decision_waiting emit point, implemented as a daily SWEEP.
 //
@@ -45,13 +46,13 @@ async function _GET(req: Request) {
   // (the owner_notifications ledger is the source of truth for "already buzzed").
   const { data: candidates } = await supabaseAdmin
     .from('aria_autopilot_actions')
-    .select('id, business_id, title, domain')
+    .select('id, business_id, title, domain, kind, action_type, category, priority')
     .eq('status', 'pending')
     .gte('created_at', since)
     .limit(500)
 
-  const rows = (candidates ?? []) as Array<{ id: string; business_id: string; title: string | null; domain: string | null }>
-  if (rows.length === 0) return NextResponse.json({ ok: true, candidates: 0, businesses_notified: 0 })
+  const rows = (candidates ?? []) as Array<{ id: string; business_id: string; title: string | null; domain: string | null; kind?: string | null; action_type?: string | null; category?: string | null; priority?: string | null }>
+  if (rows.length === 0) return NextResponse.json({ ok: true, candidates: 0, businesses_notified: 0, held_told: await tellHeld() })
 
   const { data: alreadyNotified } = await supabaseAdmin
     .from('owner_notifications')
@@ -62,11 +63,11 @@ async function _GET(req: Request) {
   const notifiedIds = new Set(((alreadyNotified ?? []) as Array<{ subject_id: string }>).map(r => r.subject_id))
 
   // Group the un-notified ones per business — each business gets at most ONE interruption per run.
-  const byBusiness = new Map<string, Array<{ subject_id: string; title: string }>>()
+  const byBusiness = new Map<string, Array<{ subject_id: string; title: string; weight: Weight }>>()
   for (const r of rows) {
     if (notifiedIds.has(r.id)) continue
     const list = byBusiness.get(r.business_id) ?? []
-    list.push({ subject_id: r.id, title: r.title ?? 'A decision needs you' })
+    list.push({ subject_id: r.id, title: r.title ?? 'A decision needs you', weight: weigh(r) })
     byBusiness.set(r.business_id, list)
   }
 
@@ -74,7 +75,9 @@ async function _GET(req: Request) {
   for (const [business_id, subjects] of byBusiness) {
     const { data: biz } = await supabaseAdmin.from('businesses').select('slug').eq('id', business_id).maybeSingle()
     const slug = (biz?.slug as string) ?? ''
+    subjects.sort((a, b) => RANK[a.weight] - RANK[b.weight]) // V12 — the most important one speaks for the group
     await notifyOwnerBatch(business_id, subjects, {
+      weight: subjects[0].weight,
       subject_type: 'decision',
       reason: 'decision_waiting',
       urlFor: id => '/owner/' + slug + '/decisions?open=' + id,
@@ -83,7 +86,34 @@ async function _GET(req: Request) {
     businessesNotified++
   }
 
-  return NextResponse.json({ ok: true, candidates: rows.length, businesses_notified: businessesNotified })
+  return NextResponse.json({ ok: true, candidates: rows.length, businesses_notified: businessesNotified, held_told: await tellHeld() })
+}
+
+const RANK: Record<Weight, number> = { always: 0, high: 1, normal: 2, low: 3 }
+/** V12 — an owner with no morning brief set up hears once a day, in one message, about what was held. */
+async function tellHeld(): Promise<number> {
+  const { data, error } = await supabaseAdmin.from('owner_notifications').select('business_id').eq('delivered', false).gte('sent_at', new Date(Date.now() - LOOKBACK_HOURS * 3600_000).toISOString()).limit(1000)
+  if (error) { console.error('[decision-notify-sweep] held messages not read:', error.message); return 0 }
+  const shops = [...new Set((data ?? []).map(r => r.business_id as string))]
+  if (!shops.length) return 0
+  const [brief, phones] = await Promise.all([
+    supabaseAdmin.from('agent_settings').select('business_id').eq('agent_type', 'owner_channels').in('business_id', shops.slice(0, 200)),
+    supabaseAdmin.from('push_subscriptions').select('business_id').eq('disabled', false).in('business_id', shops.slice(0, 200)),
+  ])
+  if (brief.error || phones.error) { console.error('[decision-notify-sweep] held messages not told:', (brief.error ?? phones.error)!.message); return 0 }
+  const has = new Set((brief.data ?? []).map(r => r.business_id as string)), phone = new Set((phones.data ?? []).map(r => r.business_id as string))
+  let told = 0
+  for (const bid of shops) {
+    if (has.has(bid) || !phone.has(bid)) continue
+    try {
+      const held = await heldSince(bid)
+      if (!held.length) continue
+      const { data: biz } = await supabaseAdmin.from('businesses').select('slug').eq('id', bid).maybeSingle()
+      const r = await pushToDevices(bid, { title: held.length === 1 ? held[0].title : `${held.length} things waited today`, body: held.length === 1 ? 'Held so your phone stayed quiet. Tap to look at it.' : held.slice(0, 3).map(h => h.title).join('. '), url: '/owner/' + ((biz?.slug as string) ?? '') + '/decisions', tag: 'held:' + bid })
+      if (r.status === 'sent' && r.delivered > 0) { await markTold(held.map(h => h.id)); told++ }
+    } catch (e) { console.error('[decision-notify-sweep] held messages not told:', (e as Error).message) }
+  }
+  return told
 }
 
 export const GET = withErrorCapture('cron/decision-notify-sweep', _GET)

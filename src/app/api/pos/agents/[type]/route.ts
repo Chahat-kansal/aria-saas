@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { CLOSED, orderClosed } from '@/lib/suppliers/cutoff'
 import { waitUntil } from '@vercel/functions'
 import { learnFromAnswer } from '@/lib/aria/feedback/settled-rules'
 import { costWords } from '@/lib/pricing/cost-words';
@@ -300,6 +301,9 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
         console.error(`[agents/approve] ${reqId} decision not found:`, fetchErr?.message);
         return NextResponse.json({ error: 'decision_not_found' }, { status: 404 });
       }
+
+      // C-D7 — a yes after the supplier's order day would be an order nobody takes.
+      if (orderClosed(dec)) return NextResponse.json({ success: false, error: CLOSED }, { status: 409 });
 
       let executionResult: { success: boolean; error?: string } = { success: false, error: 'unknown_agent_type' };
       try {
