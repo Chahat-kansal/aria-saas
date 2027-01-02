@@ -1,6 +1,6 @@
 # RUN — SHOP-WALL (M81), 2 Jan 2027
 
-**Built on branch `shop-wall`. Not live. No database change.**
+**Live 2 Jan 2027 with the founder's yes. No database change.**
 
 Can anyone open another shop? `npm run check:walls` calls every route in the app asking for shop B, as another shop's owner, as a manager shop B removed, and as nobody. It fails when shop B's words come back or one of its rows is changed.
 
