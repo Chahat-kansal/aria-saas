@@ -8,7 +8,7 @@ Read this before starting any row. The index itself says "not started" for many 
 
 **Claim (2 Jan 2027):** STOCK-PROOF, M115, M124 and M125, Live 2 Jan 2027. See RUN-STOCK-PROOF.md.
 
-**Claim (2 Jan 2027):** RECIPE-COST, what a recipe costs (M123, M124), branch `recipe-cost`. Built, waiting for the founder's yes. See RUN-RECIPE-COST.md.
+**Claim (2 Jan 2027):** RECIPE-COST, what a recipe costs (M123, M124), Live 2 Jan 2027. See RUN-RECIPE-COST.md.
 
 ## Phases A to E
 
