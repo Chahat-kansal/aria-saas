@@ -165,6 +165,10 @@ export default function CustomerAppPage() {
         <button style={main} disabled={!!busy || !amountList.length || amountList.length > 6} onClick={() => void save('gifts', { gifts: { on: d.app.gifts.on, amounts: amountList } }, 'Saved.')}>{busy === 'gifts' ? 'Saving…' : 'Save the amounts'}</button>
       </section>
 
+      <section style={panel}>
+        <Head title="How busy you are" aside={<Switch on={d.app.pulse.on} disabled={!!busy} label="How busy you are" onChange={v => void save('pulse', { pulse: { on: v } }, v ? 'Your community page can now say how busy you are.' : 'Your community page no longer says how busy you are.')} />}>When this is on, your community page says if you are busier or quieter than usual right now. Aria compares the last hour’s completed sales with the same hour on the same day in earlier weeks. Customers never see a number. With under four weeks of sales at that hour, or only a few sales, it says nothing.</Head>
+      </section>
+
       <section style={{ ...panel, marginBottom: 0 }}>
         <Head title="Shops nearby" aside={<Switch on={d.app.nearby.on} disabled={!!busy} label="Shops nearby" onChange={v => void save('nearby', { nearby: { on: v } }, v ? 'Your shop is listed now.' : 'Your shop is no longer listed, and no other shop shows in your app.')} />}>When this is on, your shop shows in the apps of other shops within about 5 km that also switched it on, and they show in yours, on the customer’s wallet page. They may sell what you sell.</Head>
       </section>
