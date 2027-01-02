@@ -4,6 +4,7 @@ import './assistant.css'
 import AriaFace from './AriaFace'
 import FindTag from './FindTag'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import dynamic from 'next/dynamic'
 import type { Aria } from '@/lib/aria-live/character'
 import { companionOn, COMPANION_EVENT, COMPANION_KEY, inShort, jobNews, lookAgainMs, openWish, setCompanion, stepOf } from '@/lib/aria-live/desk'
@@ -36,6 +37,8 @@ export interface AssistantProps {
   /** Something she must not stand over is in front (the Till). The button still opens her. */
   away?: boolean
   onOpenChange?: (open: boolean) => void
+  /** A better place to rest than her corner, while there is one: on Canopy's home screen, the search bar. */
+  perch?: () => HTMLElement | null
 }
 
 /** With nothing on, a lantern after dark; by day her paws are free. */
@@ -46,7 +49,7 @@ const rest = () => { const h = new Date().getHours(); return h >= 19 || h < 5 ? 
  * the owner carries on (the same background jobs as the phone app), comes back when it is finished or when she needs a yes, and opens things.
  * She never approves, sends or spends by herself: a decision is the owner's tap, and one that needs a PIN opens the page that asks for it.
  */
-export default function Assistant({ businessId, where, onOpen, findApp, ledges, open: asked, onOpenChange, quiet = false, away = false }: AssistantProps) {
+export default function Assistant({ businessId, where, onOpen, findApp, ledges, open: asked, onOpenChange, quiet = false, away = false, perch }: AssistantProps) {
   const [own, setOwn] = useState(false), open = asked ?? own, [here, setHere] = useState(false), [drawn, setDrawn] = useState(false)
   const [turns, setTurns] = useState<Turn[]>([]), [q, setQ] = useState(''), [thinking, setThinking] = useState(false), [conversation, setConversation] = useState<string | null>(null)
   const [wait, setWait] = useState<OwnerDecision[] | null>(null), [skip, setSkip] = useState(0), [jobs, setJobs] = useState<Jobs | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), [unread, setUnread] = useState(false), [source, setSource] = useState<string | null>(null)
@@ -58,7 +61,9 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
   /** Asked for from the list (`asked_`), and already opened in a page (`gone`): that one is not brought up again by itself. */
   const asked_ = useRef<string | null>(null), gone = useRef(new Set<string>())
   const setOpen = useCallback((v: boolean) => { setOwn(v); onOpenChange?.(v) }, [onOpenChange])
-  const now = useRef({ open, setOpen, ledges, wait }); now.current = { open, setOpen, ledges, wait }
+  const now = useRef({ open, setOpen, ledges, wait, perch }); now.current = { open, setOpen, ledges, wait, perch }
+  /** Where she rests: the perch while there is one, her corner otherwise. */
+  const rests = useCallback((): HTMLElement => { const e = now.current.perch?.(); return e?.isConnected ? e : ground.current ?? document.body /* on her way out: her corner is already gone */ }, [])
 
   // ── Is she here? Not inside a Canopy window (that page is already on her desk), and not when the owner sent her off. ──
   useEffect(() => {
@@ -75,19 +80,21 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     let off = false, a: Aria | null = null, seen = 0
     const begin = () => void import('@/lib/aria-live/character').then(c => {
       if (off || !stage.current || !c.can3D()) return
-      const g = ground.current!
-      a = aria.current = c.createAria({ stage: stage.current, window: { w: 380, h: 380 }, calm: true, stay: true, size: () => (now.current.open ? 42 : 42) * (window.innerWidth < 720 ? .74 : 1), home: () => (now.current.open && panel.current ? panel.current : g),
-        ledges: () => [g, ...(row.current && mark.current ? [mark.current] : []), ...(now.current.open && panel.current ? [panel.current] : []), ...(now.current.ledges?.() ?? [])], usable: (_, r, s) => r.t > 96 && r.t <= s.H + 2, start: { x: window.innerWidth - 190, y: -120 },
+      a = aria.current = c.createAria({ stage: stage.current, window: { w: 380, h: 380 }, calm: true, stay: true, size: () => (now.current.open ? 42 : 42) * (window.innerWidth < 720 ? .74 : 1) * (!now.current.open && rests() !== ground.current ? (window.innerHeight <= 720 ? .72 : .92) : 1), home: () => (now.current.open && panel.current ? panel.current : rests()),
+        ledges: () => [rests(), ...(row.current && mark.current ? [mark.current] : []), ...(now.current.open && panel.current ? [panel.current] : []), ...(now.current.ledges?.() ?? [])], usable: (el, r, s) => el === now.current.perch?.() || (r.t > 96 && r.t <= s.H + 2), // her perch goes off the top with the page, and she goes with it start: { x: window.innerWidth - 190, y: -120 },
         onPoke: () => { if (now.current.open) return false; now.current.setOpen(true); return true }, onLost: () => { a?.destroy(); if (aria.current === a) aria.current = null; setDrawn(false) } })
       const made = a; seen = window.setInterval(() => { if (made.ready) { clearInterval(seen); setDrawn(true) } }, 80); a.hold(rest()); a.pose({ aL: 2.5, aR: 2.5, mouth: 1 }, 'wow'); const it = a
       it.act(async () => { await it.wait(1400); it.pose({ aR: 2.4, mouth: 1 }, 'happy'); await it.wait(900); it.pose({}, 'open') })
     }).catch(() => { /* she stays off the screen; everything still works from the button */ })
     const idle = window.requestIdleCallback ? window.requestIdleCallback(begin, { timeout: 4000 }) : window.setTimeout(begin, 1800)
     return () => { off = true; clearInterval(seen); if (window.cancelIdleCallback) window.cancelIdleCallback(idle); else clearTimeout(idle); a?.destroy(); if (aria.current === a) aria.current = null; setDrawn(false) }
-  }, [here, where, quiet, day])
+  }, [here, where, quiet, day, rests])
   const play = useCallback((f: (a: Aria) => Promise<void>) => { const a = aria.current; if (a) a.act(() => f(a)) }, [])
+  // The home screen came or went: she hops to where she rests now.
+  const perched = !!perch
+  useEffect(() => { const t = window.setTimeout(() => play(async a => { if (now.current.open) return; await a.jump(rests(), .6, { h: 90 }); a.pose({}, 'open') }), 250); return () => clearTimeout(t) }, [perched, play, rests])
   /** Walk up, hands high, one line. */
-  const announce = useCallback((line: string, kind: 'coin' | 'heart' | null, ms = 5200) => play(async a => { a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'happy'); if (kind) a.burst(kind, a.A.x, a.A.y - 80, 5); const h = now.current.open && panel.current ? panel.current : ground.current!; a.say(line, ms); await a.jump(h, h === ground.current ? .82 : .86, { flip: true }); a.hold(kind ? 'parcel' : 'clipboard'); a.pose({}, kind ? 'happy' : 'keen'); await a.wait(5200); a.hold(rest()); a.pose({}, 'open') }), [play])
+  const announce = useCallback((line: string, kind: 'coin' | 'heart' | null, ms = 5200) => play(async a => { a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'happy'); if (kind) a.burst(kind, a.A.x, a.A.y - 80, 5); const h = now.current.open && panel.current ? panel.current : rests(); a.say(line, ms); await a.jump(h, h === panel.current ? .86 : .82, { flip: true }); a.hold(kind ? 'parcel' : 'clipboard'); a.pose({}, kind ? 'happy' : 'keen'); await a.wait(5200); a.hold(rest()); a.pose({}, 'open') }), [play])
 
   // ── What is going on: on opening, on coming back, often while a job runs, rarely otherwise ──
   const check = useCallback(async (fresh = false) => {
@@ -110,7 +117,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     return () => { clearTimeout(first); clearInterval(every); document.removeEventListener('visibilitychange', back) }
   }, [active, open, running, check])
 
-  useEffect(() => { if (!open || day) return; setSaid(''); setSkip(0); box.current?.focus({ preventScroll: true }); play(async a => { a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'happy'); await a.jump(panel.current ?? ground.current!, .86, { flip: true }); a.pose({}, 'open') }) }, [open, day, play])
+  useEffect(() => { if (!open || day) return; setSaid(''); setSkip(0); box.current?.focus({ preventScroll: true }); play(async a => { a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'happy'); await a.jump(panel.current ?? rests(), .86, { flip: true }); a.pose({}, 'open') }) }, [open, day, play])
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [turns, thinking])
 
   // ── What she finds by herself. She brings one thing at a time, beside the row it is about, and never while the owner is typing. ──
@@ -142,11 +149,11 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
       const wanted = asked_.current ? s.finds.find(f => f.id === asked_.current && !s.later.has(f.id)) : undefined, free = new Set([...s.later, ...gone.current])
       // On Canopy's bare desktop the list is already in front of the owner: she stands by it and waits to be asked. In an app there, only what belongs to it or cannot wait.
       const own_ = wanted ?? (where === 'canopy' && p.home ? null : nextFind(s.finds, path, free, p.home)), next = own_ && !wanted && where === 'canopy' && own_.weight < 85 && !own_.pages.some(x => path === x || path.startsWith(x + '/')) ? null : own_
-      if (where === 'canopy' && p.home && !next && s.finds.length && !shown && aria.current?.ready) { shown = true; play(async a => { const l = document.querySelector<HTMLElement>('.os-needs'); if (!l) return; a.hold('clipboard'); a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'wow'); await a.jump(l, .9, { h: 120, flip: true }); a.say('Start with the top one.', 2600); a.pose({ aL: 1.3 }, 'keen'); await a.wait(2800); a.hold(rest()); a.pose({}, 'open'); await a.jump(ground.current!, .6, { h: 90 }) }) }
+      if (where === 'canopy' && p.home && !next && s.finds.length && !shown && aria.current?.ready) { shown = true; play(async a => { const l = document.querySelector<HTMLElement>('.os-needs'); if (!l) return; a.hold('clipboard'); a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'wow'); await a.jump(l, .9, { h: 120, flip: true }); a.say('Start with the top one.', 2600); a.pose({ aL: 1.3 }, 'keen'); await a.wait(2800); a.hold(rest()); a.pose({}, 'open'); await a.jump(rests(), .6, { h: 90 }) }) }
       if (next?.id !== s.cur?.id) { row.current = null; went = ''; setSpot('none'); setCur(next); return }
       if (!next || !p.doc) return
       if (!row.current?.el.isConnected || row.current.frame !== p.frame) { const el = spotOn(p.doc, next.spots); row.current = el ? { el, frame: p.frame } : null; setSpot(el ? 'seen' : 'none') }
-      if (row.current && went !== next.id) { went = next.id; window.setTimeout(() => play(async a => { if (!mark.current || !row.current) return; const r = mark.current.getBoundingClientRect(); if (r.top < 110 || r.top > window.innerHeight - 30) return; a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'wow'); await a.jump(mark.current, .84, { h: 120, flip: true }); a.hold('clipboard'); a.pose({ aR: 1.3 }, 'keen'); await a.wait(2400); a.pose({}, 'keen'); await a.jump(ground.current!, .7, { h: 90 }); a.pose({ aL: 1.2 }, 'keen') /* she points it out, then stands aside: nothing on the page stays covered */ }), 60) }
+      if (row.current && went !== next.id) { went = next.id; window.setTimeout(() => play(async a => { if (!mark.current || !row.current) return; const r = mark.current.getBoundingClientRect(); if (r.top < 110 || r.top > window.innerHeight - 30) return; a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'wow'); await a.jump(mark.current, .84, { h: 120, flip: true }); a.hold('clipboard'); a.pose({ aR: 1.3 }, 'keen'); await a.wait(2400); a.pose({}, 'keen'); await a.jump(rests(), .7, { h: 90 }); a.pose({ aL: 1.2 }, 'keen') /* she points it out, then stands aside: nothing on the page stays covered */ }), 60) }
     }
     const t = window.setInterval(tick, 700); return () => clearInterval(t)
   }, [place, play])
@@ -169,15 +176,15 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     }
     draw(); return () => cancelAnimationFrame(id)
   }, [cur, where])
-  const putOff = () => { if (!cur) return; asked_.current = null; setLater(addLater(cur.id)); row.current = null; setCur(null); play(async a => { a.hold(rest()); a.pose({}, 'open'); a.say('Okay, not today.', 1400); await a.jump(ground.current!, .7) }) }
+  const putOff = () => { if (!cur) return; asked_.current = null; setLater(addLater(cur.id)); row.current = null; setCur(null); play(async a => { a.hold(rest()); a.pose({}, 'open'); a.say('Okay, not today.', 1400); await a.jump(rests(), .7) }) }
   const settled = (ok: boolean, words: string) => {
     if (!ok) { play(async a => { if (words) { a.hold('box'); a.pose({ lean: .1 }, 'sad'); await a.wait(2600) } a.hold('clipboard'); a.pose({}, 'open') }); return }
     document.querySelectorAll<HTMLIFrameElement>('.os-win iframe').forEach(f => { try { f.contentWindow?.dispatchEvent(new Event(SAVED_ELSEWHERE)) } catch { /* not ours */ } })
     const was = cur; asked_.current = null; setFixed(true); setFinds(l => l.filter(f => f.id !== was?.id))
-    play(async a => { const on = row.current && mark.current ? mark.current : ground.current!; a.hold(null); a.pose({ aL: 2.8, aR: 2.8, mouth: 1 }, 'happy'); await a.jump(on, .5, { h: 110, flip: true }); a.burst('coin', a.A.x, a.A.y - 70, 8); a.say(words, 2600); await a.jump(on, .8, { h: 60 }); await a.wait(500)
+    play(async a => { const on = row.current && mark.current ? mark.current : rests(); a.hold(null); a.pose({ aL: 2.8, aR: 2.8, mouth: 1 }, 'happy'); await a.jump(on, .5, { h: 110, flip: true }); a.burst('coin', a.A.x, a.A.y - 70, 8); a.say(words, 2600); await a.jump(on, .8, { h: 60 }); await a.wait(500)
       // The finished job goes with her: carried to her corner and thrown away.
       const chip = document.createElement('i'); chip.className = 'al-chip'; chip.textContent = '✓'; stage.current?.append(chip)
-      try { a.carry = chip; a.pose({ aL: 3, aR: 3 }, 'happy'); await a.jump(ground.current!, .5, { h: 90 }); await a.walk(.72); a.carry = null; a.pose({ aL: 1, aR: 2.9, mouth: 1 }, 'wow'); await chip.animate([{ transform: chip.style.transform }, { transform: chip.style.transform + ' translate(70px,-90px) rotate(200deg) scale(.2)', opacity: 0 }], { duration: 480, easing: 'cubic-bezier(.3,0,.6,1)', fill: 'forwards' }).finished; await a.wait(200); a.pose({}, 'open') } finally { if (a.carry === chip) a.carry = null; chip.remove() } })
+      try { a.carry = chip; a.pose({ aL: 3, aR: 3 }, 'happy'); await a.jump(rests(), .5, { h: 90 }); await a.walk(.72); a.carry = null; a.pose({ aL: 1, aR: 2.9, mouth: 1 }, 'wow'); await chip.animate([{ transform: chip.style.transform }, { transform: chip.style.transform + ' translate(70px,-90px) rotate(200deg) scale(.2)', opacity: 0 }], { duration: 480, easing: 'cubic-bezier(.3,0,.6,1)', fill: 'forwards' }).finished; await a.wait(200); a.pose({}, 'open') } finally { if (a.carry === chip) a.carry = null; chip.remove() } })
     window.setTimeout(() => { row.current = null; setFixed(false); setCur(null); setSpot('none'); void look() }, 5200)
   }
   // ── What is happening in the shop right now ──
@@ -192,7 +199,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
       if (e.kind === 'order' || e.kind === 'booking') void look()
       if (!document.querySelector('.al-tag :focus')) { setBusyTalk(true); window.setTimeout(() => setBusyTalk(false), 4200) }
       play(async a => {
-        const on = state.current.cur && row.current && mark.current ? mark.current : ground.current!
+        const on = state.current.cur && row.current && mark.current ? mark.current : rests()
         if (e.kind === 'sale') { a.pose({ aL: 2.7, aR: 2.7, mouth: 1 }, 'happy'); a.say(sales.length > 1 ? `${sales.length} sales! The last was ${e.words}.` : `Sold! ${e.words}.`, 3200); a.burst('coin', a.A.x, a.A.y - 80, 4 + sales.length * 2); await a.jump(on, .6, { h: 80, flip: true }) }
         else if (e.kind === 'out') { a.pose({ aR: 2.4 }, 'open'); a.say(e.words, 2800); for (let i = 0; i < 4; i++) { a.Q.aR = i % 2 ? 1.7 : 2.4; await a.wait(200) } }
         else { a.pose({ aL: 2.6, aR: 2.6, mouth: 1 }, 'wow'); a.say(e.words, 4200); if (e.kind !== 'in') a.hold('parcel'); await a.jump(on, .7, { h: 130, flip: true }); if (e.kind === 'in') for (let i = 0; i < 4; i++) { a.Q.aR = i % 2 ? 1.7 : 2.5; await a.wait(180) } }
@@ -207,7 +214,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     const bits: Array<(a: Aria) => Promise<void>> = [
       async a => { a.hold('cup'); a.pose({ sit: 1 }, 'happy'); await a.wait(5200) },
       async a => { a.pose({ aL: 2.8, aR: 2.8, mouth: .8, lean: .06 }, 'sleep'); await a.wait(900); a.pose({ aL: 1, aR: 1 }, 'open'); await a.wait(400) },
-      async a => { for (let i = 0; i < 6; i++) { a.pose({ aL: i % 2 ? 2.5 : .8, aR: i % 2 ? .8 : 2.5, lean: i % 2 ? .1 : -.1, mouth: .6 }, 'happy'); await a.jump(a.A.plat ?? ground.current!, i % 2 ? .62 : .7, { h: 26 }) } },
+      async a => { for (let i = 0; i < 6; i++) { a.pose({ aL: i % 2 ? 2.5 : .8, aR: i % 2 ? .8 : 2.5, lean: i % 2 ? .1 : -.1, mouth: .6 }, 'happy'); await a.jump(a.A.plat ?? rests(), i % 2 ? .62 : .7, { h: 26 }) } },
       async a => { a.hold('lens'); a.pose({ lean: .1 }, 'keen'); await a.walk(.35); await a.wait(700); await a.walk(.85); await a.wait(500) },
       async a => { a.pose({ aL: 2.4, aR: 2.4, mouth: 1 }, 'wow'); for (let i = 0; i < 3; i++) { a.burst('coin', a.A.x, a.A.y - 90, 1); await a.wait(420) } a.pose({ mouth: 1 }, 'happy'); await a.wait(500) }]
     let n = Math.floor(Math.random() * bits.length); const t = window.setInterval(() => { const a = aria.current; if (!a || document.hidden || a.busy) return; const b = bits[n++ % bits.length]; a.act(async () => { await b(a); a.hold(rest()); a.pose({}, 'open') }) }, 26_000)
@@ -232,7 +239,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     if (j.conversation_id) setConversation(j.conversation_id)
     const answer = j.response?.trim() || 'I don’t have that in your records.'
     setTurns(l => [...l, { role: 'assistant', content: answer, actions: j.actions ?? [], proposal: proposalFrom(j.action) }])
-    play(async a => { a.hold(null); a.pose({ aL: 1.2, aR: 1.2, mouth: .8 }, 'happy'); a.say(inShort(answer), 6000); await a.jump(panel.current ?? ground.current!, .86); await a.wait(1200); a.pose({}, 'open') })
+    play(async a => { a.hold(null); a.pose({ aL: 1.2, aR: 1.2, mouth: .8 }, 'happy'); a.say(inShort(answer), 6000); await a.jump(panel.current ?? rests(), .86); await a.wait(1200); a.pose({}, 'open') })
   }
   // ── Handing work over ──
   async function hand(text: string) {
@@ -242,7 +249,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     setBusy(false)
     if (!r.ok) { setSaid('I couldn’t take that on just now. Please try again.'); return }
     setQ(''); setSaid('I’m on it. Carry on, I’ll come and find you.'); void check(true)
-    play(async a => { a.pose({ aL: 2.7, aR: 2.7, mouth: 1 }, 'happy'); a.say('Leave it with me.', 2600); a.burst('puff', a.A.x, a.A.y - 6, 6); await a.jump(panel.current ?? ground.current!, .3, { h: 90, flip: true }); await a.walk(.86); a.pose({}, 'open') })
+    play(async a => { a.pose({ aL: 2.7, aR: 2.7, mouth: 1 }, 'happy'); a.say('Leave it with me.', 2600); a.burst('puff', a.A.x, a.A.y - 6, 6); await a.jump(panel.current ?? rests(), .3, { h: 90, flip: true }); await a.walk(.86); a.pose({}, 'open') })
   }
   // ── The owner's yes or no ──
   const top = wait?.[skip] ?? null
@@ -258,10 +265,14 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
     if (!r.ok) { setSaid('That one was already answered.'); return }
     if (j?.reward_window_result?.ok === false) { setSaid(j.reward_window_result.message ?? 'Approved, but it could not be carried out.'); return }
     setSaid(action === 'approve' ? 'Done.' : 'Okay, I’ve dropped it.')
-    if (action === 'approve') play(async a => { a.pose({ aL: 2.7, aR: 2.7, mouth: 1 }, 'happy'); a.say('Stamped!', 1600); a.burst('coin', a.A.x, a.A.y - 80, 8); await a.jump(panel.current ?? ground.current!, .86, { h: 110, flip: true }); await a.wait(500); a.pose({}, 'open') })
+    if (action === 'approve') play(async a => { a.pose({ aL: 2.7, aR: 2.7, mouth: 1 }, 'happy'); a.say('Stamped!', 1600); a.burst('coin', a.A.x, a.A.y - 80, 8); await a.jump(panel.current ?? rests(), .86, { h: 110, flip: true }); await a.wait(500); a.pose({}, 'open') })
     else play(async a => { a.pose({ aR: 1.6 }, 'open'); a.say('No worries.', 1600); await a.wait(900); a.pose({}, 'open') })
   }
 
+  /** Her picture stands in until the live one is drawn, or for good when less movement was asked for. It sits where she would. */
+  const [seat, setSeat] = useState<HTMLElement | null>(null)
+  useEffect(() => { setSeat(perch?.() ?? null) })
+  const still = <button className="al-still" aria-label="Aria" onClick={() => setOpen(!open)}><AriaFace size={96} /></button>
   if (!here && !open) return null
   const last = turns.length - 1, doneToday = jobs?.done_today ?? []
   return <div className={'al-desk al-' + where} data-drawn={drawn || undefined}>
@@ -289,10 +300,10 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
         {here ? <button className="link" onClick={() => { setOpen(false); const go = () => setCompanion(false); if (aria.current) { window.setTimeout(go, 1700); play(async a => { a.pose({ aR: 2.4, mouth: 1 }, 'happy'); a.say('Call me if you need me.', 1500); await a.wait(1500) }) } else go() }}>Step off my screen</button> : !away && <button className="link" onClick={() => setCompanion(true)}>Come out on my screen</button>}</footer>
     </section>}
     {cur && !open && <div ref={mark} className={'al-mark' + (fixed ? ' ok' : '')} data-p="mark" aria-hidden="true" />}
-    {cur && !open && <div ref={tagAt} className={fixed || busyTalk ? 'al-hush' : ''}><FindTag find={cur} small={spot === 'none' && grown !== cur.id && (place().home ? window.innerWidth < 768 : true) && !cur.pages.some(x => place().path.startsWith(x) && window.innerWidth >= 768)} onGrow={() => { setGrown(cur.id); play(async a => { a.hold('clipboard'); a.pose({ aR: 1.3 }, 'keen'); await a.jump(ground.current!, .7, { h: 40 }); a.pose({}, 'keen') }) }} left={Math.max(0, found - 1)} away={spot === 'off'} onShow={() => row.current?.el.scrollIntoView({ block: 'center', behavior: 'smooth' })} onWork={() => play(async a => { a.hold('lens'); a.pose({ lean: .08 }, 'keen'); await a.wait(6000) })} onDone={settled} onLater={putOff}
+    {cur && !open && <div ref={tagAt} className={fixed || busyTalk ? 'al-hush' : ''}><FindTag find={cur} small={spot === 'none' && grown !== cur.id && (place().home ? window.innerWidth < 768 : true) && !cur.pages.some(x => place().path.startsWith(x) && window.innerWidth >= 768)} onGrow={() => { setGrown(cur.id); play(async a => { a.hold('clipboard'); a.pose({ aR: 1.3 }, 'keen'); await a.jump(rests(), .7, { h: 40 }); a.pose({}, 'keen') }) }} left={Math.max(0, found - 1)} away={spot === 'off'} onShow={() => row.current?.el.scrollIntoView({ block: 'center', behavior: 'smooth' })} onWork={() => play(async a => { a.hold('lens'); a.pose({ lean: .08 }, 'keen'); await a.wait(6000) })} onDone={settled} onLater={putOff}
       onScene={(job, id) => { asked_.current = null; begin.current = { job, id }; setTab('day'); setOpen(true); window.setTimeout(() => { begin.current = null }, 1500) }} onOpen={(h, n) => { gone.current.add(cur.id); asked_.current = null; setCur(null); onOpen(h, n) }} /></div>}
     <div ref={ground} className="al-ground" data-p="floor-line" aria-hidden="true" />
-    {here && !drawn && !day && <button className="al-still" aria-label="Aria" onClick={() => setOpen(!open)}><AriaFace size={96} /></button>}
+    {here && !drawn && !day && (seat?.isConnected ? createPortal(still, seat) : still)}
     <div ref={stage} className="al-stage" />
   </div>
 }

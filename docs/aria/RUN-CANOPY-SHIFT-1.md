@@ -59,3 +59,18 @@ Founder opened the preview on his phone: cards lay over each other. Cause: `.air
 **Also fixed:** the picture ran on the shop's clock, so one slow moment made everything after it late: an item now shows in about 0.2 s in the test, not 1 s. A PIN pad hides only itself, not the whole screen.
 **Tested:** `mirror-flow.mjs`: 18 apps compared word for word, 3D view, tapping, typing, scrolling, refusals.
 **Can't be done from afar:** typing PINs, unlocking, dragging windows, turning the 3D view, and answering a browser's own yes/no box.
+
+## CANOPY-AIR-4 (2 Jan 2027): the approved polish
+
+Founder's eight points, from the design he approved (artifact GB6HyEZmvQuVRu1CkmBeme). Lilac and Mint only; Forest and Ribbons keep their own home, bar and icons.
+
+- **One switch** (`Ways.tsx`, `fitWays`): Selling, Ordering, Roster and Closing are in the top bar and nowhere else. His own stand beside them; what does not fit waits under the last button, with keep and forget. Below about 1,000 px all of them go under one button.
+- **Sales** (`Sales.tsx`, `bars.ts`): Day, Week, Items, the same seven bars. Day is the shop's hours in at most seven equal parts, so it adds up to the total. `week` comes from the days already read; `GET /api/canopy/shift?items=1` reads the items of the day's completed sales, only while Items is on screen. No table or column was added.
+- **Needs** (`byArea`): one line for each part of the shop with how many more there are. "Go through them" opens the list "See all" opened.
+- **In the shop now:** people, bookings, kitchen and stock in one card, same lines, same apps. The week stays. The big clock left the card; the time is in the bar.
+- **Aria** rests on the search bar (`perch`) while the home screen is bare, hops back to her corner when a window opens, and scrolls away with the bar on a phone.
+- **Icons:** `owner-phone/icons.tsx` is the phone's own file, byte for byte, so the two can't drift; colours are the phone's pearl set. Eight shapes the phone has none for are drawn in `air.tsx`.
+- **Dock** grows under a mouse, never with a finger, and not with reduced motion, "Less" or the dock on the left.
+- Joined `preview-canopy` (CANOPY-MIRROR-2) and `main`. The Till and the feature pages were not touched in this change.
+- **Checked:** canopy-flow, mirror-flow (18 apps word for word), aria-finds-flow, aria-live-flow and till-flow all pass. Two test fixes: aria-finds clears the pretend roster (after 10:10 someone is late, which rightly comes first); mirror-flow waits up to 15 s for the picture to catch up. mirror-flow needs `ARIA_MASTER_ENCRYPTION_KEY` (any 64 hex) on the test server and `--width 1440`.
+- **Not checked:** a real phone, or signed in with the shop's real figures.

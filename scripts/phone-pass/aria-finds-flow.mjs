@@ -11,7 +11,8 @@ const s = await (await fetch(FAKE + '/__session')).json(); s.expires_at = Math.r
 const biz = (await api('GET', 'businesses?select=id&limit=1'))[0].id, staff = (await api('GET', 'staff_members?select=id,first_name,last_name&limit=1'))[0], who = `${staff.first_name} ${staff.last_name}`
 const uid = n => `00000000-0000-4000-8000-0000000fa0${n}`, ago = h => new Date(Date.now() - h * 36e5).toISOString()
 // The shop's own pretend rows make noise of their own; these are the ones the steps below are about.
-for (const t of ['pos_timesheets', 'pos_online_orders', 'reviews', 'aria_conversations']) { const r = await api('GET', `${t}?select=id&limit=500`).catch(() => []); for (const x of r) await api('DELETE', `${t}?id=eq.${x.id}`).catch(() => {}) }
+// Nobody is due today either: from ten past ten the pretend roster has someone late, which rightly comes before everything else.
+for (const t of ['pos_timesheets', 'pos_online_orders', 'reviews', 'aria_conversations', 'pos_rosters', 'staff_shifts']) { const r = await api('GET', `${t}?select=id&limit=500`).catch(() => []); for (const x of r) await api('DELETE', `${t}?id=eq.${x.id}`).catch(() => {}) }
 await api('POST', 'pos_timesheets', { id: uid('01'), business_id: biz, staff_member_id: staff.id, staff_name: who, clock_in: ago(40), clock_out: null, status: 'active', approved: false })
 await api('POST', 'pos_online_orders', { id: uid('02'), business_id: biz, order_number: 'ONL-TEST1', customer_name: 'Priya Shah', status: 'confirmed', total: 23.5, subtotal: 23.5, fulfillment_type: 'pickup', created_at: ago(.1), items: [] })
 await api('POST', 'reviews', { id: uid('03'), business_id: biz, rating: 2, content: 'Waited twenty minutes for a flat white.', customer_name: 'Sam', created_at: ago(70), response: null })

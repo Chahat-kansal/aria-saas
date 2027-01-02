@@ -37,3 +37,15 @@ export function againstUsual(v: Pick<ShiftView, 'sales' | 'now_hour' | 'phase' |
   let usual = 0; for (const [h, n] of Object.entries(s.usual_by_hour)) usual += n * Math.max(0, Math.min(1, v.now_hour - Number(h)))
   return usual < 20 ? null : { by: Math.round(s.total - usual), usual }
 }
+
+/** How wide a way is in the switch. Worked out from its name, so the light behind it can move without measuring. */
+export const segment = (name: string) => Math.max(78, Math.min(150, Math.round(name.length * 8.2 + 30)))
+const MORE = 46, BESIDE = 158
+/** What fits in the switch. Canopy's own four stay together: when they don't all fit, all of them go under one button. `beside`: there is room to keep or forget a layout right next to it. */
+export function fitWays(ways: Way[], room: number, act: boolean): { shown: Way[]; rest: Way[]; beside: boolean } {
+  const all = 8 + ways.reduce((n, w) => n + segment(w.name), 0)
+  if (all <= room) { const beside = act && all + BESIDE <= room; if (beside || !act || all + MORE <= room) return { shown: ways, rest: [], beside } }
+  let used = 8 + MORE, n = 0
+  while (n < ways.length && used + segment(ways[n].name) <= room) used += segment(ways[n++].name)
+  return n < Math.min(4, ways.length) ? { shown: [], rest: ways, beside: false } : { shown: ways.slice(0, n), rest: ways.slice(n), beside: false }
+}

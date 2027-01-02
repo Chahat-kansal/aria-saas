@@ -3,17 +3,21 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
-import { closeShift, openShift, readShift } from '@/lib/canopy/shift'
+import { closeShift, openShift, readShift, soldItems } from '@/lib/canopy/shift'
 
-/** CANOPY-SHIFT-1 — GET is the day as it stands; POST opens or closes it and answers with the day afterwards. */
+/** CANOPY-SHIFT-1 — GET is the day as it stands (?items=1: what sold on it); POST opens or closes it and answers with the day afterwards. */
 const Body = z.discriminatedUnion('op', [
   z.object({ op: z.literal('open') }),
   z.object({ op: z.literal('close'), note: z.string().max(1000).default(''), leave_bills: z.boolean().default(false) }),
 ])
 
-async function _GET(_req: Request, _c: unknown, { supabase, businessId }: BusinessContext) {
+const Query = z.object({ items: z.literal('1').optional() })
+async function _GET(req: Request, _c: unknown, { supabase, businessId }: BusinessContext) {
+  const q = validateQuery(req, Query)
+  if ('error' in q) return q.error
+  if (q.data.items === '1') return NextResponse.json({ items: await soldItems(supabase, businessId, await resolveBusinessTimezone(businessId)) })
   return NextResponse.json(await readShift(supabase, businessId))
 }
 
