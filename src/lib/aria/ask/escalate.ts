@@ -8,6 +8,8 @@ interface EscalateOpts {
   category?: string
   conversationId?: string
   ariaDiagnosis?: string
+  /** M91-2 — the owner wrote it on the support page; Aria was not asked. */
+  byOwner?: boolean
 }
 
 export async function createSupportTicket(opts: EscalateOpts): Promise<{ id: string }> {
@@ -18,8 +20,8 @@ export async function createSupportTicket(opts: EscalateOpts): Promise<{ id: str
     message: opts.message,
     status: 'open',
     priority: 'normal',
-    source: 'aria',
-    aria_attempted: true,
+    source: opts.byOwner ? 'owner' : 'aria',
+    aria_attempted: !opts.byOwner,
     aria_diagnosis: opts.ariaDiagnosis ?? null,
     conversation_id: opts.conversationId ?? null,
     category: opts.category ?? 'general',

@@ -46,7 +46,7 @@ async function _GET(req: NextRequest) {
   const text = (searchParams.get('text') ?? '').trim()
   if (text.length < 3) return NextResponse.json({ suggestions: [] })
 
-  const { ok, retryAfter } = await limit('geoapify-autocomplete:' + user.id, { requests: 30, window: '1 m' })
+  const { ok, retryAfter } = await limit('geoapify-autocomplete:' + user.id, { requests: 30, window: '1 m', whenDown: 'refuse' })
   if (!ok) {
     return NextResponse.json(
       { error: 'Too many requests', suggestions: [] },

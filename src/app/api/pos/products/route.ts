@@ -445,7 +445,7 @@ async function _PATCH(req: Request) {
     return NextResponse.json({ error: 'image_url must point to a .jpg, .jpeg, .png, or .webp image' }, { status: 400 })
   }
 
-  const shown = ['is_active', 'show_online', 'status'].some(k => k in updates) // M90 — whether it is on the menu can be undone
+  const shown = ['is_active', 'show_online', 'status', 'price', 'cost_price', 'cost'].some(k => k in updates) // M90 — whether it is on the menu can be undone; M53 — and a price or cost is written down
   const before = shown ? await beforeChange('pos_products', bid, [id], Object.keys(updates).filter(k => k !== 'updated_at')) : null
   const { error } = await supabase
     .from('pos_products')
@@ -454,7 +454,7 @@ async function _PATCH(req: Request) {
     .eq('business_id', bid);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, ...(await keepUndo({ businessId: bid, userId: user.id, what: 'menu_availability', before: [before] })) });
+  return NextResponse.json({ ok: true, ...(await keepUndo({ businessId: bid, userId: user.id, what: ['price', 'cost_price', 'cost'].some(k => k in updates) ? 'product_price_changed' : 'menu_availability', before: [before] })) });
 }
 
 async function _DELETE(req: Request) {

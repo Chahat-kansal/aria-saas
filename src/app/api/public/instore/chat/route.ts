@@ -76,7 +76,7 @@ export async function POST(req: Request) {
     // bound call volume: a single valid kiosk session could otherwise drive unlimited Claude
     // streaming calls (a cost-attack surface, not an auth gap). New, additive per-business limit
     // scoped only to this route.
-    const rl = await limit('instore-chat:' + business_id, { requests: 60, window: '1 h' })
+    const rl = await limit('instore-chat:' + business_id, { requests: 60, window: '1 h', whenDown: 'refuse' })
     if (!rl.ok) {
       return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Retry-After': String(rl.retryAfter) } })
     }

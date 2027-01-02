@@ -9,7 +9,7 @@ import { limit } from '@/lib/rate-limit'
 
 export async function GET(req: Request, { params }: { params: { sale_id: string } }) {
   const ip = (req.headers.get('x-forwarded-for') ?? 'unknown').split(',')[0].trim()
-  const rl = await limit('receipt:ip:' + ip, { requests: 20, window: '1 m' })
+  const rl = await limit('receipt:ip:' + ip, { requests: 20, window: '1 m', whenDown: 'refuse' })
   if (!rl.ok) {
     return NextResponse.json(
       { error: 'Too many requests' },

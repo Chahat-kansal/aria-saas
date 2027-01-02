@@ -3,6 +3,10 @@ import { memoryWriteGate, classifySensitivity } from '@/lib/aria/memory/write-ga
 import { HOUSE_RULE_KIND } from '@/lib/aria/house-rules'
 import { loadDownvotes, type Downvote } from './downvotes'
 import type { FeedbackReasonCode } from '@/lib/aria/ask/feedback'
+import { answeredByOwner, IN_A_ROW, LOOSENS, loosens, oppositeTopic, patterns, SETTLED_PREFIX, type Settled } from './settled-rules'
+
+/** MS-NOTICE (M87) — both kinds of suggestion: from thumbs-down, and from how the owner answers. */
+const OPEN_TOPICS = `topic.like.feedback:%,topic.like.${SETTLED_PREFIX}%`
 
 /**
  * FEEDBACK-LEARN-1 P2 — ACROSS CHATS: repeated 👎s about one topic become a PROPOSED house rule.
@@ -216,6 +220,8 @@ export interface ProposalView {
   evidence_count: number | null
   question: string
   created_at: string
+  /** M87 — from three answers: what they were. Empty when they are too old to read back. */
+  cases?: Array<{ title: string; yes: boolean; at: string }>
 }
 
 /** The open proposals for the card, newest first. */
@@ -229,7 +235,7 @@ export async function listProposals(businessId: string): Promise<{ ok: true; pro
     .eq('is_active', false)
     .is('deleted_at', null)
     .is('superseded_by', null)
-    .like('topic', PROPOSAL_TOPIC_PREFIX + '%')
+    .or(OPEN_TOPICS)
     .order('created_at', { ascending: false })
     .limit(20)
   if (error) return { ok: false, error: error.message }
@@ -237,9 +243,15 @@ export async function listProposals(businessId: string): Promise<{ ok: true; pro
   const dv = await loadDownvotes(businessId, { sinceIso: new Date(Date.now() - LOOKBACK_DAYS * 86400000).toISOString(), limit: 300 })
   const counts = new Map<string, number>()
   if (dv.ok) for (const r of dv.rows) { const t = topicOf(r.question, r.reason); if (t) counts.set(t, (counts.get(t) ?? 0) + 1) }
+  const settled = data.some(r => String(r.topic).startsWith(SETTLED_PREFIX)) ? await answeredByOwner(businessId) : null
+  const found: Settled[] = settled?.ok ? patterns(settled.rows) : []
   return {
     ok: true,
     proposals: data.map(r => {
+      if (String(r.topic).startsWith(SETTLED_PREFIX)) {
+        const p = found.find(f => f.topic === r.topic), yes = String(r.topic).endsWith(':yes'), about = p?.label ?? 'one kind of suggestion'
+        return { id: String(r.id), topic: null, topic_label: about, rule: String(r.content), evidence_count: null, question: `You said ${yes ? 'yes' : 'no'} ${IN_A_ROW} times in a row to ${about}. Make this a house rule?`, created_at: String(r.created_at), cases: (p?.cases ?? []).map(c => ({ title: c.title, yes: c.yes, at: c.at })) }
+      }
       const key = String(r.topic ?? '').slice(PROPOSAL_TOPIC_PREFIX.length) as FeedbackTopic
       const label = TOPIC_LABEL[key] ?? 'one topic'
       const n = dv.ok ? (counts.get(key) ?? null) : null
@@ -252,14 +264,14 @@ export async function listProposals(businessId: string): Promise<{ ok: true; pro
 function openProposal(businessId: string, id: string) {
   return supabaseAdmin
     .from('aria_business_memory')
-    .select('id')
+    .select('id, topic')
     .eq('id', id)
     .eq('business_id', businessId)
     .eq('kind', HOUSE_RULE_KIND)
     .eq('source_type', 'signal')
     .eq('is_active', false)
     .is('deleted_at', null)
-    .like('topic', PROPOSAL_TOPIC_PREFIX + '%')
+    .or(OPEN_TOPICS)
 }
 
 /**
@@ -270,6 +282,7 @@ export async function confirmProposal(businessId: string, id: string, content?: 
   const words = typeof content === 'string' ? content.trim() : null
   if (words != null && words.length < 5) return { ok: false, status: 422, error: 'A house rule needs a few words.' }
   if (words != null && words.length > 500) return { ok: false, status: 422, error: 'Keep a house rule under 500 characters.' }
+  if (words != null && loosens(words)) return { ok: false, status: 422, error: LOOSENS }
   const { data: row, error: rErr } = await openProposal(businessId, id).maybeSingle()
   if (rErr) return { ok: false, status: 500, error: 'That suggestion could not be read, so nothing changed.' }
   if (!row) return { ok: false, status: 404, error: 'That suggestion is no longer open.' }
@@ -282,6 +295,11 @@ export async function confirmProposal(businessId: string, id: string, content?: 
     .maybeSingle()
   if (error) return { ok: false, status: 500, error: 'The rule was not saved. Try again.' }
   if (!data) return { ok: false, status: 409, error: 'That suggestion changed while you were looking at it.' }
+  const other = oppositeTopic(String((row as { topic?: string | null }).topic ?? ''))
+  if (other) {
+    const { error: oErr } = await supabaseAdmin.from('aria_business_memory').update({ is_active: false, deleted_at: now, deleted_reason: 'superseded', superseded_by: id }).eq('business_id', businessId).eq('kind', HOUSE_RULE_KIND).eq('topic', other).eq('is_active', true).is('deleted_at', null)
+    if (oErr) console.error('[feedback/proposals] the older, opposite rule was not put away:', oErr.message)
+  }
   return { ok: true }
 }
 
@@ -291,7 +309,7 @@ export async function dismissProposal(businessId: string, id: string): Promise<{
     .from('aria_business_memory')
     .update({ deleted_at: new Date().toISOString(), deleted_reason: DISMISSED_REASON })
     .eq('id', id).eq('business_id', businessId).eq('kind', HOUSE_RULE_KIND).eq('source_type', 'signal').eq('is_active', false).is('deleted_at', null)
-    .like('topic', PROPOSAL_TOPIC_PREFIX + '%')
+    .or(OPEN_TOPICS)
     .select('id')
     .maybeSingle()
   if (error) return { ok: false, status: 500, error: 'That was not saved. Try again.' }

@@ -47,7 +47,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (body.op !== 'put' || typeof body.key !== 'string') return NextResponse.json({ error: 'Only "put" is supported.' }, { status: 400, headers: NO_STORE })
   const v = checkValue(body.value)
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400, headers: NO_STORE })
-  const rl = await rateLimit('artifact:kv:' + c.bid, 1200, 3600)
+  const rl = await rateLimit('artifact:kv:' + c.bid, 1200, 3600, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   try {
     const r = await putEntry(c.bid, String(params?.id ?? ''), body.key, v.value)

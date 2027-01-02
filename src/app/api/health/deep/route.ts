@@ -50,7 +50,7 @@ async function checkAnthropicLive(): Promise<CheckResult> {
   if (!key || !key.startsWith('sk-ant-')) return { ok: false, ms: 0, note: 'ANTHROPIC_API_KEY not set' }
 
   let mayPing = true
-  try { mayPing = (await rateLimit('health:anthropic-ping', 1, 60)).allowed } catch { mayPing = true }
+  try { mayPing = (await rateLimit('health:anthropic-ping', 1, 60, { failClosed: false })).allowed } catch { mayPing = true }
   if (!mayPing) return { ok: true, ms: 0, note: 'key present; live ping throttled (60s cache)' }
 
   const t = Date.now()

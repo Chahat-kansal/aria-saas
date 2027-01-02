@@ -12,8 +12,8 @@ import { toE164AU } from '@/lib/phone'
 import { CLICKSEND_RATE_AUD_CENTS } from '@/lib/clicksend'
 import { smsParts, withStop } from './sms-parts'
 
-export interface Person { id: string; name: string | null; phone: string; days_since_visit: number | null; total_spent: number | null; visit_count: number | null }
-export interface LeftOut { no_consent: number; opted_out: number; no_mobile: number; same_number: number; asked_lately?: number }
+export interface Person { id: string; name: string | null; phone: string; days_since_visit: number | null; total_spent: number | null; visit_count: number | null; /** M30 — what they can still spend, only on a text that says it. */ balance_cents?: number }
+export interface LeftOut { no_consent: number; opted_out: number; no_mobile: number; same_number: number; asked_lately?: number; no_balance?: number }
 /** `ids` alone, or any of the others. */
 export interface Pick { segment?: string; tag?: string; ids?: string[]; lastVisitBefore?: string; createdSince?: string }
 type Row = Omit<Person, 'phone'> & { phone: string | null; sms_consent: boolean | null; marketing_consent: boolean | null }

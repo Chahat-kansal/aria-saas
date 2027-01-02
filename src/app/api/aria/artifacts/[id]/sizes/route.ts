@@ -33,7 +33,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     if (!size) return NextResponse.json({ sizes: Object.entries(ARTIFACT_SIZES).map(([key, s]) => ({ key, label: s.label })), layouts: SIZEABLE_LAYOUTS }, { headers: NO_STORE })
     if (!isArtifactSize(size)) return NextResponse.json({ error: 'Unknown size' }, { status: 400, headers: NO_STORE })
     const format = url.searchParams.get('format') === 'pdf' ? 'pdf' : 'png'
-    const rl = await rateLimit('artifact:size:' + c.bid, 60, 3600)
+    const rl = await rateLimit('artifact:size:' + c.bid, 60, 3600, { failClosed: false })
     if (!rl.allowed) return tooManyRequests(rl.retryAfter)
     let v = Number(url.searchParams.get('v'))
     if (!Number.isInteger(v) || v < 1) v = Number((head.data_snapshot as { version_no?: number } | null)?.version_no ?? 0)

@@ -95,7 +95,7 @@ export default function FoodSafety({ light }: { light?: boolean }) {
   if (loading) return shell(<p role="status" className={s.soft}>Loading…</p>)
   if (!d) return shell(<><h1>Food safety checks</h1><p role="alert">{no ?? 'This cannot be opened with no connection until it has been opened once on this phone.'}</p><button type="button" onClick={() => { setLoading(true); void load() }}>Try again</button></>)
 
-  const now = live(entries).filter(e => venueYmd(e.at, d.tz) === today), cooling = openCooling(entries), day = buildRecord(entries, versions, today, today, today, d.tz)[0], refused = mine.filter(k => k.refused && k.me === d.me.id), waiting = mine.filter(k => k.me === d.me.id && !k.refused).length, others = mine.filter(k => k.me !== d.me.id).length
+  const now = live(entries).filter(e => venueYmd(e.at, d.tz) === today), cooling = openCooling(entries), day = buildRecord(entries, versions, today, today, today, d.tz)[0], refused = mine.filter(k => k.refused && k.me === d.me.id), waiting = mine.filter(k => k.me === d.me.id && !k.refused).length, newer = mine.find(k => k.newer), others = mine.filter(k => k.me !== d.me.id).length
   const save = async (x: Check): Promise<string | null> => {
     const c: Check = { ...x, site }
     const r = await writeCheck({ me: d.me.id, by: d.me.name, check: c })
@@ -116,6 +116,7 @@ export default function FoodSafety({ light }: { light?: boolean }) {
         {old && <p className={s.warn}>No connection. You can keep writing things down: they are kept on this phone.</p>}
         {waiting > 0 && !old && <p className={s.warn}>{waiting} not sent yet.</p>}
         {others > 0 && <p className={s.warn}>{others} on this phone {others === 1 ? 'was' : 'were'} written by somebody else and {others === 1 ? 'is' : 'are'} sent when they sign in here.</p>}
+        {newer && <p className={s.warn} role="alert">A check on this phone is not sent. {newer.newer}</p>}
         {refused.map(k => <div key={k.check.id} className={s.form} role="alert"><p><b>{k.check.name || 'A note'} at {venueTime(k.check.at, d.tz)} was not accepted.</b> {k.refused}</p><button type="button" onClick={() => { forgetCheck(k.check.id); setMine(allKept()) }}>I have seen this, take it away</button></div>)}
         <div className={s.tabs} role="group" aria-label="Show">{([['today', 'Today'], ['record', 'The record'], ...(d.me.owner ? [['list', 'What we check']] : [])] as Array<[typeof tab, string]>).map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
         {sites.length > 1 && <label style={{ margin: '0 0 12px' }}>Which shop<select value={site ?? ''} onChange={e => pick(e.target.value)}>{sites.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}

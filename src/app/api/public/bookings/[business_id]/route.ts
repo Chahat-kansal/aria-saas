@@ -28,7 +28,7 @@ export async function POST(req: Request, { params }: Params) {
   // not repeatedly within minutes).
   const ip = clientIp(req)
   const { business_id } = 'then' in params ? await params : params
-  const rl = await rateLimit(`public-booking:${ip}:${business_id}`, 5, 900)
+  const rl = await rateLimit(`public-booking:${ip}:${business_id}`, 5, 900, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)

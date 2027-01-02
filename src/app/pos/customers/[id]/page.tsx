@@ -1,5 +1,6 @@
 'use client';
 import { AskAboutLink } from '@/components/aria/AskAboutLink'
+import { RecordStrip } from '@/components/aria/RecordStrip'
 import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -256,6 +257,7 @@ export default function CustomerDetailPage() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <AskAboutLink compact type="customer" id={String(id)} label={customer.name || 'this customer'} />
+          <RecordStrip till type="customer" id={String(id)} label={customer.name || 'this customer'} />
           <button onClick={() => setEditing(true)} style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid var(--border-default)', background: 'var(--bg-elevated)', color: C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>✏️ Edit</button>
           {customer.phone && (
             <button onClick={() => { setSmsText(''); setSmsResult(null); setShowSmsModal(true); }} style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid var(--border-default)', background: 'var(--bg-elevated)', color: C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
@@ -563,6 +565,9 @@ export default function CustomerDetailPage() {
           </div>
         )}
       </div>
+
+      {/* M92 */}
+      <div style={{ padding: '0 24px 24px' }}><Link href={`/dashboard/customers/privacy?customer=${id}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: 'var(--text-secondary)', fontSize: 14, textDecoration: 'underline' }}>What we keep about them: see it, copy it, remove it</Link></div>
 
       {showSmsModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

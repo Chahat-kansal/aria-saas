@@ -217,7 +217,7 @@ describe('POS-OFFLINE-1a · the route no longer writes pos_sales itself', () => 
 describe('POS-OFFLINE-1a · both till clients honour the new contract', () => {
   it('mobile removes only confirmed refs', () => {
     const c = code(MOBILE)
-    expect(c).toMatch(/applySyncResult\(queue, synced, failed\)/)
+    expect(c).toMatch(/settledQueue\(queue, synced, failed\)/) // M63: applySyncResult, plus what was queued while it was on its way
     expect(c).not.toMatch(/clearOfflineQueue\(\)/)
   })
 
@@ -236,7 +236,7 @@ describe('POS-OFFLINE-1a · both till clients honour the new contract', () => {
   it('the terminal no longer nukes the queue on partial success', () => {
     const c = code(TERMINAL)
     expect(c).not.toMatch(/localStorage\.removeItem\('aria_offline_queue'\)/)
-    expect(c).toMatch(/applySyncResult\(queue, d\.synced \?\? \[\], d\.failed \?\? \[\]\)/)
+    expect(c).toMatch(/settledQueue\(queue, d\.synced \?\? \[\], d\.failed \?\? \[\]\)/)
   })
 
   it('the terminal reads the CANONICAL queue key, not its own dead one', () => {
@@ -248,8 +248,8 @@ describe('POS-OFFLINE-1a · both till clients honour the new contract', () => {
   })
 
   it('MUTATION PROBE — a clear-all is detectable in either client', () => {
-    const mutated = MOBILE.replace('const next = applySyncResult(queue, synced, failed);', 'const next = [];')
+    const mutated = MOBILE.replace('const next = settledQueue(queue, synced, failed);', 'const next = [];')
     expect(mutated).not.toBe(MOBILE)
-    expect(code(mutated)).not.toMatch(/applySyncResult\(queue, synced, failed\)/)
+    expect(code(mutated)).not.toMatch(/settledQueue\(queue, synced, failed\)/)
   })
 })

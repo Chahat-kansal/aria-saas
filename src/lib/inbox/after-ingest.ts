@@ -37,7 +37,7 @@ export async function maybeAutoReply(
     }
     return { sent: false, reason: pre.reason }
   }
-  const allowed = deps.hourlyAllowed ? await deps.hourlyAllowed() : (await rateLimit('inbox:auto:' + m.businessId, settings.account_rate_per_hour, 3600)).allowed
+  const allowed = deps.hourlyAllowed ? await deps.hourlyAllowed() : (await rateLimit('inbox:auto:' + m.businessId, settings.account_rate_per_hour, 3600, { failClosed: true })).allowed
   if (!allowed) {
     await patchThreadState(m.businessId, r.threadId, () => ({ mode: 'human', handoff_note: 'Auto-reply hourly limit reached — over to your team.' }))
     return { sent: false, reason: 'account_rate' }

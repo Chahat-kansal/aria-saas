@@ -8,7 +8,7 @@ import { planOf } from '@/lib/marketing/campaign-status'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { activeAutomationCount } from '@/lib/marketing/automation-count'
 
-interface Campaign { id: string; name: string; type: string; channel: string; status: string; sent_count: number; recipients_count: number; scheduled_at: string | null; completed_at: string | null; aria_generated: boolean; target_segment: string | null; message: string; created_at: string; unsubscribe_count?: number; revenue_attributed_cents?: number }
+interface Campaign { id: string; name: string; type: string; channel: string; status: string; sent_count: number; recipients_count: number; scheduled_at: string | null; completed_at: string | null; aria_generated: boolean; target_segment: string | null; target_type?: string | null; message: string; created_at: string; unsubscribe_count?: number; revenue_attributed_cents?: number }
 interface Template { id: string; name: string; type: string; channel: string; sms_body: string; is_global: boolean }
 interface AriaSuggestion { name: string; type: string; channel: string; target_type: string; target_segment: string | null; message: string; best_send_time: string; rationale: string; predicted_response_rate: number; predicted_revenue_cents: number }
 // SegCount retained for type safety in case segCounts is still used elsewhere
@@ -228,7 +228,7 @@ export default function MarketingPage() {
                 <div style={{ flex: '1 1 200px' }}>
                   <span style={{ fontSize: 14, fontWeight: 500 }}>{c.name}</span>
                   {c.aria_generated && <span style={{ marginLeft: 8, fontSize: 10, color: '#1D9E75', fontWeight: 600 }}>✦ Aria</span>}
-                  <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{c.target_segment ? SEG_LABELS[c.target_segment] ?? c.target_segment : 'All customers'} · {c.channel?.toUpperCase()}</p>
+                  <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{c.target_type === 'manual' ? 'Chosen customers' : c.target_segment ? SEG_LABELS[c.target_segment] ?? c.target_segment : 'All customers'} · {c.channel?.toUpperCase()}</p>
                   {planOf(c) && <p style={{ fontSize: 13, marginTop: 4, color: planOf(c) === 'missed' ? '#EF9F27' : 'var(--text-primary)' }}>{planOf(c) === 'later' ? `Goes to ${c.recipients_count.toLocaleString('en-AU')} ${c.recipients_count === 1 ? 'person' : 'people'} on ${sayAt(c.scheduled_at)}` : planOf(c) === 'ask' ? `Planned for ${sayAt(c.scheduled_at)}, but not approved, so it won’t go out yet` : `Its time, ${sayAt(c.scheduled_at)}, passed and it did not go out`}</p>}
                 </div>
                 <div style={{ textAlign: 'right' }}>

@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { waitUntil } from '@vercel/functions'
+import { learnFromAnswer } from '@/lib/aria/feedback/settled-rules'
 import { costWords } from '@/lib/pricing/cost-words';
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost';
 import { must } from '@/lib/db/saved'
@@ -321,6 +323,7 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
         executed_at: executionResult.success ? new Date().toISOString() : null,
       }).eq('id', decisionId);
 
+      waitUntil(learnFromAnswer(bid)) // M87
       try { track('agent_decision_approved', { agent_type: dec.agent_type, projected_impact_cents: (dec as Record<string, unknown>).projected_impact_cents }); } catch { /* analytics is optional */ }
       return NextResponse.json({ success: executionResult.success, message: executionResult.success ? `${dec.agent_type} decision approved` : undefined, error: executionResult.error });
     }
@@ -328,6 +331,7 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
     if (action === 'reject') {
       await supabase.from('agent_decisions').update({ status: 'rejected', reviewed_by: userId, reviewed_at: new Date().toISOString() }).eq('id', decision_id as string).eq('business_id', bid);
       const { data: dec } = await supabase.from('agent_decisions').select('agent_type').eq('id', decision_id as string).single();
+      waitUntil(learnFromAnswer(bid)) // M87
       try { track('agent_decision_rejected', { agent_type: dec?.agent_type, reason: body.reason }); } catch { /* analytics is optional */ }
       return NextResponse.json({ ok: true });
     }

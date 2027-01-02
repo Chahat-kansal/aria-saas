@@ -86,7 +86,7 @@ async function _POST(req: Request, _ctx: unknown, { businessId, userId }: { busi
 
   if (b.op === 'verify_start') {
     if (!b.channel || !b.phone) return NextResponse.json({ error: 'channel and phone are required' }, { status: 400 })
-    const rl = await limit('owner:verify:' + businessId, { requests: 3, window: '15 m' })
+    const rl = await limit('owner:verify:' + businessId, { requests: 3, window: '15 m', whenDown: 'refuse' })
     if (!rl.ok) return NextResponse.json({ error: 'Too many codes — wait a few minutes.' }, { status: 429 })
     const r = await startPhoneVerify(businessId, b.channel, b.phone)
     return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 400 })

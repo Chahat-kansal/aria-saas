@@ -71,8 +71,8 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     // Rate limits (Upstash sliding window — shared across all instances, fail-closed in prod)
     const ip = getIp(req)
     const [phoneRl, ipRl] = await Promise.all([
-      limit('cx-send:phone:' + phone + ':' + bid, { requests: 3, window: '15 m' }),
-      limit('cx-send:ip:' + ip, { requests: 8, window: '1 h' }),
+      limit('cx-send:phone:' + phone + ':' + bid, { requests: 3, window: '15 m', whenDown: 'refuse' }),
+      limit('cx-send:ip:' + ip, { requests: 8, window: '1 h', whenDown: 'refuse' }),
     ])
     if (!phoneRl.ok) {
       return NextResponse.json(
@@ -127,7 +127,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
     const codeHash = hashCode(rawCode)
 
     // Rate limit before any DB lookup to avoid timing oracle on account existence
-    const verifyRl = await limit('cx-verify:phone:' + phone + ':' + bid, { requests: 5, window: '15 m' })
+    const verifyRl = await limit('cx-verify:phone:' + phone + ':' + bid, { requests: 5, window: '15 m', whenDown: 'refuse' })
     if (!verifyRl.ok) {
       return NextResponse.json(
         { error: 'Too many verification attempts. Please request a new code.' },

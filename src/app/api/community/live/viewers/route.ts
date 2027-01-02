@@ -76,7 +76,7 @@ export async function POST(req: Request) {
   }
 
   // Presence sync fires on joins/leaves; 30 a minute per stream is far above any honest cadence.
-  const rl = await limit(`live-viewers:${streamId}`, { requests: 30, window: '1 m' })
+  const rl = await limit(`live-viewers:${streamId}`, { requests: 30, window: '1 m', whenDown: 'allow' })
   if (!rl.ok) {
     return NextResponse.json({ ok: false, error: 'Too many updates' }, { status: 429, headers: { 'Retry-After': String(rl.retryAfter || 60) } })
   }
