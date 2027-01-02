@@ -29,12 +29,6 @@
    "fault": "business_subscriptions update reels_stripe_item_id",
    "since": "2026-12-24",
    "why": "Would charge a business through Stripe for each reel. Nothing calls this route. A money decision, see ddl-pack/23 block 6."
-  },
-  {
-   "file": "src/lib/bookings/make-room.ts",
-   "fault": "move_bookings_atomic rpc FUNCTION missing",
-   "since": "2027-01-03",
-   "why": "docs/aria/ddl-pack/36_move_bookings_atomic.sql is not applied. Without it a person's press moves guests the older way, and making room by itself refuses to switch on."
   }
  ],
  "fine": [
