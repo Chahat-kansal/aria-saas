@@ -12,7 +12,9 @@
 // ran out of heap (8.2 GB) with 7 GB still free.
 import { spawn } from 'node:child_process'
 import os from 'node:os'
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
 const totalMb = Math.floor(os.totalmem() / 1024 / 1024)
@@ -22,6 +24,15 @@ const existing = (process.env.NODE_OPTIONS ?? '').replace(/--max-old-space-size=
 const nodeOptions = `${existing} --max-old-space-size=${heapMb}`.trim()
 
 console.log(`[next-build] machine memory ${totalMb} MB → build heap ${heapMb} MB`)
+// The fonts come from scripts/fonts, not from Google (see refresh.cjs there). Next has one door for this, a file of ready answers; the files in them
+// are given as full paths, which it reads from disk. Where full paths do not start with / (Windows) Google is asked as before.
+const fontDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fonts')
+let fonts = {}
+if (fontDir.startsWith('/') && !process.env.NEXT_FONT_GOOGLE_MOCKED_RESPONSES) {
+  const file = path.join(mkdtempSync(path.join(os.tmpdir(), 'aria-fonts-')), 'css.json')
+  writeFileSync(file, readFileSync(path.join(fontDir, 'css.json'), 'utf8').replaceAll('FONTS/', fontDir + '/'))
+  fonts = { NEXT_FONT_GOOGLE_MOCKED_RESPONSES: file }
+}
 const nextBin = createRequire(import.meta.url).resolve('next/dist/bin/next')
 const child = spawn(process.execPath, [nextBin, 'build', ...process.argv.slice(2)], {
   stdio: 'inherit',
@@ -29,6 +40,7 @@ const child = spawn(process.execPath, [nextBin, 'build', ...process.argv.slice(2
     // BUILD-MEM-3 — the compiler's native threads each keep a pool of memory the heap limit does not count. The same compile peaks at 9 GB on
     // 2 cores and was killed at 16 GB on Vercel's 8. Two threads and two malloc pools; a value already set wins.
     RAYON_NUM_THREADS: '2', MALLOC_ARENA_MAX: '2', UV_THREADPOOL_SIZE: '4',
+    ...fonts,
     ...process.env,
     NODE_OPTIONS: nodeOptions,
   },
