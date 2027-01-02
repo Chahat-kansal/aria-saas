@@ -1,4 +1,6 @@
 'use client';
+import { KeptBills } from '@/components/inventory/KeptBills'
+import { chosenLines } from '@/lib/inventory/kept-bills'
 import { formatAuDate } from '@/lib/date-au'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { EmailBills } from '@/components/inventory/EmailBills'
@@ -29,6 +31,8 @@ interface ScanResult {
   line_count: number;
   bill_check?: { message: string; warn: boolean; dock: string; bank: string } | null;
   same_bill?: { message: string };
+  /** M122 — the saved scan, so its lines are kept when it is confirmed. */
+  scan_id?: string;
   /** MS-MONEY (V6) — it came by email: which one, and what is odd about it. */
   email_bill_id?: string; flags?: string[]; from?: string;
   error?: string;
@@ -52,6 +56,8 @@ export default function ReceiptScanPage() {
   const [confirming, setConfirming] = useState(false);
   const [updatedCount, setUpdatedCount] = useState(0);
   const [createdCount, setCreatedCount] = useState(0);
+  const [linesKept, setLinesKept] = useState(0);
+  const [notSaved, setNotSaved] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -154,28 +160,7 @@ export default function ReceiptScanPage() {
     if (!business?.id || !scanResult) return;
     setConfirming(true);
 
-    // Stock updates for matched items
-    const updates: any[] = scanResult.extracted_lines
-      .filter((line, i) => checkedRows[i] && line.matched_item)
-      .map((line, i) => ({
-        item_id: line.matched_item!.id,
-        new_stock: newStocks[i] ?? line.suggested_new_stock,
-        quantity_added: line.quantity,
-        cost_price_aud: line.unit_price_aud ?? null,
-      }));
-
-    // New products to create for unmatched lines the user approved
-    const newProducts = scanResult.extracted_lines
-      .filter((line, i) => line.match_confidence === 'none' && addAsNew[i])
-      .map(line => ({
-        create_new: true,
-        description: line.description,
-        quantity: line.quantity,
-        cost_price_aud: line.unit_price_aud ?? null,
-        supplier_name: scanResult.supplier_name,
-      }));
-
-    const payload = [...updates, ...newProducts];
+    const payload = chosenLines(scanResult.extracted_lines, { checked: checkedRows, stocks: newStocks, asNew: addAsNew }, scanResult.supplier_name);
 
     if (payload.length === 0) {
       await doneWithEmail();
@@ -189,11 +174,13 @@ export default function ReceiptScanPage() {
     const res = await saveFetch('/api/aria/receipt-scan/confirm', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ business_id: business.id, updates: payload }),
+      body: JSON.stringify({ business_id: business.id, updates: payload, ...(scanResult.scan_id ? { scan_id: scanResult.scan_id } : {}) }),
     });
     const data = await res.json();
     setUpdatedCount(data.updated ?? 0);
     setCreatedCount(data.created ?? 0);
+    setLinesKept(data.lines_kept ?? 0);
+    setNotSaved(Array.isArray(data.not_saved) ? data.not_saved : res.ok ? [] : ['Nothing on this bill']);
     if (res.ok) await doneWithEmail();
     setState('confirmed');
     setConfirming(false);
@@ -252,6 +239,7 @@ export default function ReceiptScanPage() {
           </div>
           <CatchInput label="Receipt or invoice" ref={inputRef} accept="image/*,.pdf" className="hidden"
             onChange={e => handleFiles(e.target.files)} />
+          {business?.id && <KeptBills businessId={business.id} />}
         </div>
       )}
 
@@ -434,6 +422,8 @@ export default function ReceiptScanPage() {
                 ➕ {createdCount} new product{createdCount !== 1 ? 's' : ''} added as drafts — set their barcode and price below
               </p>
             )}
+            {notSaved.length > 0 && <p role="alert" className="text-sm" style={{ color: '#f87171' }}>Not saved: {notSaved.join(', ')}</p>}
+            {linesKept > 0 && <p className="text-sm" style={{ color: '#9ca3af' }}>All {linesKept} {linesKept === 1 ? 'line' : 'lines'} of the bill kept</p>}
             {updatedCount === 0 && createdCount === 0 && (
               <p className="text-sm" style={{ color: '#9ca3af' }}>No changes made.</p>
             )}

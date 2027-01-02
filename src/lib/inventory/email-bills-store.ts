@@ -43,7 +43,7 @@ async function read(bid: string, b: EmailBill, bytes: Buffer, suppliers: KnownSu
   const flags = senderFlags({ from: b.from, replyTo: b.reply_to, authenticated: b.authenticated, known, suppliers, billFrom: out.bill.supplierName, billSupplier })
   const c = m.bill_check
   return {
-    state: 'waiting', why_unread: null, supplier: out.bill.supplierName, number: m.invoiceNumber, date: out.bill.invoiceDate, total: out.bill.invoiceTotal === null ? null : Number(out.bill.invoiceTotal), lines: m.result, same: m.same_bill,
+    state: 'waiting', why_unread: null, supplier: out.bill.supplierName, number: m.invoiceNumber, date: out.bill.invoiceDate, total: out.bill.invoiceTotal === null ? null : Number(out.bill.invoiceTotal), lines: m.result, scan_id: m.scanId ?? null, same: m.same_bill,
     check: c ? { message: c.message, warn: c.warn, dock: c.dock, bank: c.bank } : null,
     flags: [...(m.same_bill ? [m.same_bill.message] : []), ...(c?.bank === 'changed' ? ['The bank details are different from this supplier’s last bill. Do not pay it until you have rung them on a number you already have.'] : []), ...flags],
   }

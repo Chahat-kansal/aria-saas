@@ -89,7 +89,7 @@ async function _POST(req: Request) {
     });
   }
 
-  const { result, scanSource, bill_check, same_bill } = await matchAndCheckBill({ businessId: business_id, dataSource: (business.data_source ?? 'aria_pos') as 'square' | 'aria_pos', bill: readOut.bill });
+  const { result, scanSource, scanId, bill_check, same_bill } = await matchAndCheckBill({ businessId: business_id, dataSource: (business.data_source ?? 'aria_pos') as 'square' | 'aria_pos', bill: readOut.bill });
 
   // Feature 8: optionally auto-update product cost prices from matched lines
   const cost_updates: Array<{ product_id: string; product_name: string; old_cost: number; new_cost: number; margin_pct: number | null }> = []
@@ -111,6 +111,7 @@ async function _POST(req: Request) {
 
   return NextResponse.json({
     extracted_lines: result,
+    ...(scanId ? { scan_id: scanId } : {}),
     bill_check,
     ...(same_bill ? { same_bill } : {}),
     supplier_name: supplierName,
