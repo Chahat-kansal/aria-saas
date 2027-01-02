@@ -13,7 +13,7 @@ async function _GET(req: Request) {
   const c = await ownerRouteContext(new URL(req.url).searchParams.get('business_id'))
   if (!c.ok) return c.res
   try {
-    return NextResponse.json(await loadTile(c.businessId), { headers: { 'Cache-Control': 'private, no-store' } })
+    return NextResponse.json(await loadTile(c.businessId, new Date(), { days: new URL(req.url).searchParams.get('days') === '1' }), { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (e) {
     console.error('[owner/tile] load failed:', (e as Error).message)
     return NextResponse.json({ error: 'unavailable' }, { status: 503 })

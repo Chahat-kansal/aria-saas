@@ -248,12 +248,17 @@ function idle(){const ps=plats().filter(p=>p.el.dataset.p!=='nav'&&p.r.w>120&&to
  pose({},'open')});lastTouch=keep}
 const dressed=(e:Event)=>wear((e as CustomEvent<Dress>).detail);window.addEventListener(DRESS_EVENT,dressed);{let v:string|null=null;try{v=localStorage.getItem(DRESS_KEY)}catch{/* private window: the usual */}wear(readDress(v))}
 const ro=new ResizeObserver(resize);ro.observe(stage);resize();raf=requestAnimationFrame(t=>{last=t;frame(t)});
-gl.addEventListener('webglcontextlost',e=>{e.preventDefault();o.onLost?.()});
+gl.addEventListener('webglcontextlost',e=>{e.preventDefault();if(!dead)o.onLost?.()/* putting her away loses it too, and that is not a fault */});
+let away=false,frozen=false;const run_=()=>{const on=!away&&!frozen;if(!on){cancelAnimationFrame(raf);raf=0}else if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}};
 return{A,T,scene,fx,icons,crate,M,std,act,jump,walk,say,hush,pose,wait,burst,beep,wake,rect,Q,PV,
  get busy(){return busy},set busy(v:boolean){busy=v;if(!v)idleAt=now+3},get now(){return now},get still(){return still},
  set shake(v:number){shake=v},cancel(){run++},
  get carry(){return carry},set carry(e:HTMLElement|null){carry=e},
  get sound(){return sound},setSound(on:boolean){sound=on;if(on){ac??=new AudioContext();void ac.resume();beep(520,880,.12)}},
- get ready(){return wanted===who},hold:hold_,wear,destroy(){dead=true;dismiss();sky?.dispose();window.removeEventListener(DRESS_EVENT,dressed);run++;cancelAnimationFrame(raf);clearInterval(landing);clearTimeout(bt);ro.disconnect();removeEventListener('pointermove',seen);removeEventListener('pointerdown',seen);scene.traverse(x=>{const m=x as T.Mesh;m.geometry?.dispose();for(const y of[m.material].flat())(y as T.Material|undefined)?.dispose()});R.dispose();R.forceContextLoss();void ac?.close();gl.remove();hit.remove();bub.remove()}}
+ get ready(){return wanted===who},
+ /** Stops drawing her altogether, and goes on from where she was. For a page that is under something else. */
+ rest(on:boolean){if(dead||on===away)return;away=on;gl.style.visibility=hit.style.visibility=bub.style.visibility=on?'hidden':'';run_()},
+ /** Holds her as she is, still in sight, so that nothing she does takes time from what a thumb is moving. */
+ freeze(on:boolean){if(dead||on===frozen)return;frozen=on;run_()},hold:hold_,wear,destroy(){dead=true;dismiss();sky?.dispose();window.removeEventListener(DRESS_EVENT,dressed);run++;cancelAnimationFrame(raf);clearInterval(landing);clearTimeout(bt);ro.disconnect();removeEventListener('pointermove',seen);removeEventListener('pointerdown',seen);scene.traverse(x=>{const m=x as T.Mesh;m.geometry?.dispose();for(const y of[m.material].flat())(y as T.Material|undefined)?.dispose()});R.dispose();R.forceContextLoss();void ac?.close();gl.remove();hit.remove();bub.remove()}}
 }
 export type Aria=ReturnType<typeof createAria>

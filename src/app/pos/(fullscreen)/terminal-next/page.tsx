@@ -5,6 +5,7 @@
  * one of the two pages is deleted. Until then a fix to one belongs in the other.
  */
 'use client'
+import { savedTheme } from '@/lib/ui/page-theme'
 import './till-next.css';
 import './till-designs.css';
 import { leaveNewTill, useTillDesign } from '@/lib/pos/till-design';
@@ -663,7 +664,7 @@ export default function TerminalPage() {
 
   /* ── Apply saved theme on terminal mount ─────────────────────── */
   useEffect(() => {
-    const stored = localStorage.getItem('pos_theme') || 'dark'
+    const stored = savedTheme('pos_theme') ?? 'dark'
     document.documentElement.setAttribute('data-theme', stored)
   }, [])
 

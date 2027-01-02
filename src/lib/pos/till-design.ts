@@ -3,6 +3,7 @@
  * TILL DESIGN — how the new till looks on this device. Only `data-design` on the till changes, and only stylesheets read it:
  * same page, same buttons, same requests. (scripts/pos/terminal-replay.mjs --variant=terminal-next --design=<id> proves it.)
  */
+import { themeKey } from '@/lib/ui/page-theme'
 import { useEffect, useState } from 'react'
 
 export const TILL_DESIGNS = [
@@ -53,7 +54,7 @@ export function useMode(): [Mode, (m: Mode) => void] {
   }, [])
   return [mode, m => {
     document.documentElement.setAttribute('data-theme', m)
-    try { localStorage.setItem('pos_theme', m) } catch { /* private window: until this tab closes */ }
+    try { localStorage.setItem(themeKey('pos_theme'), m) } catch { /* private window: until this tab closes */ }
   }]
 }
 
@@ -62,7 +63,7 @@ export function useTillDesign(): [TillDesign, (d: TillDesign) => void] {
   useEffect(() => {
     const read = () => { try { show(tillDesignFrom(localStorage.getItem(TILL_DESIGN_KEY))) } catch { /* private window: the first design */ } }
     const here = (e: Event) => show(tillDesignFrom((e as CustomEvent<string>).detail))
-    const elsewhere = (e: StorageEvent) => { if (e.key === TILL_DESIGN_KEY) read(); if (e.key === 'pos_theme' && e.newValue) document.documentElement.setAttribute('data-theme', modeFrom(e.newValue)) } // changed in Settings in another tab: an open till follows without a reload
+    const elsewhere = (e: StorageEvent) => { if (e.key === TILL_DESIGN_KEY) read(); if (e.key === themeKey('pos_theme') && e.newValue) document.documentElement.setAttribute('data-theme', modeFrom(e.newValue)) } // changed in Settings in another tab: an open till follows without a reload
     read()
     window.addEventListener(EVENT, here); window.addEventListener('storage', elsewhere)
     return () => { window.removeEventListener(EVENT, here); window.removeEventListener('storage', elsewhere) }

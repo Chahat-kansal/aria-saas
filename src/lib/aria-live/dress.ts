@@ -16,3 +16,5 @@ export const PLAIN:Dress={who:'puppy',fur:'honey',apron:'green',hat:'none'}
 /** Anything unknown is the usual. */
 export function readDress(raw:string|null):Dress{try{const d=JSON.parse(raw??'null') as Partial<Dress>|null;const who=CHARACTERS.find(c=>c.id===d?.who)??CHARACTERS.find(c=>c.id==='puppy')!;return{who:who.id,fur:d?.fur&&d.fur in FURS?d.fur:who.fur,apron:d?.apron&&d.apron in APRONS?d.apron:'green',hat:d?.hat&&['cap','beanie','straw'].includes(d.hat)?d.hat:'none'}}catch{return PLAIN}}
 export function saveDress(d:Dress){try{localStorage.setItem(DRESS_KEY,JSON.stringify(d))}catch{/* private window: until this page closes */}window.dispatchEvent(new CustomEvent(DRESS_EVENT,{detail:d}))}
+// Canopy opens Settings in a window of its own, and the owner may have Aria open in two tabs: the browser tells the others what was kept, and they change her there and then.
+if(typeof window!=='undefined')window.addEventListener('storage',e=>{if(e.key===DRESS_KEY)window.dispatchEvent(new CustomEvent(DRESS_EVENT,{detail:readDress(e.newValue)}))})

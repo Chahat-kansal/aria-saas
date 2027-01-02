@@ -1,5 +1,6 @@
 'use client'
 import React, { createContext, useContext, useEffect, useState } from 'react'
+import { savedTheme, themeKey } from '@/lib/ui/page-theme'
 
 type Theme = 'light' | 'dark'
 type Ctx = { theme: Theme; setTheme: (t: Theme) => void }
@@ -14,7 +15,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let saved: string | null = null
     // The till keeps its own choice. Reading the dashboard's here put a till set to light back to dark on every reload.
-    try { saved = localStorage.getItem(window.location.pathname.startsWith('/pos') ? 'pos_theme' : 'aria-theme') } catch { /* storage blocked: dark */ }
+    try { saved = savedTheme(window.location.pathname.startsWith('/pos') ? 'pos_theme' : 'aria-theme') } catch { /* storage blocked: dark */ }
     const t: Theme = saved === 'light' ? 'light' : 'dark'
     setThemeState(t)
     document.documentElement.setAttribute('data-theme', t)
@@ -22,7 +23,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const setTheme = (t: Theme) => {
     setThemeState(t)
     document.documentElement.setAttribute('data-theme', t)
-    try { localStorage.setItem('aria-theme', t) } catch { /* kept for this visit only */ }
+    try { localStorage.setItem(themeKey('aria-theme'), t) } catch { /* kept for this visit only */ }
   }
 
   return (

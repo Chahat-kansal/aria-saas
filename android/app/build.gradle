@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+
+// Point a test build at another address with: gradle assembleDebug -PariaUrl=https://some-preview.vercel.app
+def ariaUrl = (project.findProperty('ariaUrl') ?: 'https://www.ariaos.site').toString().replaceAll('/+$', '')
+
+android {
+  namespace 'site.ariaos.phone'
+  compileSdk 35
+  defaultConfig {
+    applicationId 'site.ariaos.phone'
+    minSdk 26
+    targetSdk 35
+    versionCode 1
+    versionName '1.0'
+    buildConfigField 'String', 'ARIA_URL', "\"${ariaUrl}\""
+  }
+  buildFeatures { buildConfig true }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  lint { abortOnError true; disable 'WrongConstant' /* this lint list predates WEB_AUTHENTICATION */, 'GradleDependency', 'AndroidGradlePluginVersion', 'OldTargetApi' }
+}
+
+dependencies {
+  implementation 'androidx.webkit:webkit:1.12.1'
+  implementation 'androidx.core:core:1.13.1'
+}

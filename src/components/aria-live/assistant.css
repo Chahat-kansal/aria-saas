@@ -8,7 +8,8 @@
 .al-dashboard .al-ground{right:84px;bottom:5px}
 /* In Canopy she wears the theme: under the app list and the dock, over the windows. */
 .al-canopy{--b:rgba(20,18,44,.95);--b2:rgba(255,255,255,.1);--t:#f4f3fb;--s:#c9cee6;--h:var(--c-hot,#ff7f6e)}.al-canopy .al-stage{z-index:54}.al-canopy .al-panel{z-index:58;box-shadow:0 30px 80px #0009,0 0 0 1px var(--c-hot,#ffffff24)}.al-canopy .al-panel>* .hot{color:var(--c-hot-ink,#17342a)}.al-canopy .al-ask .hot{color:#fff}
-.al-canopy .al-ground{bottom:calc(var(--dock,88px) + 10px);right:12vw}.os[data-dock=left] .al-canopy .al-ground{bottom:4px}
+/* Her corner: beside the dock, below every window. */
+.al-canopy .al-ground{bottom:8px;right:6px;width:max(112px,calc(var(--side,240px) - 22px))}.os[data-dock=left] .al-canopy .al-ground{bottom:6px;right:auto;left:0;width:calc(var(--dock,88px) + 14px)}@media (max-width:719px){.al-canopy .al-ground{bottom:calc(var(--dock,70px) + 10px);right:12vw;width:40vw}}
 .al-desk .al-hit{width:70px;height:82px;margin:-82px 0 0 -35px}
 .al-panel{position:fixed;z-index:10001;right:24px;bottom:92px;width:min(410px,calc(100vw - 32px));max-height:min(600px,calc(100dvh - 250px));display:flex;flex-direction:column;background:var(--b);border-radius:28px;box-shadow:0 30px 80px #0009,0 0 0 1px #ffffff14;animation:al-up .4s cubic-bezier(.2,1.2,.35,1)}
 .al-canopy .al-panel{right:auto;left:50%;margin-left:-205px;bottom:calc(var(--dock,88px) + 26px)}.os[data-dock=left] .al-canopy .al-panel{bottom:24px}@media (max-width:719px){.al-canopy .al-panel{left:16px;right:16px;margin:0;width:auto}}
@@ -32,7 +33,7 @@
 .al-panel footer{display:flex;flex-wrap:wrap;justify-content:space-between;padding:0 14px 8px}
 /* What she found: a ring round the row it is about, and a small card beside it. */
 .al-mark{display:none;position:fixed;z-index:47;pointer-events:none;border-radius:14px;box-shadow:0 0 0 3px #f2c37e,0 0 0 9px #f2c37e33;transition:box-shadow .3s}.al-mark.ok{box-shadow:0 0 0 3px #4bbf86,0 0 0 400px #4bbf8600;background:#4bbf8622}
-.al-canopy .al-mark{z-index:53}.al-tag{position:fixed;z-index:48;right:112px;bottom:116px;width:318px;max-width:calc(100vw - 24px);background:#fffdf8;color:#17342a;border-radius:22px;padding:14px 16px 8px;box-shadow:0 18px 50px #0007;animation:al-up .35s cubic-bezier(.2,1.2,.35,1)}.al-canopy .al-tag{z-index:55;bottom:calc(var(--dock,88px) + 112px);right:calc(12vw - 40px)}
+.al-canopy .al-mark{z-index:53}.al-tag{position:fixed;z-index:48;right:112px;bottom:116px;width:318px;max-width:calc(100vw - 24px);background:#fffdf8;color:#17342a;border-radius:22px;padding:14px 16px 8px;box-shadow:0 18px 50px #0007;animation:al-up .35s cubic-bezier(.2,1.2,.35,1)}.al-canopy .al-tag{z-index:55;bottom:calc(var(--dock,88px) + 34px);right:16px}.os[data-dock=left] .al-canopy .al-tag{bottom:16px}
 .al-hush .al-tag{opacity:0;pointer-events:none;transition:opacity .25s}button.al-tag.small{width:auto;display:flex;align-items:center;gap:12px;border:0;padding:7px 7px 7px 16px;border-radius:26px;font:600 15px/1.25 var(--font-body,Outfit),system-ui,sans-serif;text-align:left;cursor:pointer;min-height:48px}.al-tag.small span{flex:none;background:#17342a;color:#fff;border-radius:20px;padding:9px 14px;font-size:14px}
 .al-chip{position:absolute;left:0;top:0;width:56px;height:44px;border-radius:14px;background:#4bbf86;color:#fff;font:700 26px/44px system-ui,sans-serif;text-align:center;box-shadow:0 8px 18px #0005;pointer-events:none}
 .al-tag p{margin:4px 0 0;color:#4d5f55;font-size:14px;overflow-wrap:anywhere}.al-tag p.t{margin:0;color:#17342a;font-weight:600;font-size:16px;line-height:1.25}.al-tag p.no{color:#b3352f}.al-tag p.s{font-size:13px}

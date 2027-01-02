@@ -41,7 +41,8 @@ export function ownerManifest(b: ManifestBusiness) {
     name: (String(b.name ?? '').trim() || 'Aria') + ' — Aria',
     short_name: shortName(b.name),
     description: 'Today so far, decisions waiting on you, and Aria — in your pocket.',
-    start_url: base + '?source=pwa',
+    // ARIA-PHONE-1 — the installed app opens on the phone home screen; Today is one tap away in its dock.
+    start_url: base + '/phone?source=pwa',
     // '/' (not /owner/) so the Ask surface a share lands on stays inside the installed app.
     scope: '/',
     display: 'standalone' as const,

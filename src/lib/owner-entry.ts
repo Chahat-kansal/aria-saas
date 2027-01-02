@@ -6,7 +6,7 @@
  * lands on the right tab. Only the tabs below are accepted — anything else opens Today, so the query
  * can never be used to redirect somewhere of a stranger's choosing.
  */
-export const OWNER_TABS = ['decisions', 'jobs', 'aria', 'autopilot', 'tile'] as const
+export const OWNER_TABS = ['decisions', 'jobs', 'aria', 'autopilot', 'tile', 'phone'] as const
 export type OwnerTab = (typeof OWNER_TABS)[number]
 
 export function ownerAppPath(slug: string, to?: string | null, id?: string | null): string {

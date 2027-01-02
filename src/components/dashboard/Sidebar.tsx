@@ -59,7 +59,7 @@ function DeliveryIcon({ className }: { className?: string }) {
   );
 }
 
-const ALL_ITEMS: Record<string, NavItemDef> = {
+export const ALL_ITEMS: Record<string, NavItemDef> = {
   'reels':                       { href: '/dashboard/reels',                    label: 'Reel Studio',         icon: SocialIcon,          badge: 'NEW', section: 'Marketing'  },
   'social':                     { href: '/dashboard/social',                   label: 'Social Media',      icon: SocialIcon,         badge: 'AI',  section: 'Marketing', flag: 'social_media'    },
   'orders':                     { href: '/dashboard/orders',                   label: 'Weekly Orders',     icon: OrdersIcon,         badge: 'AI',  section: 'Operations', flag: 'weekly_orders'   },
@@ -149,7 +149,7 @@ const ALL_ITEMS: Record<string, NavItemDef> = {
 // Always-on sections — surfaced for EVERY business regardless of industry config,
 // because these customer-facing + growth features shipped without sidebar links.
 // `fresh: true` shows a "NEW" pill (built in the last 30 days).
-const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean })[] }[] = [
+export const ALWAYS_SECTIONS: { section: string; items: (NavItemDef & { fresh?: boolean })[] }[] = [
   {
     section: 'Customer surfaces',
     items: [

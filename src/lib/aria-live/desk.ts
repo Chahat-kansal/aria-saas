@@ -9,6 +9,8 @@ export function setCompanion(on: boolean) {
   try { localStorage.setItem(COMPANION_KEY, on ? 'on' : 'off') } catch { /* private window: until this page closes */ }
   window.dispatchEvent(new CustomEvent(COMPANION_EVENT, { detail: on }))
 }
+// Set in a Canopy window or another tab: this page hears of it too.
+if (typeof window !== 'undefined') window.addEventListener('storage', e => { if (e.key === COMPANION_KEY) window.dispatchEvent(new CustomEvent(COMPANION_EVENT, { detail: companionOn(e.newValue) })) })
 
 /** "open stock", "show me the roster", "go to reports" → what to open. Anything else is a question. */
 export function openWish(text: string): string | null {

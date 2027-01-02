@@ -11,6 +11,7 @@ import ApiErrorToaster from '@/components/dashboard/ApiErrorToaster';
 import HowItWorks from '@/components/help/HowItWorks';
 import UndoBar from '@/components/ui/UndoBar';
 import InstallPrompt from '@/components/InstallPrompt';
+import { PhoneHomeBar } from '@/components/owner-phone/PhoneHomeBar';
 import type { Metadata } from 'next';
 import { PAGE_TITLES } from '@/lib/ui/page-titles';
 
@@ -81,6 +82,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <SignInWatchBeacon />
       <InstallPrompt />
       <SpotlightTour />
+      <PhoneHomeBar />
     </BusinessProvider>
   );
 }

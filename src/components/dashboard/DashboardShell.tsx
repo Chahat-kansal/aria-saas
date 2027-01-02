@@ -252,7 +252,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         {!isAskAria && <PhoneTables />}
         {/* PARITY-15A PHASE 2 — `?` opens the shortcut sheet; the keys it lists are handled here */}
         <KeyboardShortcuts />
-        {!isAskAria && <Assistant businessId={business.id} where="dashboard" onOpen={route => router.push(route)} />}
+        {/* On Watch the shop she would stand on the shop's picture, where the owner taps. */}
+        {!isAskAria && pathname !== '/dashboard/watch' && <Assistant businessId={business.id} where="dashboard" onOpen={route => router.push(route)} />}
       </div>
     </div>
   );
