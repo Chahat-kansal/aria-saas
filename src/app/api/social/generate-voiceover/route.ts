@@ -8,6 +8,7 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { requirePaidMedia } from '@/lib/studio/paid-media-gate'
 
 // M21 — the text to speak, an optional voice, and the business. The handler keeps its own messages.
 const VoiceoverBody = z.object({
@@ -37,6 +38,10 @@ async function _POST(req: Request) {
     const { text, voice_id, business_id } = parsed.data
     if (!text?.trim()) return NextResponse.json({ error: 'text required' }, { status: 400 })
     if (text.length > 2500) return NextResponse.json({ error: 'Text too long (max 2500 chars)' }, { status: 400 })
+
+    // PAID-MEDIA-LIMITS — daily limit per person, counted just before the paid call.
+    const limited = await requirePaidMedia('voiceover', user.id)
+    if (limited) return limited
 
     const voice = voice_id || DEFAULT_VOICE
     const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}`, {
