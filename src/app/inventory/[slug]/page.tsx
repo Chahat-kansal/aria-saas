@@ -1,4 +1,5 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { runRead } from '@/lib/query/client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams } from 'next/navigation'
@@ -253,7 +254,7 @@ export default function InventoryStaffApp() {
   const taskUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // INV-7 — fresh / production
   interface Recipe { id: string; name: string; serves: number; cost: number | null; ingredients: number; linked: number }
-  interface MarkdownProp { product_id: string; name: string; expiry_date: string; days_left: number; current_price: number; discount_pct: number; marked_price: number; rule_name: string }
+  interface MarkdownProp { product_id: string; name: string; expiry_date: string; days_left: number; current_price: number; discount_pct: number; marked_price: number; rule_name: string; why?: string; step?: { do: string; pct: number; why: string } | null }
   interface DepLine { name: string; depleted: number; new_on_hand: number | null; value: number | null; fefo_batch: string | null }
   interface TempRecent { location: string; reading_c: number; passed: boolean; logged_at: string; by: string | null }
   const [freshTab, setFreshTab] = useState<'prep' | 'markdown' | 'temp'>('prep')
@@ -952,6 +953,13 @@ export default function InventoryStaffApp() {
       if (r.ok && d.depleted) { setPrepResult({ lines: d.lines ?? [], total_value: d.total_value ?? 0 }); loadHome(outletId) }
       else setPrepResult({ lines: [], total_value: 0 })
     } catch { /* ignore */ }
+    setFreshBusy(false)
+  }
+  // BEAT-THEM-2 — says the markdown is on, so Aria can see what it does. The price itself goes through price tickets or the till, as before.
+  async function markedDown(product_id: string, pct: number) {
+    if (!online) { blockOffline(); return }
+    setFreshBusy(true)
+    try { const r = await saveFetch(`/api/inventory/app/${slug}/fresh`, { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'marked_down', product_id, pct }) }); if (r.ok) await loadFresh(outletId); else setOfflineToast('That was not saved. Please try again.') } catch { setOfflineToast('That was not saved. Please try again.') }
     setFreshBusy(false)
   }
   async function logTempUi() {
@@ -2659,9 +2667,11 @@ export default function InventoryStaffApp() {
                 <div key={i} style={{ background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 18, padding: 14, marginBottom: 11, boxShadow: HARD_SHADOW }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ fontWeight: 800, fontSize: 15 }}>{m.name}</div>
-                    <span style={{ fontWeight: 800, fontSize: 11, padding: '3px 9px', borderRadius: 9, border: `1.5px solid ${P.ink}`, background: P.lime }}>{m.discount_pct}% off</span>
+                    <span style={{ fontWeight: 800, fontSize: 11, padding: '3px 9px', borderRadius: 9, border: `1.5px solid ${P.ink}`, background: P.lime }}>{m.discount_pct > 0 ? m.discount_pct + '% off' : 'leave the price'}</span>
                   </div>
                   <div style={{ fontSize: 12, color: P.muted, fontWeight: 600, marginTop: 3 }}><span style={{ textDecoration: 'line-through' }}>${m.current_price.toFixed(2)}</span> → <b style={{ color: P.ink }}>${m.marked_price.toFixed(2)}</b> · {m.days_left <= 0 ? 'expires today' : `${m.days_left}d left`} · {m.rule_name}</div>
+                  {(m.step?.why ?? m.why) && <div style={{ fontSize: 12.5, color: P.ink, fontWeight: 600, marginTop: 5, lineHeight: 1.45 }}>{m.step?.why ?? m.why}</div>}
+                  {(m.step?.do === 'start' || m.step?.do === 'deepen') && <button disabled={freshBusy} onClick={() => void markedDown(m.product_id, m.discount_pct)} style={{ width: '100%', minHeight: 44, marginTop: 11, background: P.lime, color: P.ink, border: `1.5px solid ${P.ink}`, borderRadius: 13, padding: 11, fontFamily: BODY, fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>{freshBusy ? 'Saving…' : m.step.do === 'start' ? `I marked it ${m.discount_pct}% off` : `I took it to ${m.discount_pct}% off`}</button>}
                   <button onClick={() => setTab('tickets')} style={{ width: '100%', marginTop: 11, background: '#fff', color: P.ink, border: `1.5px solid ${P.ink}`, borderRadius: 13, padding: 11, fontFamily: BODY, fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>Apply via price tickets →</button>
                 </div>
               ))}

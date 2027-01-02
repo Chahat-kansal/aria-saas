@@ -19,3 +19,6 @@ A manager could never add money to a customer's balance. Customers load it by ca
 - A manager can still press "sync now" and import products from an account already connected.
 - The buttons still show for a manager; they are told when they press.
 - Not tried with a real manager login.
+
+## Found on the way: the live site stalled from 1:54 am, 3 Jan
+Two production tests (`test` in e2e.yml) ran at once after two go-lives 12 minutes apart. STALL-2 made the other two suites take turns and missed this one. Now a newer run replaces the older. The push suites of two different commits can still overlap with it.

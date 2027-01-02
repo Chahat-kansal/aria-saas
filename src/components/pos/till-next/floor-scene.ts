@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { isBusy } from '@/components/venue/venue-rules'
+import { OUTSIDE } from '@/lib/booking/outside'
 
 export interface FloorRow {
   id: string; name: string; display_name?: string | null; seats?: number | null; status?: string | null; shape?: string | null
@@ -82,7 +83,6 @@ export function touching(a: Spot, b: Spot) {
   return true
 }
 
-const OUTSIDE = /patio|out ?door|outside|terrace|courtyard|garden|footpath|deck|balcony|alfresco|veranda/i
 export const isOutside = (r: FloorRow) => OUTSIDE.test(`${r.seating_area ?? ''} ${r.section ?? ''}`)
 
 function seeded(n: number) { return () => { n = (n * 16807) % 2147483647; return n / 2147483647 } }

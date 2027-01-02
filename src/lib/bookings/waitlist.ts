@@ -13,6 +13,7 @@ import { businessToday, toAESTWallClock } from '@/lib/date-au'
 import { publicOrigin } from '@/lib/public/site-url'
 import { makeLink, readLink } from '@/lib/staff/private-link'
 import { dayAvailability, toMin } from '@/lib/booking/availability'
+import { openTimes } from './open-times'
 import { askFor, depositFor, type Asked } from './deposit-pay'
 import { endHolds } from './deposit-store'
 import { clock, inOrder, isLive, MOST, normaliseWait, offerText, placeIn, quietAt, tableForDoor, tidyWait, type Table, type WaitDoc, type Waiter } from './waitlist-rules'
@@ -42,7 +43,7 @@ export async function join(bid: string, j: Join, now = new Date()): Promise<{ ok
   if (j.phone && !phone) return no('That mobile number does not look right.')
   if (j.kind === 'online') {
     if (!phone) return no('We need your mobile number to text you.')
-    const day = await dayAvailability({ businessId: bid, date: String(j.date), serviceId: j.service_id, partySize: j.party, at: now }), slot = day.ok ? day.times.find(t => t.time === j.time) : undefined
+    const day = await openTimes({ businessId: bid, date: String(j.date), serviceId: j.service_id, partySize: j.party, at: now }), slot = day.ok ? day.times.find(t => t.time === j.time) : undefined
     if (!day.ok) return no(day.error, day.status)
     if (!slot) return no('That time cannot be booked. Please choose another one.', 409)
     if (slot.available) return no('That time is free now. Go back and book it.', 409)

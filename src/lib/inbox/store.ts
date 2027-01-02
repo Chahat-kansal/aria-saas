@@ -43,6 +43,12 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'disagreements'
   // MB12 — casual staff with regular weeks the owner has already looked at (lib/staff/casual-pattern.ts).
   | 'casual_checked'
+  // BEAT-THEM-1 — which bookings Aria seated herself and the table moves staff approved (lib/bookings/make-room.ts).
+  | 'table_moves'
+  // BEAT-THEM-1 — the lowest margin a near-expiry markdown may leave (lib/inventory/markdown-learning.ts).
+  | 'markdown_learning'
+  // BEAT-THEM-1 — this shop's yes to being compared with shops like it, and the few shares it gives (lib/aria/similar/peers.ts).
+  | 'peer_sharing'
   // M11P2 — which price, order line or roster week an approved card has changed (lib/decisions/write-claims.ts).
   | 'write_claims'
   // V14 — each goal's weekly checks, and which goal is a food-cost goal (lib/aria/goals/weekly-run.ts).

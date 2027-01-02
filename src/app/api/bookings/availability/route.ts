@@ -1,7 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-import { dayAvailability, toMin, type PosTableRow } from '@/lib/booking/availability'
+import { openTimes } from '@/lib/bookings/open-times'
+import { toMin, type PosTableRow } from '@/lib/booking/availability'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { z } from 'zod'
@@ -29,7 +30,7 @@ export async function GET(req: Request) {
   }
   if (!business_id || !date) return NextResponse.json({ error: 'business_id and date required' }, { status: 400 })
 
-  const day = await dayAvailability({ businessId: business_id, date, serviceId: moving?.service_id ?? service_id, partySize: moving?.party_size ?? partySize, ignoreBookingId: moving?.id })
+  const day = await openTimes({ businessId: business_id, date, serviceId: moving?.service_id ?? service_id, partySize: moving?.party_size ?? partySize, ignoreBookingId: moving?.id })
   if (!day.ok) return NextResponse.json({ error: day.error, slots: [] }, { status: day.status })
   if (!day.open) return NextResponse.json({ slots: [], closed: true })
   const { times: availability, mode, hasTables, eligibleTables, decorative: decorativeElements, tableFreeAt } = day
