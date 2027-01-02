@@ -29,7 +29,7 @@ export function planRain(tables: Array<RoomTable & { outdoors: boolean }>, booki
 export const hoursOnly = (days: Array<{ date: string; by_hour: Record<number, number> }>, from: number, to: number) => days.map(d => ({ date: d.date, revenue: Object.entries(d.by_hour).reduce((n, [h, v]) => n + (Number(h) * 60 < to && (Number(h) + 1) * 60 > from ? v : 0), 0) }))
 
 // ── the next order ───────────────────────────────────────────────────────────────────────────────
-export interface OrderLine { id: string; order_id: string; order: string; product_id: string; name: string; qty: number }
+export interface OrderLine { id: string; order_id: string; order: string; product_id: string; name: string; qty: number; /** Ordered by the case: how many are in one. Only whole cases change, and one always stays. */ pack?: number }
 export interface OrderChange { line_id: string; order_id: string; order: string; name: string; from: number; to: number; wet: number; dry: number; wet_days: number }
 /** What sells on a wet day of this weekday against a dry one, in units. A day the shop traded and sold none counts as none. Null = too few wet days. */
 export function wetUnits(date: string, traded: string[], sold: Record<string, number>, rain: Record<string, number | null | undefined>): { wet: number; dry: number; wet_days: number } | null {
@@ -40,7 +40,7 @@ export function wetUnits(date: string, traded: string[], sold: Record<string, nu
 }
 /** Only the rainy day's own difference comes off or goes on: the rest of an order is for other days. */
 export function orderChanges(lines: OrderLine[], units: Map<string, ReturnType<typeof wetUnits>>): OrderChange[] {
-  return lines.flatMap(l => { const u = units.get(l.product_id); if (!u) return []; const by = u.wet - u.dry, to = Math.max(0, l.qty + by); return Math.abs(by) < 2 || Math.abs(by) < u.dry * 0.15 || to === l.qty ? [] : [{ line_id: l.id, order_id: l.order_id, order: l.order, name: l.name, from: l.qty, to, ...u }] })
+  return lines.flatMap(l => { const u = units.get(l.product_id); if (!u) return []; const by = u.wet - u.dry, pack = l.pack && l.pack > 1 ? l.pack : 1, to = Math.max(pack > 1 ? pack + (l.qty % pack) : 0, l.qty + Math.trunc(by / pack) * pack); return Math.abs(by) < 2 || Math.abs(by) < u.dry * 0.15 || to === l.qty ? [] : [{ line_id: l.id, order_id: l.order_id, order: l.order, name: l.name, from: l.qty, to, ...u }] })
 }
 
 // ── the roster ───────────────────────────────────────────────────────────────────────────────────

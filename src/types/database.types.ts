@@ -28905,6 +28905,10 @@ export type Database = {
             whatsapp_opt_in_at: string | null
         }
       }
+      move_bookings_atomic: {
+        Args: { p_book?: Json; p_business_id: string; p_moves: Json }
+        Returns: Json
+      }
       purge_account_data: { Args: never; Returns: string[] }
       rate_limit_hit: {
         Args: { p_key: string; p_limit: number; p_window_sec: number }

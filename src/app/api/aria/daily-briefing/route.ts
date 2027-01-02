@@ -1,3 +1,4 @@
+import { meteoUrl } from '@/lib/weather-address'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { allRows } from '@/lib/pos/read-all'
 import { must } from '@/lib/db/saved'
@@ -109,7 +110,7 @@ function buildTemplatedBriefingFallback(context: Record<string, unknown>): unkno
 async function fetchWeatherForecast7Day(lat: number, lng: number) {
   try {
     const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lng + '&daily=weathercode,temperature_2m_max,precipitation_sum&timezone=Australia/Sydney&forecast_days=7'
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    const res = await fetch(meteoUrl(url), { signal: AbortSignal.timeout(5000) })
     if (!res.ok) return []
     const d = await res.json()
     const codeToDesc = (c: number) => c === 0 ? 'Sunny' : c <= 3 ? 'Mostly sunny' : c <= 48 ? 'Cloudy' : c <= 67 ? 'Rainy' : c <= 82 ? 'Showers' : 'Stormy'

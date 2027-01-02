@@ -1,3 +1,4 @@
+import { meteoUrl } from '@/lib/weather-address'
 import type { WeatherSignal } from '../types'
 
 function classifyCondition(wmoCode: number, tempC: number): string {
@@ -37,7 +38,7 @@ function businessImpact(industry: string, condition: string, tempC: number): str
 export async function fetchWeather(lat: number, lng: number, industry = 'retail'): Promise<WeatherSignal | null> {
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,precipitation_probability,weather_code&hourly=temperature_2m,precipitation_probability&forecast_days=1&timezone=Australia/Sydney`
-    const r = await fetch(url, { signal: AbortSignal.timeout(5_000) })
+    const r = await fetch(meteoUrl(url), { signal: AbortSignal.timeout(5_000) })
     if (!r.ok) return null
     const j = await r.json()
     const tempC = Math.round(Number(j.current?.temperature_2m) || 20)

@@ -3,6 +3,7 @@
  * All third-party data sources with graceful fallbacks.
  * Works without any API keys — keys only unlock additional data.
  */
+import { meteoUrl } from '@/lib/weather-address'
 import { senderName, shopName } from '@/lib/brand/brand'
 import { signUnsubToken } from '@/lib/unsubscribe-token'
 
@@ -59,7 +60,7 @@ export async function getWeatherForecast(city: string): Promise<DayForecast[]> {
     const coords = CITY_COORDS[city] ?? CITY_COORDS['Melbourne'];
     const [lat, lng] = coords;
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weathercode&forecast_days=7&timezone=auto`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(meteoUrl(url), { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return [];
     const data = await res.json();
     return (data.daily.time as string[]).map((date: string, i: number) => {

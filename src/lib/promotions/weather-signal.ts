@@ -1,3 +1,4 @@
+import { meteoUrl } from '@/lib/weather-address'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
 // S-PROMO-RULE-1 — the weather signal a conditional promotion evaluates against.
@@ -63,7 +64,7 @@ export async function refreshWeatherSignal(
     // about tomorrow; a promotion must evaluate against the day it is actually trading.
     const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lng
       + '&daily=temperature_2m_max&timezone=auto&forecast_days=1'
-    const res = await fetch(url, { signal: AbortSignal.timeout(4_000) })
+    const res = await fetch(meteoUrl(url), { signal: AbortSignal.timeout(4_000) })
     if (!res.ok) return null
 
     const d = await res.json() as { daily?: { temperature_2m_max?: number[] } }
