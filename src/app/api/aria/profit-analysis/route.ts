@@ -10,6 +10,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { ariaInvoke } from '@/lib/aria/invoke'
 import { z } from 'zod'
 import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
@@ -20,12 +21,6 @@ const MarkLeakFixedBody = z.object({
   business_id: z.string().nullish(),
 }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()

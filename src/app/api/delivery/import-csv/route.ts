@@ -7,16 +7,11 @@ import { waitUntil } from '@vercel/functions'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateForm, zFormFile, zFormText } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 B6 — the multipart fields this route reads. Unknown fields are kept.
 const RouteForm = z.object({ file: zFormFile.optional(), platform: zFormText.optional() }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
-  const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (a?.business_id) return a.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 function parseNum(v: string | undefined): number {
   if (!v) return 0

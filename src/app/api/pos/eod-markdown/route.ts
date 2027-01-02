@@ -7,6 +7,7 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // LIVE-REPAIR-5 A4 — PATCH (service role) used `.update(everything but id)`, so a request could
 // rewrite business_id or created_at, and its error was never read. Writable = live
@@ -14,12 +15,6 @@ import { validateBody, zId } from '@/lib/api/validate'
 const EOD_RULE_WRITABLE = ['name', 'trigger_time', 'discount_pct', 'category_id', 'is_active', 'days_of_week'] as const
 const EodRulePatchBody = z.object({ id: zId.nullish() }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
-  const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (a?.business_id) return a.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _GET(_req: Request) {
   const supabase = createServerSupabaseClient()

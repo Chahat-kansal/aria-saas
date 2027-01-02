@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { getBid } from '@/lib/auth/get-bid'
 
 // ONBOARD-FIX-1 (feature-set confirmation) — which nav_* industry-preference
 // flags THIS business has turned off. Deliberately separate from the
@@ -15,18 +16,12 @@ async function _GET() {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   // SPEED-1 — the flag rows do not depend on which business this is, so they are read beside it.
-  const [{ data: active }, { data: flags }] = await Promise.all([
-    supabase.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle(),
+  const [businessId, { data: flags }] = await Promise.all([
+    getBid(supabase, user.id),
     supabaseAdmin.from('feature_flags')
       .select('flag_key, disabled_for_business_ids')
       .like('flag_key', 'nav_%'),
   ])
-  let businessId = active?.business_id as string | undefined
-  if (!businessId) {
-    const { data: biz } = await supabase.from('businesses').select('id').eq('user_id', user.id).eq('is_active', true)
-      .order('created_at', { ascending: true }).limit(1).maybeSingle()
-    businessId = biz?.id
-  }
   if (!businessId) return NextResponse.json({ disabled: [] })
 
   const disabled = (flags ?? [])

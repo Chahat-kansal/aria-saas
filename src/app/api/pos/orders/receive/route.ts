@@ -10,6 +10,7 @@ import { linesInUnits } from '@/lib/orders/received-lines'
 import { applyPackSizeChange } from '@/lib/inventory/uom'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — received purchase-order lines. Rows stay unknown: the loop skips a row it cannot use,
 // and the handler keeps its own 'order_id and items required'.
@@ -29,12 +30,7 @@ async function _POST(req: Request) {
   if (!order_id || !items?.length) return NextResponse.json({ error: 'order_id and items required' }, { status: 400 });
 
   // Verify business ownership
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle();
-  let bid: string | null = active?.business_id ?? null;
-  if (!bid) {
-    const { data } = await supabase.from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle();
-    bid = data?.id ?? null;
-  }
+  const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
 
   // SECURITY-CRITICAL-1 — order_id ownership was previously only checked (implicitly, via a filter

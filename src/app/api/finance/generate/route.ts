@@ -6,17 +6,12 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { ReconciliationAgent } from '@/lib/agents/reconciliation-agent'
+import { getBid } from '@/lib/auth/get-bid'
 
 // WIRE-4 — owner-triggered refresh: runs the reconciliation agent for THIS business now
 // (daily reconciliation + expense anomalies + cash-flow forecast). The daily cron does this
 // automatically; this lets the owner refresh on demand. Business-scoped.
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _POST() {
   const supabase = createServerSupabaseClient()

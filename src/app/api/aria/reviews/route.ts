@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zFlag, validateQuery } from '@/lib/api/validate'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ business_id: z.string().optional(), platform: z.string().optional(), status: z.string().optional() }).passthrough()
@@ -26,7 +27,7 @@ async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, u
     if (data?.id) return data.id as string
   }
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
+  if (active?.business_id && await userCanUseBusiness(userId, active.business_id as string)) return active.business_id as string
   const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
   return data?.id ?? null
 }

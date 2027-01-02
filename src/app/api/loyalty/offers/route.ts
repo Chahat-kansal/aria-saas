@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { getBid } from '@/lib/auth/get-bid'
 
 // LOY-OFFERS (owner side) — owner CRUD for the loyalty offers shown on customers' dashboards.
 // Owner-authed via getBid; every read/write is scoped to the owner's OWN business. Field whitelist
@@ -13,12 +14,6 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 const OFFER_TYPES = ['info', 'points_reward', 'bonus'] as const
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function requireOwner(): Promise<{ bid: string } | { error: NextResponse }> {
   const supabase = createServerSupabaseClient()

@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import MenuBuilderClient from './MenuBuilderClient'
 import { toAESTWallClock } from '@/lib/date-au'
+import { getBid } from '@/lib/auth/get-bid'
 
 type ItemOverride = { desc?: string; photo_url?: string; badge?: string; price_override?: number; hidden?: boolean }
 type MenuCfg = {
@@ -33,24 +34,7 @@ export default async function MenuBuilderPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const { data: active } = await supabase
-    .from('user_active_business')
-    .select('business_id')
-    .eq('user_id', user.id)
-    .maybeSingle()
-  let bid: string | null = (active?.business_id as string | null) ?? null
-
-  if (!bid) {
-    const { data: biz } = await supabase
-      .from('businesses')
-      .select('id')
-      .eq('user_id', user.id)
-      .eq('is_active', true)
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle()
-    bid = (biz?.id as string | null) ?? null
-  }
+  const bid = await getBid(supabase, user.id)
   if (!bid) redirect('/pos/setup/welcome')
 
   const [bizRes, configsRes, catsRes, productsRes, hoursRes, outletsRes] = await Promise.all([

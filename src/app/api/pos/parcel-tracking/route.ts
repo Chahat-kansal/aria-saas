@@ -55,7 +55,7 @@ async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, u
   // It now throws, and withErrorCapture answers 500.
   const { data: a, error: aErr } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
   if (aErr) throw new Error('active business read failed: ' + aErr.message)
-  if (a?.business_id) return a.business_id as string
+  if (a?.business_id && await userCanUseBusiness(userId, a.business_id as string)) return a.business_id as string
   const { data, error } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
   if (error) throw new Error('business read failed: ' + error.message)
   return data?.id ?? null
@@ -107,6 +107,7 @@ const CARRIER_LABELS: Record<string, string> = {
 // BUILD-FIX — the 17TRACK lookup lives in src/lib/parcels/track17.ts: a route file may only export
 // Next.js route fields, and the parcel-sync cron imports it too.
 import { lookup17Track } from '@/lib/parcels/track17'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 // GET — list parcels with search + filter
 async function _GET(req: Request) {

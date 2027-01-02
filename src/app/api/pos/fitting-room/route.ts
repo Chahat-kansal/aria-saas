@@ -6,6 +6,7 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — open a fitting-room session. Values are stored as sent.
 const FittingRoomCreateBody = z.object({
@@ -22,12 +23,6 @@ const FittingRoomUpdateBody = z.object({
   customer_name: z.unknown(),
 }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
-  const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (a?.business_id) return a.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _GET(_req: Request) {
   const supabase = createServerSupabaseClient()

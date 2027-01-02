@@ -5,14 +5,14 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { callAnthropic } from '@/lib/aria/providers/anthropic'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { getBid } from '@/lib/auth/get-bid'
 
 async function _GET() {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: uab } = await supabaseAdmin.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle()
-  const bid = uab?.business_id
+  const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ score: null })
 
   const { data: biz } = await supabaseAdmin.from('businesses').select('name,industry,google_average_rating,google_total_reviews').eq('id', bid).maybeSingle()

@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // LIVE-REPAIR-3 B1 — the update used to spread the whole body, so a request could rewrite
 // business_id / id / created_at. The writable list is the pos_shelf_ticket_templates columns from
@@ -35,12 +36,6 @@ const TemplatePutBody = z.object({
 
 type Params = { params: Promise<{ id: string }> | { id: string } }
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _PUT(req: Request, { params }: Params) {
   const { id } = 'then' in params ? await params : params

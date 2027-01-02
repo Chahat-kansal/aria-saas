@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { randomUUID } from 'crypto'
+import { getBid } from '@/lib/auth/get-bid'
 
 const OAUTH_BASE = process.env.SQUARE_ENVIRONMENT === 'production'
   ? 'https://connect.squareup.com'
@@ -29,11 +30,7 @@ async function _GET(req: Request) {
     return NextResponse.json({ error: 'SQUARE_APPLICATION_ID not configured' }, { status: 500 });
   }
 
-  const { data: active } = await supabase
-    .from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle();
-  const bid = active?.business_id
-    ?? (await supabase.from('businesses').select('id').eq('user_id', user.id)
-        .eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()).data?.id;
+  const bid = await getBid(supabase, user.id);
 
   if (!bid) {
     return NextResponse.json({ error: 'No business found. Complete onboarding first.' }, { status: 400 });
