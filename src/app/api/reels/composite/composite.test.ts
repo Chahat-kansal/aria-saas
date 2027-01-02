@@ -15,7 +15,8 @@ vi.mock('@/lib/api/with-error-capture', () => ({
 vi.mock('@/lib/supabase-server', () => ({
   createServerSupabaseClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) } }),
 }))
-vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: {} }))
+// PAID-MEDIA-LIMITS — under the daily limit: the tool is being used for the first time today.
+vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { rpc: async () => ({ data: [{ allowed: true, current_count: 1, retry_after: 60 }], error: null }) } }))
 vi.mock('@anthropic-ai/sdk', () => ({ default: class { messages = { create: vi.fn() } } }))
 
 const realFetch = globalThis.fetch

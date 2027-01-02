@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { requirePaidMedia } from '@/lib/studio/paid-media-gate'
 
 // M21 — a video restyle / background-removal request. `confirm` must be a real boolean: the
 // handler only spends money on `confirm === true`. The handler keeps its own messages.
@@ -80,6 +81,10 @@ async function _POST(req: Request) {
   }
 
   const estimatedCost = op === 'restyle' ? 0.95 : 0.21
+
+  // PAID-MEDIA-LIMITS — daily limit per person, counted just before the paid call.
+  const limited = await requirePaidMedia(op === 'restyle' ? 'reel-restyle' : 'reel-background', user.id)
+  if (limited) return limited
 
   // Create job row first — webhook matches on fal_job_id → job.id
   const { data: job, error: jobErr } = await supabaseAdmin
