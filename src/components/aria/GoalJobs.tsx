@@ -1,9 +1,11 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
+import type { Merged } from '@/lib/aria/works/merged-report'
 
 /** GAPS-1 (G3) — start several jobs for a goal at once and watch each one's real step. */
-interface Job { id: string; title: string; status: string; steps: Array<{ label: string; state: string }> | null; output_id: string | null; error_message: string | null }
+interface Job { id: string; title: string; status: string; steps: Array<{ label: string; state: string }> | null; output_id: string | null; error_message: string | null; /** M11P4 — started together. */ batch?: string | null }
 const live = (j: Job) => j.status === 'queued' || j.status === 'running'
 const said = (j: Job) => {
   if (live(j)) return (j.steps?.find(s => s.state === 'active')?.label ?? 'Starting') + '…'
@@ -24,6 +26,14 @@ export default function GoalJobs({ goalId }: { goalId: string }) {
   }, [url])
   useEffect(() => { void load() }, [load])
   const running = !!jobs?.some(live)
+  const [report, setReport] = useState<(Merged & { batch: string }) | null>(null)
+  const batches = [...new Set((jobs ?? []).flatMap(j => (j.batch ? [j.batch] : [])))].map(b => ({ b, jobs: jobs!.filter(j => j.batch === b) })).filter(x => x.jobs.length > 1 && !x.jobs.some(live))
+  const open = async (b: string) => {
+    if (report?.batch === b) { setReport(null); return }
+    setNote(null)
+    const r = await fetch(url + '?report=' + encodeURIComponent(b)).catch(() => null), j = await r?.json().catch(() => null) as { report?: Merged; error?: string } | null
+    if (r?.ok && j?.report) setReport({ ...j.report, batch: b }); else setNote(j?.error ?? 'No connection. The report could not be opened.')
+  }
   useEffect(() => { if (!running) return; const t = setInterval(() => void load(), 5000); return () => clearInterval(t) }, [running, load])
   const start = async () => {
     setBusy(true); setNote(null)
@@ -47,6 +57,19 @@ export default function GoalJobs({ goalId }: { goalId: string }) {
           <div aria-live="polite" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{said(j)}{j.output_id && <> · <Link href={'/dashboard/ask-aria?made=1'} style={{ color: '#7FB897' }}>Open in Made for you</Link></>}</div>
         </li>
       ))}</ul>
+      {batches.map(({ b, jobs: js }) => (
+        <div key={b} style={{ marginTop: 10 }}>
+          <button style={{ ...btn, background: 'transparent', color: 'inherit' }} aria-expanded={report?.batch === b} onClick={() => void open(b)}>{report?.batch === b ? 'Close the report' : `Read these ${js.length} as one report`}</button>
+          {report?.batch === b && <section aria-label={report.title} style={{ marginTop: 10, fontSize: 15, lineHeight: 1.55 }}>
+            <p style={{ margin: 0, fontWeight: 600 }}>{report.finished} of {report.of} jobs are in it.</p>
+            <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>{report.checks.map((c, i) => <li key={i} style={{ overflowWrap: 'anywhere', fontWeight: c.ok ? 400 : 600 }}>{c.says}</li>)}</ul>
+            {report.parts.filter(p => p.text).map(p => <div key={p.title} style={{ marginTop: 16 }}>
+              <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600, overflowWrap: 'anywhere' }}>{p.title}</h4>
+              <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{stripMarkdownToPlainText(p.text!)}</p>
+            </div>)}
+          </section>}
+        </div>
+      ))}
     </div>
   )
 }

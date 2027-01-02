@@ -1,6 +1,9 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { randomUUID } from 'node:crypto'
+import { daysNamed, mergeReport, type Part, type Till } from '@/lib/aria/works/merged-report'
+import { getRevenueSnapshot } from '@/lib/aria/revenue-snapshot'
 import { NextResponse } from 'next/server'
 import { waitUntil } from '@vercel/functions'
 import { z } from 'zod'
@@ -29,9 +32,31 @@ async function goalOf(bid: string, id: string) {
 }
 const COLS = 'id, title, status, steps, progress_step, output_id, error_message, created_at'
 
-async function _GET(_req: Request, ctx: Ctx, { businessId: bid }: BusinessContext) {
+/** M11P4 — the jobs started together, as one report with a check by code. Put together each time it is opened, from what each job saved. */
+async function merged(bid: string, goalId: string, batch: string) {
+  const { data, error } = await supabaseAdmin.from('aria_user_tasks').select(COLS + ', spec').eq('business_id', bid).eq('spec->>goal_id', goalId).eq('spec->>batch', batch).order('created_at').limit(10)
+  if (error) throw new Error(error.message)
+  const jobs = (data ?? []) as unknown as Array<{ id: string; title: string; status: string; error_message: string | null; output_id: string | null; spec: { asked?: string[] } | null }>
+  if (!jobs.length) return null
+  const ids = jobs.flatMap(j => (j.output_id ? [j.output_id] : []))
+  const { data: outs, error: oErr } = ids.length ? await supabaseAdmin.from('aria_task_outputs').select('id, data_snapshot, status_note').eq('business_id', bid).in('id', ids) : { data: [], error: null }
+  if (oErr) throw new Error(oErr.message)
+  const by = new Map((outs ?? []).map(o => [o.id as string, o as { data_snapshot: { text?: unknown } | null; status_note: string | null }]))
+  const parts: Part[] = jobs.map(j => { const o = j.output_id ? by.get(j.output_id) : undefined, t = o?.data_snapshot?.text; return { id: j.id, title: j.title, status: j.status, error: j.error_message, text: typeof t === 'string' ? t : null, note: o?.status_note ?? null } })
+  const till: Till = {}; let read = true
+  try { for (const d of daysNamed(parts)) till[d] = Math.round((await getRevenueSnapshot(bid, d)).revenue * 100) / 100 } catch (e) { read = false; console.error('[goal/jobs] takings not checked:', (e as Error).message) }
+  return mergeReport(jobs[0].spec?.asked ?? [], parts, till, read)
+}
+
+async function _GET(req: Request, ctx: Ctx, { businessId: bid }: BusinessContext) {
   const { id } = await ctx.params
-  const { data, error } = await supabaseAdmin.from('aria_user_tasks').select(COLS).eq('business_id', bid).eq('spec->>goal_id', id).order('created_at', { ascending: false }).limit(20)
+  const batch = new URL(req.url).searchParams.get('report')
+  if (batch) {
+    try { const report = await merged(bid, id, batch); return report ? NextResponse.json({ report }) : NextResponse.json({ error: 'Not found' }, { status: 404 }) } catch (e) {
+      console.error('[goal/jobs] report not put together:', (e as Error).message); return NextResponse.json({ error: 'This report could not be put together just now. Try again.' }, { status: 500 })
+    }
+  }
+  const { data, error } = await supabaseAdmin.from('aria_user_tasks').select(COLS + ', batch:spec->>batch').eq('business_id', bid).eq('spec->>goal_id', id).order('created_at', { ascending: false }).limit(20)
   if (error) { console.error('[goal/jobs] read failed:', error.message); return NextResponse.json({ error: 'This goal’s jobs could not be read.' }, { status: 500 }) }
   return NextResponse.json({ jobs: data ?? [] })
 }
@@ -47,10 +72,10 @@ async function _POST(req: Request, ctx: Ctx, { businessId: bid }: BusinessContex
   if (!goal || goal.status === 'archived') return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const rl = await limit('goal:jobs:' + bid, { requests: 5, window: '10 m', whenDown: 'refuse' })
   if (!rl.ok) return NextResponse.json({ error: 'Several jobs were started just now. Give them a few minutes.' }, { status: 429 })
-  const now = new Date().toISOString()
+  const now = new Date().toISOString(), together = jobs.list.length > 1 ? { batch: randomUUID(), asked: jobs.list.map(j => j.slice(0, 120)) } : {}
   const { data, error } = await supabaseAdmin.from('aria_user_tasks').insert(jobs.list.map(j => ({
     business_id: bid, title: j.slice(0, 120), task_prompt: j, status: 'queued', notify_email: false, created_by: 'owner',
-    spec: { goal_id: goal.id }, steps: [{ label: 'Queued', state: 'pending' }], progress_step: 0, updated_at: now,
+    spec: { goal_id: goal.id, ...together }, steps: [{ label: 'Queued', state: 'pending' }], progress_step: 0, updated_at: now,
   }))).select(COLS)
   if (error || !data?.length) { console.error('[goal/jobs] insert failed:', error?.message); return NextResponse.json({ error: 'The jobs could not be started. Try again.' }, { status: 500 }) }
   for (const t of data) {
