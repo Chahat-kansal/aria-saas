@@ -5,7 +5,7 @@ Eight items. No database change, no model call, nothing sent. Production build n
 | Item | What a person can now do |
 |---|---|
 | MB13 | 30 attack tests on every chat: staff, till, in-store screen, website, text, email and WhatsApp threads. The holes are listed below, all closed. |
-| V2 | Once Aria has read something a stranger wrote, anything she would send out waits for a yes, and the card shows every field that leaves the shop. |
+| V2 | Once Aria has read customer or staff details, a web search cannot carry a name, number or email, and she cannot open a web address she made up. A connected service nobody checked waits for a yes that shows every word. |
 | M146 | System health, "Your records": five checks run every night. Payments add up, no refund above its sale, one open register, points add up, nothing below zero. It tells, it never changes a record. |
 | M11P3, G3 | "Who is doing what" (`/dashboard/agents/now`): Aria, her agents and the team in one list, with one Stop everything button and a report of what had already happened. |
 | V12, C-D7 | Aria interrupts at most 6 times a day; the owner sets the number. An order card closes at the end of the supplier's order day. |
