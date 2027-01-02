@@ -76,7 +76,7 @@ export interface AskAriaContext {
   // INV-COST-1 — real stock valuation (GROUNDING: unknown-cost products excluded from at_cost + counted)
   inventory_value: { at_cost_cents: number; at_retail_cents: number; products_valued: number; products_unknown_cost: number; margin_incomplete: boolean } | null
   // INV-VELOCITY-1 — real velocity from completed sales (top movers, dead stock, ABC counts, cost-honesty flag)
-  inventory_velocity: { scored_at: string | null; top_movers: Array<{ name: string; units_per_day: number; abc_tier: string }>; dead_stock: Array<{ name: string }>; abc_counts: { A: number; B: number; C: number; dead: number }; uncosted_count: number } | null
+  inventory_velocity: { scored_at: string | null; top_movers: Array<{ name: string; units_per_day: number; abc_tier: string }>; dead_stock: Array<{ name: string }>; ran_out: Array<{ name: string }>; abc_counts: { A: number; B: number; C: number; dead: number }; uncosted_count: number } | null
   // INV-PAR-1 — products below their reorder point right now (real, from velocity-derived par)
   inventory_reorder: { below_count: number; review_count: number; top: Array<{ name: string; on_hand: number; reorder_point: number; days_of_cover: number | null; suggested_qty: number }>; never_counted?: number; count_first?: string[]; note?: string | null } | null
   // INV-AGENT-REPLENISH — open ai_generated draft POs for this week + line/spend summary (PROPOSE ONLY)
@@ -617,7 +617,7 @@ export async function buildAskAriaContext(
   let inventoryVelocity: AskAriaContext['inventory_velocity'] = null
   try {
     const vs = await velocitySummary(supabaseAdmin, businessId)
-    inventoryVelocity = { scored_at: vs.scored_at, top_movers: vs.top_movers, dead_stock: vs.dead_stock, abc_counts: vs.counts, uncosted_count: vs.uncosted }
+    inventoryVelocity = { scored_at: vs.scored_at, top_movers: vs.top_movers, dead_stock: vs.dead_stock, ran_out: vs.ran_out, abc_counts: vs.counts, uncosted_count: vs.uncosted }
   } catch (e) { console.error('[business-context] velocity summary failed (non-fatal):', (e as Error).message) }
 
   // INV-PAR-1 — "below reorder point right now" for groundTruth (real, never guessed).

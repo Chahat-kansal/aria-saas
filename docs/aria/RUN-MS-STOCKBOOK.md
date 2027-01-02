@@ -27,7 +27,7 @@ M115, M124, M125, M76, P2 (and M19E), INV-STOCK-BASELINE, M127, M265, M268, M269
 Deliberate breaks: 16 of 16 turn a test red. Till replay 73 of 73 on both tills. Canon rail: no violation. Type check 0. Full suite 10,999 of 10,999. Browser flow (`scripts/phone-pass/stockbook-flow.mjs`) on the pretend shop: every step passes at 384 and 1280, the staff app too. The reports step was run on its own (`--only hour`), because the development server restarts itself for memory in the middle of a long run. At 1280 Aria's figure and its card can sit over a button low on the page; that was there before.
 
 ## Database draft
-`ddl-pack/35_velocity_recent.sql`: a second function that looks at the last 90 days, so a product that stopped selling is seen as dead. Nothing is changed or removed. The code works with and without it.
+Draft 35 was dropped at the join: SALES-SPEED, from another chat, put `sales_speed` live the same evening and does the same job. No database change is left here.
 
 ## Founder decides
 - A big difference on the owner's own FIRST count still waits for approval, one by one (the locked counting rule). For a first count that can be many. Should the owner's first count be applied straight away?

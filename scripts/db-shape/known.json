@@ -93,12 +93,6 @@
    "why": "A sign-in rule: admin cannot exist in this table, so listing it lets nobody in. Left as it was."
   },
   {
-   "file": "src/lib/inventory/velocity.ts",
-   "fault": "velocity_aggregate_recent rpc FUNCTION missing",
-   "since": "2027-01-02",
-   "why": "M115: docs/aria/ddl-pack/35_velocity_recent.sql is a draft. When the function is not there its error is expected and the older velocity_aggregate is used. Take this line out once it is applied."
-  },
-  {
    "file": "src/lib/pos/create-sale.ts",
    "fault": "write_sale_together rpc FUNCTION missing",
    "since": "2027-01-02",

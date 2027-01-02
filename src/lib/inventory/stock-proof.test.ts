@@ -29,8 +29,7 @@ function from(table: string) {
 }
 const sb = { from, rpc: async (fn: string, a: Row) => {
   if (db.fail === fn) return { data: null, error: { message: 'boom' } }
-  if (fn === 'velocity_aggregate_recent') return { data: null, error: { message: 'not in this database yet (draft 35)' } }
-  if (fn === 'velocity_aggregate') return { data: db.agg, error: null }
+  if (fn === 'sales_speed') return { data: db.agg, error: null }
   const row = db.t[a.p_table].find(r => r.id === a.p_id)!; row[a.p_column] = Math.max(0, row[a.p_column] + (fn === 'decrement_numeric' ? -1 : 1) * a.p_amount); return { data: row[a.p_column], error: null }
 } } as any
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => from(t), rpc: (f: string, a: Row) => sb.rpc(f, a) } }))
@@ -39,7 +38,7 @@ vi.mock('@/lib/inventory/resolve-cost', () => ({ resolveCostBatch: async () => n
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
 
 import { abcClass, computeVelocity, readPersistedVelocity, velocitySummary } from './velocity'
-import { OWNER_PAR, computePar } from './par-levels'
+import { OWNER_PAR, computePar, computeParReadonly } from './par-levels'
 import { computeAvT } from './avt'
 import { logWaste, wasteGroundTruth, wasteTodaySummary } from './waste'
 
@@ -74,14 +73,38 @@ describe('how fast things sell', () => {
   it('not being able to look is an error, and no level is written', async () => {
     selling(); db.fail = 'product_performance_scores'; db.t.pos_products[0].reorder_point = 9
     await expect(computePar(sb, B)).rejects.toThrow('could not be read'); await expect(velocitySummary(sb, B)).rejects.toThrow(); expect(db.t.pos_products[0].reorder_point).toBe(9)
-    db.fail = 'velocity_aggregate'; await expect(computeVelocity(sb, B)).rejects.toThrow('could not be added up')
+    db.fail = 'sales_speed'; await expect(computeVelocity(sb, B)).rejects.toThrow('could not be added up')
   })
   it('the one best seller is an A, however much of the sales it is', async () => {
-    const line = (product_id: string, revenue: number) => ({ product_id, product_name: product_id, units: 10, this_half: 5, base_half: 5, revenue, win_start: '2026-12-01T00:00:00Z', win_end: '2026-12-10T00:00:00Z' })
+    const line = (product_id: string, revenue: number) => ({ product_id, product_name: product_id, units: 10, this_half: 5, base_half: 5, revenue, first_sale: '2026-12-01T00:00:00Z', added: null, win_start: '2026-12-01T00:00:00Z', win_end: '2026-12-10T00:00:00Z' })
     db.agg = [line('coffee', 970), line('tea', 20), line('gum', 10)]; db.t.pos_products = [{ id: 'coffee', name: 'Coffee', price: 5 }]; cost.coffee = 2
     const v = await computeVelocity(sb, B), tier = (id: string) => v.rows.find(r => r.product_id === id)!
     expect(['coffee', 'tea', 'gum'].map(i => tier(i).abc_tier)).toEqual(['A', 'C', 'C']); expect(tier('coffee')).toMatchObject({ units_per_day: 1, margin_pct: 60 }); expect(tier('tea').margin_pct).toBeNull()
     expect([0, 0.79, 0.8, 0.949, 0.95].map(abcClass)).toEqual(['A', 'A', 'B', 'B', 'C'])
+  })
+  // SALES-SPEED
+  const WS = '2026-11-01T00:00:00Z', WE = '2026-12-27T00:00:00Z'
+  const sold = (product_id: string, units: number, this_half: number, first_sale: string | null, added = '2026-01-01T00:00:00Z') => ({ product_id, product_name: product_id, units, this_half, base_half: units - this_half, revenue: units * 5, first_sale, added, win_start: WS, win_end: WE })
+  it('measured over eight weeks: what stopped is dead, what never sold is listed, what is new is neither', async () => {
+    db.agg = [sold('steady', 56, 28, '2026-02-01T00:00:00Z'), sold('stopped', 0, 0, '2026-02-01T00:00:00Z'), sold('never', 0, 0, null), sold('fresh', 0, 0, null, '2026-12-20T00:00:00Z'), sold('launched', 14, 14, '2026-12-14T00:00:00Z'), sold('today', 10, 10, '2026-12-27T00:00:00Z')]
+    const v = await computeVelocity(sb, B), row = (id: string) => v.rows.find(r => r.product_id === id)
+    expect(v.window).toEqual({ start: '2026-11-01', end: '2026-12-27', days: 56 })
+    expect(row('steady')).toMatchObject({ units_per_day: 1, velocity_vs_avg: 1, days: 56 }); expect(row('stopped')!.abc_tier).toBe('dead'); expect(row('never')!.abc_tier).toBe('dead'); expect(row('fresh')).toBeUndefined()
+    expect(row('launched')).toMatchObject({ units_per_day: 1, days: 14, velocity_vs_avg: null }); expect(row('today')).toMatchObject({ units_per_day: 1.43, days: 7 })
+  })
+  it('two against one is not a trend', async () => {
+    db.agg = [sold('slow', 3, 2, '2026-02-01T00:00:00Z')]; expect((await computeVelocity(sb, B)).rows[0].velocity_vs_avg).toBeNull()
+  })
+  const stopped = (items_on_hand: number) => { selling(); db.t.product_performance_scores = [{ ...nightly, period_hours: 1344, units_sold_this_period: 0, units_sold_baseline_same_period: 0, abc_tier: 'dead' }]; Object.assign(db.t.pos_products[0], { reorder_point: 8, target_stock: 20, reorder_qty: 12 }); db.t.pos_outlet_inventory[0].items_on_hand = items_on_hand }
+  it('what ran out keeps its level and stays on the reorder list; Aria does not call it dead', async () => {
+    stopped(0); const r = await computePar(sb, B)
+    expect(r.rows[0]).toMatchObject({ below_reorder: true, suggested_qty: 20, review: false }); expect(db.t.pos_products[0].reorder_point).toBe(8)
+    expect((await computeParReadonly(sb, B)).rows[0]).toMatchObject({ below_reorder: true, suggested_qty: 20 })
+    const s = await velocitySummary(sb, B); expect([s.dead_stock, s.ran_out, s.top_movers]).toEqual([[], [{ name: 'Apple Juice' }], []])
+  })
+  it('what sits on the shelf unsold is dead and is not reordered', async () => {
+    stopped(5); expect((await computePar(sb, B)).rows[0]).toMatchObject({ below_reorder: false, review: true }); expect(db.t.pos_products[0].reorder_point).toBe(0)
+    expect((await velocitySummary(sb, B)).dead_stock).toEqual([{ name: 'Apple Juice' }])
   })
 })
 
@@ -142,13 +165,3 @@ describe('waste', () => {
   })
 })
 
-describe('sales speed over the last 90 days (database draft 35)', () => {
-  it('uses the newer function when the database has it, and the old one when it does not', async () => {
-    const row = (units: number) => ({ product_id: 'coffee', product_name: 'Coffee', units, this_half: units, base_half: 0, revenue: units * 5, win_start: '2026-12-01T00:00:00Z', win_end: '2026-12-10T00:00:00Z' })
-    db.t.pos_products = [{ id: 'coffee', name: 'Coffee', price: 5 }]; db.agg = [row(100)]
-    expect((await computeVelocity(sb, B)).rows[0].units_window).toBe(100)
-    db.agg = []; const rpc = sb.rpc.bind(sb)
-    const withDraft = { from: sb.from.bind(sb), rpc: (fn: string, a: never) => (fn === 'velocity_aggregate_recent' ? Promise.resolve({ data: [row(0)], error: null }) : rpc(fn, a)) }
-    expect((await computeVelocity(withDraft as never, B)).rows[0].abc_tier).toBe('dead') // it stopped selling, and now that shows
-  })
-})
