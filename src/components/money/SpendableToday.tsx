@@ -30,6 +30,7 @@ export function SpendableToday({ businessId }: { businessId: string }) {
       <div style={{ ...row, fontWeight: 700, fontSize: 15 }}><span>Left to spend</span><span style={fig}>{s.amount === null ? 'Not known' : dollars(s.amount)}</span></div>
       <p style={{ fontSize: 13, color: dim, margin: '8px 0 0' }}>Not in this figure: {d.working.missing.join('; ')}.</p>
       {d.cash?.from !== 'bank' && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 16px' }}><Link href="/dashboard/integrations#bank" style={linkStyle}>Connect your bank</Link>{d.can_edit && <TypedFigure businessId={businessId} field="cash" label={d.cash ? 'Update the balance' : 'Type your balance'} unit="dollars in the bank today" onSaved={r.reload} />}</div>}
+      {d.can_edit && <div><a href={'/print/lender-pack?business_id=' + encodeURIComponent(businessId)} target="_blank" rel="noreferrer" style={linkStyle}>Figures for a bank or lender, to print</a></div>}
     </section>
   )
 }

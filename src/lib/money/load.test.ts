@@ -104,3 +104,23 @@ describe('the reads behind Made today', () => {
     expect(readFileSync('src/app/api/money/today/route.ts', 'utf8')).toContain("from '@/lib/money/load'")
   })
 })
+
+describe('M110 the lender pack', () => {
+  const jan = new Date('2027-01-05T04:00:00Z')
+  it('whole months only, this month left out', async () => {
+    const { wholeMonths } = await import('./lender-pack'); expect(wholeMonths('2027-01-05', 2)).toEqual([{ month: '2026-11', label: 'November 2026', from: '2026-11-01', to: '2026-11-30' }, { month: '2026-12', label: 'December 2026', from: '2026-12-01', to: '2026-12-31' }])
+  })
+  it('adds up from the records, and names what is not there', async () => {
+    const { loadLenderPack } = await import('./lender-pack')
+    h.t.supplier_invoices = [{ id: 'x', business_id: B, supplier_name: 'Milk Co', total: 110, gst_amount: 10, invoice_date: '2026-12-05', due_date: '2026-12-20', status: 'pending' }, { id: 'w', business_id: B, supplier_name: 'Void Co', total: 900, gst_amount: 1, invoice_date: '2026-12-05', status: 'void' }, { id: 'z', business_id: B, supplier_name: 'Egg Co', total: 30, gst_amount: null, invoice_date: '2026-12-06', due_date: null, status: 'pending' }]
+    h.t.business_expenses = [{ id: 'e', business_id: B, label: 'Rent', amount: 3100 }, { id: 'f', business_id: B, label: 'Milk Co', amount: 110, expense_date: '2026-12-05', supplier_invoice_id: 'x' }, { id: 'g', business_id: B, label: 'Plumber', amount: 300, expense_date: '2026-12-02' }]
+    const p = await loadLenderPack(B, 3, jan), dec = p.months[2]
+    expect(p.months.map(m => m.label)).toEqual(['October 2026', 'November 2026', 'December 2026'])
+    expect(dec).toMatchObject({ sales: 385, refunds: 55, gst: 30, net: 300, transactions: 3, bills: 140, expenses: 300, wages: null })
+    expect(p.quarters).toEqual([{ label: 'Q2 FY2027', gst_on_sales: 30, gst_unknown: 0, gst_on_bills: 10, bills_no_gst: 1, bas: 'Not marked as lodged in Aria', whole: true }])
+    expect(p.bills).toMatchObject({ total: 140, late: 110, no_date: 1 }); expect(p.cash).toBeNull()
+    const gaps = p.gaps.join(' '); for (const g of ['October 2026, November 2026', 'No approved pay runs', 'bank balance is not known', '1 supplier bill has no GST', 'No ABN']) expect(gaps).toContain(g)
+  })
+  it('a failed read makes no pack at all', async () => { const { loadLenderPack } = await import('./lender-pack'); h.fail = 'payroll_runs'; await expect(loadLenderPack(B, 3, jan)).rejects.toThrow('payroll_runs read failed') })
+  it('only the owner may make it', () => { expect(readFileSync('src/app/api/money/lender-pack/route.ts', 'utf8')).toContain('requireOwner(await resolveMembership') })
+})
