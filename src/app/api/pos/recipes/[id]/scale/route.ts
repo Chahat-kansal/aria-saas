@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { lineUnitCost, portionsOf, recipeCost } from '@/lib/inventory/recipe-cost'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
@@ -18,7 +19,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: recipe } = await supabase.from('recipes').select('id, business_id, yield_qty').eq('id', params.id).maybeSingle()
+  const { data: recipe } = await supabase.from('recipes').select('id, business_id, serves, yield_qty, yield_unit').eq('id', params.id).maybeSingle()
   if (!recipe) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', recipe.business_id).eq('user_id', user.id).maybeSingle()
@@ -29,12 +30,12 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const { servings } = parsed.data
   if (!servings || servings <= 0) return NextResponse.json({ error: 'servings must be > 0' }, { status: 400 })
 
-  const originalYield = recipe.yield_qty ? Number(recipe.yield_qty) : 1
+  const originalYield = portionsOf(recipe) // a recipe that serves 4 was scaled as if it served 1
   const factor = servings / originalYield
 
   const { data: ingredients } = await supabaseAdmin
     .from('recipe_ingredients')
-    .select('id, ingredient_name, quantity, unit, cost_per_unit, wastage_pct')
+    .select('id, ingredient_name, quantity, unit, cost_per_unit, cost_cents, wastage_pct')
     .eq('recipe_id', params.id)
 
   if (!ingredients || ingredients.length === 0) {
@@ -43,7 +44,7 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
 
   const scaled = ingredients.map(ing => {
     const newQty = Number(ing.quantity) * factor
-    const cpu = ing.cost_per_unit != null ? Number(ing.cost_per_unit) : null
+    const cpu = lineUnitCost(ing)
     const wastage = ing.wastage_pct != null ? Number(ing.wastage_pct) : 0
     const effectiveCpu = cpu != null ? cpu * (1 + wastage / 100) : null
     return {
@@ -58,15 +59,15 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
     }
   })
 
-  const totalCost = scaled.reduce((s, i) => s + (i.line_cost ?? 0), 0)
-  const costPerServing = servings > 0 ? totalCost / servings : null
+  const { total_cost: totalCost, cost_per_serving: costPerServing, missing_costs } = recipeCost({ lines: scaled, portions: servings })
 
   return NextResponse.json({
     original_yield: originalYield,
     scaled_servings: servings,
     scale_factor: factor,
     ingredients: scaled,
-    total_cost: Math.round(totalCost * 10000) / 10000,
+    total_cost: totalCost != null ? Math.round(totalCost * 10000) / 10000 : null,
+    missing_costs,
     cost_per_serving: costPerServing != null ? Math.round(costPerServing * 10000) / 10000 : null,
   })
 }

@@ -2,6 +2,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { withCost } from '@/lib/inventory/recipe-cost';
+import { pricesFor } from '@/lib/inventory/recipe-cost-store';
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
@@ -18,8 +20,6 @@ const MenuOptimisationBody = z.object({
   businessId: z.unknown(),
 }).passthrough();
 
-interface RecipeRow { id: string; name: string; cost_per_serve: number | null; menu_price: number | null; margin_percent: number | null; linked_product_id: string | null; }
-
 // MS13 PHASE 2 — TENANT RESOLVED SERVER-SIDE (pre-authorised fix). body.business_id rejected.
 async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: BusinessContext) {
   const parsed = await validateOptionalBody(req, MenuOptimisationBody);
@@ -32,10 +32,13 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: Busi
 
   const { data: recipes } = await supabase
     .from('recipes')
-    .select('id,name,cost_per_serve,menu_price,margin_percent,linked_product_id')
-    .eq('business_id', business_id);
+    .select('id,name,serves,yield_qty,yield_unit,total_cost,cost_cents,menu_price,sell_price_cents,product_id,linked_product_id,recipe_ingredients(ingredient_name,quantity,cost_per_unit,cost_cents,wastage_pct)')
+    .eq('business_id', business_id).eq('is_active', true).is('deleted_at', null);
 
-  const list = (recipes ?? []) as RecipeRow[];
+  // RECIPE-COST — a recipe with an unknown cost was sorted as a 0% margin, or by an old saved one. It is left out, and named.
+  const priceOf = await pricesFor(business_id, recipes ?? []);
+  const costed = (recipes ?? []).map(r => withCost(r, priceOf(r)));
+  const list = costed.filter(r => r.margin !== null), uncosted = costed.filter(r => r.margin === null).map(r => r.name as string);
 
   // Pull sales velocity per product over last 28 days
   const since = new Date(Date.now() - 28 * 86400000).toISOString();
@@ -44,7 +47,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: Busi
   const { data: sales } = await allRows(supabase
     .from('pos_sale_items')
     .select('product_id, quantity, pos_sales!inner(business_id, created_at)')
-    .eq('pos_sales.business_id', business_id)
+    .eq('pos_sales.business_id', business_id).eq('pos_sales.status', 'completed')
     .gte('pos_sales.created_at', since).order('id'));
 
   const velocity: Record<string, number> = {};
@@ -56,7 +59,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: Busi
   const analysis = list.map(r => {
     const sold = r.linked_product_id ? velocity[r.linked_product_id] ?? 0 : 0;
     const weekly = sold / 4;
-    const margin = r.margin_percent ?? 0;
+    const margin = r.margin as number;
     let quadrant: 'star' | 'gem' | 'workhorse' | 'review';
     if (margin >= 60 && weekly >= 20) quadrant = 'star';
     else if (margin >= 60 && weekly < 20) quadrant = 'gem';
@@ -95,7 +98,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, businessId }: Busi
     } catch (e) { console.error('[non-fatal]', e) }
   })());
 
-  return NextResponse.json({ analysis, insight });
+  return NextResponse.json({ analysis, insight, uncosted });
 }
 
 export const POST = withBusinessContext('aria/menu-optimisation', _POST);
