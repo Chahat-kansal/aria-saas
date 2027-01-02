@@ -8,7 +8,9 @@ import { customerPageMetadata } from '@/lib/public/metadata'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { loadPublicOrdering } from '@/lib/ordering/public-ordering'
-import { shownStatus } from '@/lib/products/availability'
+import { isSoldOut, isStockTracked, shownStatus } from '@/lib/products/availability'
+import { stockAnswer } from '@/lib/public/answers'
+import { stockProof } from '@/lib/public/answers-store'
 import { optionCents } from '@/lib/pos/option-price'
 import { loadApp, outOn } from '@/lib/cx/app-settings'
 import { businessToday } from '@/lib/date-au'
@@ -181,10 +183,17 @@ export default async function ItemDetailPage({ params, searchParams }: { params:
     console.error('[item] options could not be read:', (e as Error).message)
   }
 
+  // M282 — in, out or ask, and how lately it was checked. The count itself stays here: it used to go to the browser with the item.
+  const { stock_quantity, track_stock, track_inventory, ...bare } = shown as Product & { stock_quantity?: number | null; track_stock?: boolean | null; track_inventory?: boolean | null }
+  const status = shownStatus(product, (await loadPublicOrdering(bid)).enabled)
+  const counted = isStockTracked({ track_stock, track_inventory }) && stock_quantity != null && !isSoldOut({ status })
+  const stock = counted ? stockAnswer({ stock: stock_quantity, proof: (await stockProof(bid, [id])).get(id) ?? null }, new Date(), biz?.timezone as string | null).says : null
+
   return (
     <ItemDetailClient
       slug={slug}
-      product={{ ...shown, status: shownStatus(product, (await loadPublicOrdering(bid)).enabled) }}
+      stock={stock}
+      product={{ ...bare, status } as Product}
       modifierGroups={modifierGroups}
       notes={app.notes[id] ?? {}}
     />

@@ -72,6 +72,8 @@ const INTENDED: Record<string, (old: { url: string; init: RequestInit }, vars: V
   // POS-2: a layby has its own id (pressed twice is one) and says how the deposit was paid.
   createLayby: (o) => ({ ...o, init: { ...o.init, body: JSON.stringify({ id: 'lay1', deposit_method: 'cash', ...JSON.parse(String(o.init.body)) }) } }),
   redeemLoyalty: (o, v) => ({ ...o, init: { ...o.init, body: JSON.stringify({ ...JSON.parse(String(o.init.body)), rule_id: (v.capturedPendingRedemption as { rule_id: string | null }).rule_id }) } }),
+  // MB13 — who is signed in at the till goes with the question, so their own permission decides what is read.
+  askAria: (o, v) => ({ ...o, init: { ...o.init, body: JSON.stringify({ ...JSON.parse(String(o.init.body)), pos_user_id: v.posUserId }) } }),
   emailReceipt: (o, v) => ({ ...o, init: { ...o.init, body: JSON.stringify({ ...JSON.parse(String(o.init.body)), email: v.email }) } }),
 };
 
@@ -82,7 +84,7 @@ const evaluate = (src: string, scope: object) => new Function('$scope', `with ($
 type Vars = Record<string, unknown>;
 const full: Vars = {
   endpoint: '/api/staff/timesheets/clock-in', clockMode: 'in', clockPin: '4821',
-  ids: 'p1,p2', q: 'jo & co', businessId: 'b1', code: '93/0 1', productId: 'p7', p: { id: 'p8' }, msg: 'hi "there"',
+  ids: 'p1,p2', q: 'jo & co', businessId: 'b1', posUserId: 'pu1', code: '93/0 1', productId: 'p7', p: { id: 'p8' }, msg: 'hi "there"',
   sendable: [{ ref: 'r1', total: 5 }], cart: [{ product: { id: 'p1', name: 'Flat White' }, label: 'Large', qty: 2, unitPrice: 5.5, name: 'n', price: 3 }, { product: { id: 'p2', name: 'Muffin' }, qty: 1, unitPrice: 6 }],
   selectedItems: [{ product_id: 'p1', product_name: 'Flat White', quantity: 2, unit_price: 5, tax_rate: 0, line_total: 10 }, { product_id: null, product_name: 'x', quantity: -1, unit_price: 1 }],
   sale: { id: 'old1' }, refundSale: { id: 's1', sale_number: 'S-1', payment_method: 'cash' }, grossRefund: 11, refundTotal: 9.9, proratedDiscount: 1.1,
@@ -97,7 +99,7 @@ const full: Vars = {
 };
 /** The other branch of every `??`, `||`, `?.` and ternary in those expressions. */
 const sparse: Vars = {
-  ...full, clockMode: 'out', endpoint: '/api/staff/timesheets/clock-out', businessId: null, label: undefined, customer: { id: undefined, email: '' },
+  ...full, posUserId: null, clockMode: 'out', endpoint: '/api/staff/timesheets/clock-out', businessId: null, label: undefined, customer: { id: undefined, email: '' },
   sale: { id: 'old2' }, refundSale: { id: 's1' }, registerSession: { id: undefined }, laybyDueDate: '', laybyNotes: '', openingFloat: '', activeOutletId: null, closingFloat: 'x',
   capturedOutletId: null, capturedCustomerDetails: null, capturedPendingRedemption: { points_delta: 0, stamps_delta: -10, reward_redeemed: undefined, rule_id: null },
   missedQty: '', missedNote: '', priceOverride: { line: { product: { id: 'p1', name: 'Flat White' }, unitPrice: 5, original_unit_price: 4 } }, idConfirmed: false, cart: [],

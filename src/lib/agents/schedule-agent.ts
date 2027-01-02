@@ -8,6 +8,7 @@ import { loadAuto } from '@/lib/staff/auto-roster-store';
 import { setBuildOpenings } from '@/lib/staff/build-openings';
 import { draftRosterWeek, RosterDraftError } from '@/lib/staff/scheduler-load';
 import { readWeek, saveWeek } from '@/lib/staff/roster-store';
+import { proposalChecks } from '@/lib/staff/roster-check-load';
 
 /**
  * The nightly schedule agent: drafts NEXT week's roster for the owner to look at. It never publishes.
@@ -66,15 +67,16 @@ export class ScheduleAgent extends BaseAgent {
       const { data: outlet } = await this.supabase.from('pos_outlets').select('name').eq('id', draft.outlet_id).maybeSingle();
       const openDays = draft.days.filter(d => d.status === 'open');
       const covered = openDays.filter(d => !draft.gaps.some(g => g.date === d.date)).length;
+      const check = await proposalChecks(business_id, weekStart, draft.shifts, draft.outlet_id);   // MB12
       const decision: AgentDecisionInput = {
         business_id, agent_type: 'schedule',
         decision_data: {
           outlet_id: draft.outlet_id, outlet_name: (outlet as { name?: string } | null)?.name ?? null,
           week_start: weekStart, shift_count: draft.shifts.length, total_hours: draft.total_hours,
           total_cost_cents: draft.total_cost_cents, unknown_cost_shifts: draft.unknown_cost_shifts,
-          coverage_gaps: draft.gaps, warnings: draft.warnings, basis: draft.basis,
+          coverage_gaps: draft.gaps, warnings: [...draft.warnings, ...check.found], award_check: check.line, basis: draft.basis,
         },
-        reasoning: [draft.reasoning, ...draft.warnings].join(' '),
+        reasoning: [draft.reasoning, ...draft.warnings, check.line].join(' '),
         // Measured, not a feeling: the share of open days with every hour covered.
         confidence_score: openDays.length ? +(covered / openDays.length).toFixed(2) : 0,
         // A roster has no known dollar impact. It used to claim the week's whole takings as "protected".

@@ -41,12 +41,12 @@ export async function saveWidgetTurn(args: {
   businessId: string
   conversationId: string | null
   visitorId: string | null | undefined
-  turn: Array<{ role: 'user' | 'assistant'; content: string; by?: InboxMessage['by'] }>
+  turn: Array<{ role: 'user' | 'assistant'; content: string; by?: InboxMessage['by']; booking?: InboxMessage['booking'] }>
   legacyHistory?: Array<{ role: string; content: string }>
   contact?: { visitor_name?: string | null; visitor_phone?: string | null; visitor_email?: string | null; booking_id?: string | null }
 }): Promise<string | null> {
   const now = new Date().toISOString()
-  const msgs: InboxMessage[] = args.turn.map(t => ({ id: randomUUID(), role: t.role, content: t.content, timestamp: now, channel: 'web', by: t.by ?? (t.role === 'user' ? 'customer' : 'aria') }))
+  const msgs: InboxMessage[] = args.turn.map(t => ({ id: randomUUID(), role: t.role, content: t.content, timestamp: now, channel: 'web', by: t.by ?? (t.role === 'user' ? 'customer' : 'aria'), ...(t.booking !== undefined ? { booking: t.booking } : {}) }))
   let convId = args.conversationId
   if (!convId) {
     const seed = (args.legacyHistory ?? []).filter(m => m.role === 'user' || m.role === 'assistant').slice(-20)
@@ -78,6 +78,11 @@ export async function saveWidgetTurn(args: {
     await pingInbox(args.businessId, convId)
   }
   return convId
+}
+
+/** V8 — the stored thread itself, for what was agreed so far in a booking. */
+export async function storedThread(businessId: string, conversationId: string | null): Promise<InboxMessage[]> {
+  return conversationId ? (await getThread(businessId, conversationId))?.messages ?? [] : []
 }
 
 /** The model's history for a stored thread: what the visitor actually saw (staff replies included, notes never). */

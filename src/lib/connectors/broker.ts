@@ -40,6 +40,8 @@ export interface BrokerCall {
   userId?: string | null
   /** owner_approved only: the decision being carried out. */
   decisionId?: string | null
+  /** V2 — customer details were read earlier in this run. A service Aria has not checked then waits for the owner's yes. */
+  personalRead?: boolean
   fetchImpl?: typeof fetch
 }
 
@@ -95,6 +97,13 @@ export function proposalTitle(r: Pick<ResolvedTool, 'tool' | 'label'>, input: Re
   return r.tool.access === 'write' ? `${r.label}: ${r.tool.label}` : `Let Aria ${r.tool.label.toLowerCase()} (${r.label})`
 }
 
+/** V2 — a yes is only a yes to what was shown: every field that goes, in full. */
+export function whatGoes(label: string, input: Record<string, unknown>): string {
+  const lines = Object.entries(input).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${(k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ')}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
+  return lines.length ? `What goes to ${label}:\n${lines.join('\n')}` : `Nothing of yours goes to ${label}.`
+}
+
 function fingerprint(tool: string, input: Record<string, unknown>): string {
   return createHash('sha256').update(tool + '\n' + JSON.stringify(input)).digest('hex').slice(0, 32)
 }
@@ -148,7 +157,7 @@ export async function brokerCall(c: BrokerCall): Promise<BrokerResult> {
     }
   }
 
-  if (c.via !== 'owner_approved' && (r.tool.access === 'write' || mode === 'ask')) {
+  if (c.via !== 'owner_approved' && (r.tool.access === 'write' || mode === 'ask' || (c.personalRead === true && r.def.trust === 'external_unverified' && Object.keys(input).length > 0))) {
     const title = proposalTitle(r, input)
     const fp = fingerprint(c.tool, input)
     const kind = r.tool.access === 'write' ? 'connector_write' : 'connector_read'
@@ -158,7 +167,7 @@ export async function brokerCall(c: BrokerCall): Promise<BrokerResult> {
     if (dupeErr) console.error('[connectors] duplicate check failed:', dupeErr.message)
     const decisionId = (dupe?.id as string | undefined) ?? await createDecision({
       business_id: c.businessId, domain: r.tool.domain ?? 'growth', kind, title,
-      subtitle: `${r.label} · ${r.tool.access === 'write' ? 'Nothing is sent or changed until you approve.' : 'Aria will only read this once you approve.'}`,
+      subtitle: `${r.label} · ${r.tool.access === 'write' ? 'Nothing is sent or changed until you approve.' : 'Aria will only read this once you approve.'}\n${whatGoes(r.label, input)}`,
       payload: { connector_tool: c.tool, integration_key: r.integrationKey, connector: r.def.key, input, via: c.via, fingerprint: fp },
       requires_stepup: false, priority: 'routine', category: 'connector', action_type: kind, agent_type: 'connector_broker',
       triggered_by: c.via === 'mcp' ? 'aria_mcp_server' : 'ask_aria', actor: 'aria',

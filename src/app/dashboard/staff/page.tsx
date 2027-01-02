@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { WhosIn } from '@/components/staff/WhosIn'
 import { NeedsYou } from '@/components/staff/NeedsYou'
+import CasualPattern from '@/components/staff/CasualPattern'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { useRouter } from 'next/navigation'
 import { AriaSays } from '@/components/dashboard/AriaSays'
@@ -123,6 +124,7 @@ export default function StaffPage() {
       <div style={{ maxWidth: 1000 }}>
       <AriaSays businessId={business?.id ?? null} page="staff" />
       {bid && <NeedsYou venue={business?.name ?? ''} besideWhosIn />}
+      {bid && <CasualPattern />}
       {bid && <ClockWidget bid={bid} />}
       </div>
     </div>

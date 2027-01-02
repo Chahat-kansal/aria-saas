@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { validateBody, zNumeric, validateQuery } from '@/lib/api/validate'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { freshness, related, toCheck, type FadingMemory } from '@/lib/aria/memory/fade'
+import { originsOf } from '@/lib/aria/rule-origin'
 import { embeddingColumns } from '@/lib/aria/memory/semantic'
 import { classifySensitivity } from '@/lib/aria/memory/write-gate'
 
@@ -69,7 +70,10 @@ async function _GET(_req: Request) {
 
   // M35 — the few worth asking about, and which memories are about the same thing. Worked out here; nothing is stored or removed.
   const list = (memories ?? []) as Array<FadingMemory & { id: string }>, now = Date.now()
-  return NextResponse.json({ check: toCheck(list, now).map(m => m.id), related: related(list.slice(0, 400)), quiet: list.filter(m => freshness(m, now) <= 0.5).map(m => m.id), memories: memories ?? [], paused: pErr ? null : (paused ?? []), ...(mErr ? { read_error: true } : {}) })
+  // S1-2 — where each house rule came from. Extra: the list is complete without it.
+  const rules = ((memories ?? []) as Array<{ id: string; kind?: string }>).filter(m => m.kind === 'house_rule').map(m => m.id)
+  const origins = rules.length ? await originsOf(bid, rules, user.id).catch((e: Error) => { console.error('[memory/get]', e.message); return {} }) : {}
+  return NextResponse.json({ origins, check: toCheck(list, now).map(m => m.id), related: related(list.slice(0, 400)), quiet: list.filter(m => freshness(m, now) <= 0.5).map(m => m.id), memories: memories ?? [], paused: pErr ? null : (paused ?? []), ...(mErr ? { read_error: true } : {}) })
 }
 
 async function _DELETE(req: Request) {

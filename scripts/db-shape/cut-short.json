@@ -94,6 +94,11 @@
   "since": "2026-12-24",
   "why": "A queue: resumes after the last one it handled."
  },
+ "src/lib/ops/invariants.ts": {
+  "reads": 1,
+  "since": "2027-01-02",
+  "why": "The last day and a half is read whole. Older sales are read a slice a night, from where last night stopped."
+ },
  "src/lib/pos/create-sale.ts": {
   "reads": 1,
   "since": "2026-12-24",

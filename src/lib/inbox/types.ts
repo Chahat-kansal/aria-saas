@@ -25,6 +25,8 @@ export interface InboxMedia { url: string; type: string; name?: string }
 
 /** One message inside widget_conversations.messages. `role`/`content`/`timestamp` are the widget's own keys. */
 export interface InboxMessage {
+  /** V8 — a booking being made by talking, as far as it has got. Present only on what Aria said about it. null = it is over. */
+  booking?: import('@/lib/booking/spoken-booking').Talk | null
   id?: string
   role: MessageRole
   content: string

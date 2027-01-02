@@ -112,7 +112,7 @@ export default function InventoryVelocityPanel() {
       {/* DEAD-STOCK CALLOUT (real action list) */}
       {dead.length > 0 && (
         <div style={{ padding: 16, borderRadius: 14, background: C.red + '10', border: `1px solid ${C.red}40` }}>
-          <p style={{ fontSize: 13, fontWeight: 700, color: C.red, marginBottom: 8 }}>💀 {dead.length} dead — no sales in the last {data.window.days} days</p>
+          <p style={{ fontSize: 13, fontWeight: 700, color: C.red, marginBottom: 8 }}>💀 {dead.length} dead — no sales {fmtDate(data.window.start)} – {fmtDate(data.window.end)}</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {dead.slice(0, 30).map(d => (
               <span key={d.product_id} style={{ fontSize: 12, color: C.text, padding: '4px 10px', borderRadius: 8, background: C.surface2, border: '1px solid ' + C.border }}>{d.name}</span>

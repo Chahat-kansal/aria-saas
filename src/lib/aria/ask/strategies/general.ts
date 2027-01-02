@@ -17,6 +17,7 @@ import { makeTurnResult } from '../pipeline/types'
 import type { StrategyFn } from '../pipeline/run-turn'
 import { callModel } from '@/lib/ai/gateway'
 import { ARIA_POS_TOOLS, executePOSTool } from '@/lib/aria-tools'
+import { RunTaint } from '@/lib/aria/taint'
 import { assembleAriaPrompt } from '@/lib/aria/prompt/assemble'
 import { talkStyleFact } from '@/lib/aria/talk-style'
 import { turnGoalFact } from '@/lib/aria/goals/goals'
@@ -95,6 +96,11 @@ export const generalStrategy: StrategyFn = async ({ input, understanding, ground
     // the model through unchanged and delegates to the same provider entry point this called
     // directly a moment ago. What changes is that businessId is now REQUIRED at the boundary,
     // so this call cannot become one of the unlogged ones.
+    // V2 — this lane reads no records, but the chat before it may have.
+    const taint = new RunTaint({
+      ownerText: [message, ...generalPrior.filter(m => m.role === 'user').map(m => String(m.content))].join('\n'),
+      context: generalPrior.filter(m => m.role === 'assistant').map(m => String(m.content)).join('\n'),
+    })
     const generalResult = await callModel({
       model: 'haiku',
       // PARITY-2A P4 — the owner's answer length, one fact line; '' (no change) when Normal.
@@ -102,7 +108,13 @@ export const generalStrategy: StrategyFn = async ({ input, understanding, ground
       userPrompt: message,
       priorMessages: generalPrior,
       tools: generalTools,
-      executeTool: (name, input) => executePOSTool(name, input, bid),
+      executeTool: async (name, input) => {
+        const leaving = taint.check(name, input)
+        if (leaving) return leaving
+        const out = await executePOSTool(name, input, bid)
+        taint.note(name, input, out)
+        return out
+      },
       maxTokens: 2000,
       maxIterations: 3,
       timeoutMs: 30_000,
