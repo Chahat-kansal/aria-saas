@@ -10,6 +10,7 @@ import Papa from 'papaparse'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateForm, zFormFile, zFormText } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 B6 — the multipart fields this route reads. Unknown fields are kept.
 const RouteForm = z.object({ action: zFormText.optional(), file: zFormFile.optional(), headers: zFormText.optional(), mapping: zFormText.optional(), migration_id: zFormText.optional(), samples: zFormText.optional(), source: zFormText.optional() }).passthrough()
@@ -23,12 +24,6 @@ interface MappingItem {
   reason?: string
 }
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 function mapRow(row: Record<string, string>, mapping: MappingItem[]): Record<string, unknown> | null {
   const out: Record<string, unknown> = {}

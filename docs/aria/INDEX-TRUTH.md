@@ -10,6 +10,12 @@ Read this before starting any row. The index itself says "not started" for many 
 
 **Claim (2 Jan 2027):** RECIPE-COST, what a recipe costs (M123, M124), Live 2 Jan 2027. See RUN-RECIPE-COST.md.
 
+**Claim (2 Jan 2027):** SALES-SPEED, how fast things sell now (M115), Live 2 Jan 2027. See RUN-SALES-SPEED.md.
+
+**Claim (2 Jan 2027):** SHOP-WALL, M81, every route refuses another shop, Live 2 Jan 2027. See RUN-SHOP-WALL.md.
+
+**Claim (2 Jan 2027):** ROLE-WALL, M91, what an owner, manager and cashier may each open, being built on branch role-wall.
+
 **Claim (2 Jan 2027):** BEAT-THEM-1, table shuffle, rain plan, markdown that learns, opt-in shops like yours (MOAT-4, and the discount half of MB22), built on branch beat-them-1, NOT live. See RUN-BEAT-THEM-1.md.
 
 ## Phases A to E

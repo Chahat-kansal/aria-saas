@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { validateBody, zNumeric } from '@/lib/api/validate'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 // M21 — a menu product edit. Only allow-listed fields are copied; the handler coerces them itself.
 const MenuProductPatchBody = z.object({
@@ -43,7 +44,7 @@ async function getBid(): Promise<string | null> {
     .select('business_id')
     .eq('user_id', user.id)
     .maybeSingle()
-  if (active?.business_id) return active.business_id as string
+  if (active?.business_id && await userCanUseBusiness(user.id, active.business_id as string)) return active.business_id as string
   const { data: biz } = await supabase
     .from('businesses')
     .select('id')

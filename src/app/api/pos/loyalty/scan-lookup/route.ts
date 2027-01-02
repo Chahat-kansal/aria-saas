@@ -6,13 +6,8 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveCustomerCode } from '@/lib/loyalty/resolve-code'
 import { affordable, pointRewards, POINT_REWARD_TYPE, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
+import { getBid } from '@/lib/auth/get-bid'
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 // POST { code: string }
 // Accepts: 10-digit numeric short_code OR identity UUID.

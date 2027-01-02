@@ -22,7 +22,8 @@ async function _POST(req: Request, _context: unknown, { supabase, userId, busine
   const body = parsed.data
 
   // Resolve pos_user + check permission
-  const { data: posUser } = await supabase.from('pos_users').select('id, role, permissions').eq('business_id', bid).eq('auth_user_id', userId).maybeSingle()
+  const { data: posUser, error: posUserErr } = await supabase.from('pos_users').select('id, role, permissions').eq('business_id', bid).eq('is_active', true).eq('auth_user_id', userId).maybeSingle()
+  if (posUserErr) console.error('[pos/cart-line-actions] staff record unread, so refused:', posUserErr.message)
   const canOverride = !!(posUser?.permissions as Record<string, unknown> | null)?.can_override_price
   if (!canOverride) return NextResponse.json({ error: 'Permission denied: can_override_price required' }, { status: 403 })
 

@@ -10,15 +10,10 @@ import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getLoyaltyMembership } from '@/lib/loyalty/auth'
 import { getPreloadState, readPreloadConfig } from '@/lib/loyalty/preload'
 import { whatsappConfigured, sendWhatsApp, waTemplates } from '@/lib/whatsapp'
+import { getBid } from '@/lib/auth/get-bid'
 
 // LOY-WHATSAPP — customer enrol/opt-out + balance check (identity-scoped) and owner enable (getBid).
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function balanceFor(businessId: string, customerId: string): Promise<{ points: number; dollar_value: number; preload: number | null }> {
   const { data: cust } = await supabaseAdmin.from('pos_customers').select('points_balance').eq('id', customerId).maybeSingle()

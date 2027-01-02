@@ -6,17 +6,12 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { spendPreload } from '@/lib/loyalty/preload'
+import { getBid } from '@/lib/auth/get-bid'
 
 // LOY-PRELOAD — apply stored value as a checkout tender. Called by the POS terminal. Owner/staff session
 // scoped to their own business; the customer must belong to that business. The spend is atomic and is
 // rejected (never goes negative) on insufficient balance.
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()

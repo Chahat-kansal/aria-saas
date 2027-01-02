@@ -9,17 +9,12 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { holdOn } from '@/lib/loyalty/hold';
 import { detectFraud } from '@/lib/loyalty/fraud';
+import { getBid } from '@/lib/auth/get-bid'
 
 // LOY-FRAUD — owner review surface for loyalty_fraud_flags. GET lists persisted flags (getBid-scoped);
 // POST {action:'scan'} runs grounded detection (de-duped, idempotent); POST {action:'resolve', id} closes
 // a flag. Detection NEVER silently blocks — flags are advisory for owner review.
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
-  if (active?.business_id) return active.business_id as string;
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle();
-  return data?.id ?? null;
-}
 
 interface FlagRow { id: string; customer_id: string | null; flag_type: string; details: Record<string, unknown> | null; resolved: boolean; created_at: string }
 

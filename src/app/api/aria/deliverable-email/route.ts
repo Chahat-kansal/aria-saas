@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { readDeliverablePdf } from '@/lib/aria/deliverable-pdf'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — which deliverable to email, and optionally to whom and under what subject.
 // The handler keeps its own 'outputId required' and 'recipients required'.
@@ -17,12 +18,6 @@ const DeliverableEmailBody = z.object({
   subject: z.string().nullish(),
 }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 export async function POST(req: Request) {
   const supabase = createServerSupabaseClient()

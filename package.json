@@ -17,6 +17,7 @@
     "test:e2e:report": "playwright show-report",
     "test:e2e:ci": "playwright test --reporter=github",
     "test:smoke": "playwright test --config=playwright.smoke.config.ts",
+    "check:walls": "vitest run --config scripts/shop-wall/vitest.config.mts",
     "check:live": "playwright test --config=playwright.check-live.config.ts",
     "eval:ask": "vitest run --config vitest.eval.config.ts --reporter=verbose",
     "eval:from-feedback": "tsx scripts/eval-from-feedback.ts",

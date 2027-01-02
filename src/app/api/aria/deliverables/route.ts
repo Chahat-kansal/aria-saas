@@ -3,16 +3,11 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { getBid } from '@/lib/auth/get-bid'
 
 /** FILES-1 — the old report maker saved its refusals as finished reports ("Request Outside System Scope", $0.00). They are kept, not shown. */
 const NOT_A_FILE = /^(request|task) outside\b|^unable to process\b/i
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 export async function GET(req: Request) {
   const supabase = createServerSupabaseClient()

@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { saveOnlineSettings } from '@/lib/ordering/public-ordering'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 // M21 — the two online-ordering switches. The handler copies only real booleans and keeps its own messages.
 const MenuSettingsPatchBody = z.object({
@@ -22,7 +23,7 @@ async function getBid() {
     .select('business_id')
     .eq('user_id', user.id)
     .maybeSingle()
-  if (active?.business_id) return active.business_id as string
+  if (active?.business_id && await userCanUseBusiness(user.id, active.business_id as string)) return active.business_id as string
   const { data: biz } = await supabase
     .from('businesses')
     .select('id')
