@@ -39,6 +39,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'aria_stop'
   // S8c — where two parts of Aria disagreed, and which one the owner went with (lib/aria/disagree.ts).
   | 'disagreements'
+  // MB12 — casual staff with regular weeks the owner has already looked at (lib/staff/casual-pattern.ts).
+  | 'casual_checked'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 
