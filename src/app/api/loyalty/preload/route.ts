@@ -10,6 +10,7 @@ import { getLoyaltyMembership } from '@/lib/loyalty/auth'
 import { readPreloadConfig, getPreloadState } from '@/lib/loyalty/preload'
 import { takesCards } from '@/lib/payments/shop-stripe'
 import { getBid } from '@/lib/auth/get-bid'
+import { isShopOwner } from '@/lib/access/membership'
 
 // LOY-PRELOAD — customer GET (own balance + history, identity-scoped) and owner GET/POST (config, getBid).
 
@@ -48,6 +49,7 @@ async function _POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  if (!(await isShopOwner(user.id, bid))) return NextResponse.json({ error: 'Only the owner can change prepaid credit and its bonus.' }, { status: 403 })
   const body = await req.json().catch(() => ({})) as { enabled?: boolean; amounts?: number[]; bonus_threshold?: number; bonus_amount?: number }
 
   const patch: Record<string, unknown> = { business_id: bid, updated_at: new Date().toISOString() }

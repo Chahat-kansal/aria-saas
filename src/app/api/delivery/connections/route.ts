@@ -7,6 +7,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
 import { getBid } from '@/lib/auth/get-bid'
+import { isShopOwner } from '@/lib/access/membership'
 
 // M21 — connecting a delivery platform. The handler keeps its own 'platform required'.
 const DeliveryConnectionBody = z.object({
@@ -27,6 +28,7 @@ const DELIVERY_CONNECTION_PATCH_FIELDS = [
   'auto_accept', 'auto_print', 'commission_rate', 'connected_at', 'error_message', 'last_synced_at',
   'menu_sync_enabled', 'platform', 'status', 'store_id', 'store_name',
 ] as const
+const ACCOUNT_FIELDS = new Set(['platform', 'store_id', 'store_name', 'status', 'connected_at', 'commission_rate'])
 const DeliveryConnectionPatchBody = z.object({
   id: z.string().nullish(),
   auto_accept: zFlag.nullish(),
@@ -61,6 +63,7 @@ async function _POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
+  if (!(await isShopOwner(user.id, bid))) return NextResponse.json({ error: 'Only the owner can connect a delivery app.' }, { status: 403 })
   const parsed = await validateBody(req, DeliveryConnectionBody)
   if ('error' in parsed) return parsed.error
   const body = parsed.data
@@ -86,6 +89,8 @@ async function _PATCH(req: Request) {
   if ('error' in parsed) return parsed.error
   const { id, ...rest } = parsed.data
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
+  // A manager runs the orders (accept, print, menu). Which account it is, and what it charges, is the owner's.
+  if (Object.keys(rest).some(k => ACCOUNT_FIELDS.has(k)) && !(await isShopOwner(user.id, bid))) return NextResponse.json({ error: 'Only the owner can change which delivery account this is.' }, { status: 403 })
   const updates: Record<string, unknown> = {}
   for (const k of DELIVERY_CONNECTION_PATCH_FIELDS) if (k in rest) updates[k] = (rest as Record<string, unknown>)[k]
   updates.updated_at = new Date().toISOString()

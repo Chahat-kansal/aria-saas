@@ -16,6 +16,8 @@ Read this before starting any row. The index itself says "not started" for many 
 
 **Claim (2 Jan 2027):** ROLE-WALL, M91, what an owner, manager and cashier may each open, Live 3 Jan 2027. See RUN-ROLE-WALL.md.
 
+**Claim (3 Jan 2027):** OWNER-ONLY (M91), connecting accounts and the prepaid bonus are the owner's, being built on branch owner-only.
+
 ## Phases A to E
 
 | id | name | verdict | proof | missing | size | db change |

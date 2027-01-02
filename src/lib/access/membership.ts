@@ -50,6 +50,11 @@ export async function resolveMembership(userId: string, businessId: string): Pro
 /** MS-WATCH — sales and till facts about named people: the owner, or a manager the owner lets see reports ("View reports" on their till permissions). */
 export const maySeeReports = (m: Membership | null): boolean => !!m && (m.is_owner || (m.role === 'manager' && m.permissions.can_view_reports === true))
 
+/** OWNER-ONLY (3 Jan 2027, founder) — linking the shop to an outside account, and the free credit on prepaid loads. A manager keeps gift cards and menu prices. */
+export const isShopOwner = async (userId: string, businessId: string): Promise<boolean> => (await resolveMembership(userId, businessId))?.is_owner === true
+/** Where a refused Connect link lands. The page reads the code out as words: "Connection failed: only the owner can connect accounts". */
+export const ACCOUNTS_OWNER_ONLY = '/dashboard/integrations?error=only_the_owner_can_connect_accounts'
+
 /** ROLE-WALL — the refusal for a page of sales or profit, or null when they may see it. */
 export async function reportsDenied(userId: string, businessId: string): Promise<NextResponse | null> {
   return maySeeReports(await resolveMembership(userId, businessId)) ? null : NextResponse.json({ error: 'Only the owner, or a manager they let see reports, can see this.' }, { status: 403 })
