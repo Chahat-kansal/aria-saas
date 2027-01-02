@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { sayClock, timesIn } from '@/lib/staff/clock-words'
 import { venueHm } from '@/lib/ui/venue-time'
-import { allTaps, forget, keepTap, newId, postTap, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
+import { allTaps, forget, keepTap, newId, postTap, sendWaiting, stateAfter, tooNew, type Tap, type TapAction } from '@/lib/staff/offline-clock'
+import { NEWER_SAID } from '@/lib/offline-version'
 import { AskQuestions, StopNote } from '@/components/staff-app/ClockAsk'
 import type { Answers, ClockQuestion } from '@/lib/staff/clock-rules'
 import { mayRestart } from '@/lib/staff/install'
@@ -134,6 +135,7 @@ export default function KioskPage() {
       </header>
       {off && <Note tone="warn">No connection. You can still clock: it is kept on this tablet and sent when the connection is back. PINs cannot be checked offline, so your manager will see that.</Note>}
       {waiting.length > 0 && <Note tone="warn">{waiting.length} {waiting.length === 1 ? 'tap is' : 'taps are'} waiting on this tablet to be sent.</Note>}
+      {waiting.some(tooNew) && <Note tone="warn">{NEWER_SAID}</Note>}
       {refused.map(t => <Note key={t.id}>A tap from {sayClock('en', venueHm(t.device_at, tz))} could not be recorded: {t.said} <button type="button" onClick={() => void forget(t.id).then(refresh)} style={{ minHeight: 44, padding: '0 14px', marginLeft: 6, borderRadius: 10, border: '1px solid currentColor', background: 'none', color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>OK</button></Note>)}
       {said && <Note tone="good">{said}</Note>}
 

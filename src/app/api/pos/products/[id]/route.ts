@@ -8,6 +8,8 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { toNullableUuid } from '@/lib/utils/uuid-helpers'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { autoFetchProductImage } from '@/lib/pos/auto-fetch-image'
+import { beforeChange, keepUndo } from '@/lib/undo/store'
+import { costsNow, noteMoney, priceNow } from '@/lib/record-history/note'
 import { packConversion, applyPackSizeChange } from '@/lib/inventory/uom'
 
 type Params = { params: Promise<{ id: string }> }
@@ -164,20 +166,25 @@ async function _PATCH(req: NextRequest, { params }: Params) {
     }
     // Also update pos_products.price for the default price set qty=1
     if (body.default_price != null) {
-      noted(await supabase.from('pos_products').update({ price: body.default_price, updated_at: new Date().toISOString() }).eq('id', id).eq('business_id', bid), 'pos_products update')
+      const was = await priceNow(bid, id)
+      const saved = noted(await supabase.from('pos_products').update({ price: body.default_price, updated_at: new Date().toISOString() }).eq('id', id).eq('business_id', bid), 'pos_products update')
+      if (!saved.error && was !== undefined) await noteMoney({ businessId: bid, userId: user.id, productId: id, of: 'price', was, now: body.default_price })
     }
     return NextResponse.json({ ok: true })
   }
 
   // ── update_costs ────────────────────────────────────────────────
   if (action === 'update_costs') {
-    const rows = (body.costs as any[]) ?? []
+    const rows = (body.costs as any[]) ?? [], was = rows.length ? await costsNow(bid, id) : undefined, moved = new Set<string>()
     for (const r of rows) {
-      noted(await supabase.from('pos_outlet_inventory').update({
+      const saved = noted(await supabase.from('pos_outlet_inventory').update({
         case_cost: r.case_cost ?? null,
         item_cost: r.item_cost ?? null,
         updated_at: new Date().toISOString(),
       }).eq('id', r.id).eq('business_id', bid), 'pos_outlet_inventory update')
+      // Several shops usually get the same new cost: written down once.
+      const key = `${was?.get(r.id) ?? ''}|${r.item_cost ?? ''}`
+      if (!saved.error && was?.has(r.id) && !moved.has(key)) { moved.add(key); await noteMoney({ businessId: bid, userId: user.id, productId: id, of: 'cost', was: was.get(r.id), now: r.item_cost }) }
     }
     return NextResponse.json({ ok: true })
   }
@@ -363,6 +370,7 @@ async function _PATCH(req: NextRequest, { params }: Params) {
   }
   Object.assign(updatePayload, bothStockFlags(body) ?? {}) // both flags, always together (TILL-FIX-1 P1)
 
+  const before = ['price', 'cost_price', 'cost'].some(k => k in updatePayload) ? await beforeChange('pos_products', bid, [id], ['price', 'cost_price', 'cost'].filter(k => k in updatePayload)) : null
   const { data: product, error } = await supabase.from('pos_products').update(updatePayload).eq('id', id).eq('business_id', bid).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   // Auto-fetch image if none exists (fire-and-forget)
@@ -371,7 +379,7 @@ async function _PATCH(req: NextRequest, { params }: Params) {
     supabase.from('businesses').select('industry').eq('id', bid).maybeSingle()
       .then(({ data: biz }) => autoFetchProductImage({ productId: id, productName, industry: biz?.industry ?? null, businessId: bid }))
   }
-  return NextResponse.json({ product })
+  return NextResponse.json({ product, ...(before ? await keepUndo({ businessId: bid, userId: user.id, what: 'product_price_changed', before: [before] }) : {}) })
 }
 
 export const GET = withErrorCapture('pos/products/[id]', _GET)

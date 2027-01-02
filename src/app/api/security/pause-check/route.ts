@@ -34,7 +34,7 @@ async function _POST(req: Request, _ctx: unknown, { userId, businessId }: Busine
   if (!text) return NextResponse.json({ error: 'Paste the message, link or number to check.' }, { status: 400 })
   if (text.length > MAX_INPUT_CHARS) return NextResponse.json({ error: `Too long — paste up to ${MAX_INPUT_CHARS} characters.` }, { status: 413 })
 
-  const rl = await rateLimit(`pause-check:${userId}`, 30, 3600)
+  const rl = await rateLimit(`pause-check:${userId}`, 30, 3600, { failClosed: false })
   if (!rl.allowed) return NextResponse.json({ error: 'Too many checks this hour — try again soon.' }, { status: 429, headers: { 'Retry-After': String(rl.retryAfter) } })
 
   // The business's own suppliers: "this link imitates YOUR supplier" is a check only Aria can make.

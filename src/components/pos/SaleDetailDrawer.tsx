@@ -1,6 +1,7 @@
 'use client'
 import MadeFoodNote from '@/components/recipes/MadeFoodNote'
 import { AskAboutLink } from '@/components/aria/AskAboutLink'
+import { RecordStrip } from '@/components/aria/RecordStrip'
 import DictateInto from '@/components/voice/DictateInto'
 import { useState, useEffect, useCallback } from 'react'
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
@@ -142,7 +143,10 @@ export default function SaleDetailDrawer({ saleId, onClose, onVoided }: Props) {
               ))}
             </div>
 
-            <AskAboutLink type="sale" id={data.sale.id} label={'Sale ' + (data.sale.sale_number || data.sale.id.slice(-6))} />
+            <div className="flex flex-wrap gap-2">
+              <AskAboutLink type="sale" id={data.sale.id} label={'Sale ' + (data.sale.sale_number || data.sale.id.slice(-6))} />
+              <RecordStrip till type="sale" id={data.sale.id} label={'Sale ' + (data.sale.sale_number || data.sale.id.slice(-6))} />
+            </div>
 
             {/* Aria sale insight */}
             <div className="rounded-xl p-4" style={{ background: 'rgba(127,184,151,0.06)', border: '1px solid rgba(127,184,151,0.25)' }}>

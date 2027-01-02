@@ -20,7 +20,7 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   const session = await getCxSession(req, bid)
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const rl = await limit('cx-checkin:identity:' + session.identity_id, { requests: 3, window: '15 m' })
+  const rl = await limit('cx-checkin:identity:' + session.identity_id, { requests: 3, window: '15 m', whenDown: 'refuse' })
   if (!rl.ok) {
     return NextResponse.json(
       { error: 'Too many check-ins. Please wait 15 minutes.' },

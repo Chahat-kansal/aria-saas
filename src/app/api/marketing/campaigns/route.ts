@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { managerBid } from '@/lib/access/manager-bid'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -29,16 +30,12 @@ const CreateCampaignBody = z.object({
   aria_rationale: z.string().nullish(),
 }).passthrough()
 
-async function getActiveBid(userId: string): Promise<string | null> {
-  const { data } = await supabaseAdmin.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  return data?.business_id ?? null
-}
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getActiveBid(user.id)
+  const bid = await managerBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
   const url = new URL(req.url)
@@ -69,7 +66,7 @@ async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const bid = await getActiveBid(user.id)
+  const bid = await managerBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
   const parsed = await validateBody(req, CreateCampaignBody)

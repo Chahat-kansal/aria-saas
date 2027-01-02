@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { managerBid } from '@/lib/access/manager-bid'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -22,19 +23,13 @@ const AddMemoryBody = z.object({
   importance: zNumeric.nullish(),
 }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
-  const { data: active } = await supabaseAdmin.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _GET(_req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const bid = await getBid(supabase, user.id)
+  const bid = await managerBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
   // PARITY-FEAT-1 P4 — additive fields: sensitivity, owner_edited_at, goal_id, source_conversation_id,
@@ -112,7 +107,7 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const bid = await getBid(supabase, user.id)
+  const bid = await managerBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
   const parsed = await validateBody(req, AddMemoryBody)

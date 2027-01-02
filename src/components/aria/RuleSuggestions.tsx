@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react'
  * a list that could not be read says that, never "nothing to show". Mobile-first: full width, wrapping,
  * 44px tap targets.
  */
-interface Proposal { id: string; topic_label: string; rule: string; evidence_count: number | null; question: string }
+interface Proposal { id: string; topic_label: string; rule: string; evidence_count: number | null; question: string; cases?: Array<{ title: string; yes: boolean; at: string }> }
 
 export default function RuleSuggestions({ max, refreshKey, compact, onDecided }: {
   max?: number
@@ -65,12 +65,15 @@ export default function RuleSuggestions({ max, refreshKey, compact, onDecided }:
 
   return (
     <section aria-label="Suggested house rules" style={compact ? S.wrapCompact : S.wrap}>
-      {!compact && <h2 style={S.h}>Suggested from your 👎</h2>}
+      {!compact && <h2 style={S.h}>Suggested house rules</h2>}
       {shown.map(p => (
         <div key={p.id} style={S.card}>
-          <p style={S.q}>{p.evidence_count != null
+          <p style={S.q}>{p.cases ? p.question : p.evidence_count != null
             ? <>You’ve marked {p.evidence_count} answers about {p.topic_label} wrong. Make this a house rule?</>
             : <>You’ve marked several answers about {p.topic_label} wrong. Make this a house rule?</>}</p>
+          {p.cases && p.cases.length > 0 && (
+            <ul style={S.cases}>{p.cases.map(c => <li key={c.at}>{new Date(c.at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}: you said {c.yes ? 'yes' : 'no'}{c.title ? ` to “${c.title}”` : ''}</li>)}</ul>
+          )}
           {editId === p.id
             ? <textarea value={text} maxLength={500} rows={3} aria-label="House rule wording" onChange={e => setText(e.target.value)} style={S.ta} />
             : <p style={S.rule}>“{p.rule}”</p>}
@@ -97,6 +100,7 @@ const S: Record<string, React.CSSProperties> = {
   h: { fontSize: 16, fontWeight: 600, margin: 0 },
   card: { border: '1px solid rgba(127,184,151,.35)', background: 'rgba(127,184,151,.08)', borderRadius: 14, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 },
   q: { margin: 0, fontSize: 14, fontWeight: 600, lineHeight: 1.4 },
+  cases: { margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.5, opacity: 0.85, overflowWrap: 'anywhere' },
   rule: { margin: 0, fontSize: 14, lineHeight: 1.45, overflowWrap: 'anywhere' },
   ta: { width: '100%', minWidth: 0, font: 'inherit', fontSize: 14, borderRadius: 10, padding: '8px 10px', border: '1px solid rgba(16,24,40,.15)', background: 'transparent', color: 'inherit', resize: 'vertical' },
   acts: { display: 'flex', flexWrap: 'wrap', gap: 8 },

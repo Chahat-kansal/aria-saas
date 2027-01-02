@@ -1,4 +1,6 @@
 export const dynamic = 'force-dynamic'
+import { waitUntil } from '@vercel/functions'
+import { learnFromAnswer } from '@/lib/aria/feedback/settled-rules'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
@@ -40,6 +42,7 @@ async function _POST(_req: Request, { params }: Params) {
   if (reviewErr) return NextResponse.json({ error: reviewErr.message }, { status: 500 })
 
   const result = await executeApprovedDecision(id, supabase)
+  waitUntil(learnFromAnswer(decision.business_id as string)) // M87
 
   return NextResponse.json({
     ok: result.ok,

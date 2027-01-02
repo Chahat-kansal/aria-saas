@@ -202,10 +202,13 @@ function all(d) {
 function put(d, item) {
   return new Promise((resolve, reject) => { const t = d.transaction('clock', 'readwrite'); t.objectStore('clock').put(item); t.oncomplete = () => resolve(); t.onerror = () => reject(t.error); });
 }
+const CLOCK_VERSION = 1;
 async function sendQueue() {
   const d = await db();
   const items = (await all(d)).filter((i) => !i.done).sort((a, b) => String(a.device_at).localeCompare(String(b.device_at)));
   for (const item of items) {
+    // Kept by a newer version than this worker knows: left where it is, and nothing after it goes before it. Same number as QUEUE_VERSION.clock.
+    if (item.v != null && !(item.v <= CLOCK_VERSION)) return;
     let res;
     try {
       res = await fetch(item.url, { method: 'POST', credentials: 'include', headers: Object.assign({ 'Content-Type': 'application/json' }, item.headers || {}), body: JSON.stringify(item.body) });

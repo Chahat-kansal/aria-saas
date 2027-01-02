@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   // stamps. A generous kiosk-realistic limit (real in-store use is a handful of scans per minute)
   // still blocks a brute-force script from enumerating the code space.
   const ip = (req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip') ?? 'unknown').split(',')[0].trim()
-  const rl = await limit('kiosk-loyalty-scan:' + ip + ':' + bid, { requests: 30, window: '1 m' })
+  const rl = await limit('kiosk-loyalty-scan:' + ip + ':' + bid, { requests: 30, window: '1 m', whenDown: 'refuse' })
   if (!rl.ok) {
     return NextResponse.json(
       { found: false, reason: 'rate_limited' },

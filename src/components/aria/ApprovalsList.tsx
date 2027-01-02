@@ -1,4 +1,5 @@
 'use client'
+import { CANNOT_UNDO } from '@/lib/undo/can-undo'
 import { useState } from 'react'
 import { useRead } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
@@ -91,7 +92,7 @@ export default function ApprovalsList({ light = false, onAsk, onChanged }: { lig
             </div>
             {a.detail && <p style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.5, color: soft, overflowWrap: 'anywhere' }}>{a.detail}</p>}
             <p style={{ margin: '4px 0 10px', fontSize: 13, lineHeight: 1.5, color: soft }}>
-              {a.on_yes}{a.ids.length > 1 ? ' Raised ' + a.ids.length + ' times.' : ''}{a.needs_stepup ? ' You’ll confirm it’s you first.' : ''}
+              {a.on_yes}{a.cannot_undo && <b style={{ color: ink }}> {CANNOT_UNDO}</b>}{a.ids.length > 1 ? ' Raised ' + a.ids.length + ' times.' : ''}{a.needs_stepup ? ' You’ll confirm it’s you first.' : ''}
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               <button style={{ ...b, background: light ? 'var(--ax-go)' : '#2D5240', borderColor: light ? 'var(--ax-go)' : '#2D5240', color: light ? 'var(--ax-go-ink)' : '#fff' }} disabled={busy !== null} onClick={() => void act(a, true)}>{busy === a.key ? 'Saving…' : 'Approve'}</button>

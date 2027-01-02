@@ -78,6 +78,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/settings/ai-usage': 'AI usage & spend',
   // PARITY-14+15
   '/dashboard/settings/capabilities': 'Aria capabilities',
+  '/dashboard/customers/privacy': 'One customer’s data',
   '/dashboard/settings/security-check': 'Security check',
   '/dashboard/settings/supplier-websites': 'Supplier websites',
   '/dashboard/settings/audit-log': 'Activity log',

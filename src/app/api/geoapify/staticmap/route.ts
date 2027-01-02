@@ -32,7 +32,7 @@ async function _GET(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid lat/lng' }, { status: 400 })
   }
 
-  const { ok, retryAfter } = await limit('geoapify-staticmap:' + getIp(req), { requests: 60, window: '1 m' })
+  const { ok, retryAfter } = await limit('geoapify-staticmap:' + getIp(req), { requests: 60, window: '1 m', whenDown: 'refuse' })
   if (!ok) {
     return NextResponse.json(
       { error: 'Too many requests' },

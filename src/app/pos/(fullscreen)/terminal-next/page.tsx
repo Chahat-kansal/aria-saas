@@ -21,7 +21,7 @@ import { AriaMark, bornBy, LastScanned, LayoutTabs, OrderTypes, PAY_WAYS, QuickK
 import { isMobileDevice, hasCameraSupport } from '@/lib/mobile-detect';
 import { SFX } from '@/lib/pos-utils';
 import { feedKey, takeCode, emptyWedge, type WedgeState, isSameScan, type HeardScan } from '@/lib/pos/wedge-buffer';
-import { readQueue, writeQueue, applySyncResult, syncableSales } from '@/lib/pos-offline';
+import { readQueue, writeQueue, settledQueue, syncableSales } from '@/lib/pos-offline';
 import dynamic from 'next/dynamic';
 import type { FlyToCartHandle } from '@/components/pos/FlyToCart';
 import type { ReceiptTemplate, ReceiptSettings } from '@/components/pos/Receipt';
@@ -944,7 +944,7 @@ export default function TerminalPage() {
         return r.json()
       }).then((d: { synced?: string[]; failed?: Array<{ ref: string; reason: string }> } | null) => {
         if (!d) return
-        writeQueue(applySyncResult(queue, d.synced ?? [], d.failed ?? []))
+        writeQueue(settledQueue(queue, d.synced ?? [], d.failed ?? []))
       }).catch(() => {})
     }
     window.addEventListener('online', handleOnline)

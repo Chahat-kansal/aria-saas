@@ -1,4 +1,5 @@
 'use client'
+import { canUndoAction, CANNOT_UNDO } from '@/lib/undo/can-undo'
 import { actionMoneyLines, type ActionProposal } from '@/lib/aria/action-approval'
 import { HoldToConfirm } from '@/components/motion/HoldToConfirm'
 
@@ -57,8 +58,9 @@ export default function ActionApprovalCard({ proposal, state, note, onApprove, o
         ))}
         {!isMessage && <div className="li">
           <span>{planned.affected_count} item{planned.affected_count === 1 ? '' : 's'} affected</span>
-          <span>{planned.reversible ? 'Can be undone within 1 hour' : (planned.estimated_impact ?? '')}</span>
+          <span>{canUndoAction(planned.type) ? 'Can be undone within 1 hour' : (planned.estimated_impact ?? '')}</span>
         </div>}
+        {open && !proposeOnly && !canUndoAction(planned.type) && <div className="li"><span><b>{isMessage ? 'Once it is sent it cannot be taken back.' : CANNOT_UNDO}</b></span><span /></div>}
       </div>
 
       {(open || busy) && (

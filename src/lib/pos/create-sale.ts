@@ -163,6 +163,8 @@ export interface SalePaymentRow {
   amount_cents: number
   tip_amount: number
   reference?: string | null
+  /** M56a — which payment of the sale this is, in the order it was rung up. The database refuses the same one twice. */
+  line_no?: number
 }
 
 /**
@@ -208,6 +210,16 @@ export function buildPaymentRows(
 
   return [line(pm, params.totalAmount ?? 0, tip, params.directDepositRef ?? null)]
 }
+
+/**
+ * M56a — the payments of an ordinary sale, numbered 1, 2, 3 in the order rung up. Numbered here, not on the till, so a sale a
+ * till queued before this still goes in. A bill paid while offline is numbered like every bill's last payments: its replay looks for those.
+ */
+const numbered = (params: CreateSaleParams, saleId: string): SalePaymentRow[] =>
+  buildPaymentRows(params, saleId, params.businessId).map((r, i) => ({ ...r, line_no: params.openBill ? FINAL_LINE_NO + i : i + 1 }))
+
+/** M57 — on only once docs/aria/ddl-pack/34_sale_atomic.sql is in the database. */
+export const saleInOneStep = (): boolean => process.env.ARIA_SALE_ATOMIC === 'on'
 
 /** Builds the tax breakdown from real tax codes when the items (or their underlying products)
  * carry a tax_code_id; falls back to the caller-supplied flat tax_amount otherwise (unchanged from
@@ -428,10 +440,11 @@ export async function createSale(
 
       if ((existingLines ?? 0) === 0) {
         if (stillWriting(existing)) return { sale: null, error: 'This sale is still being saved.', status: 409, voided: false }
-        const repairRows = buildPaymentRows(params, String(existing.id), businessId)
+        const repairRows = numbered(params, String(existing.id))
         if (repairRows.length) {
           const { error: repairErr } = await supabase.from('pos_sale_payments').insert(repairRows)
-          if (repairErr) {
+          // 23505: another try of this same sale wrote them a moment ago. They are there, which is what was wanted.
+          if (repairErr && repairErr.code !== '23505') {
             logger.error('createSale replay payment repair failed', { businessId, saleId: existing.id, error: repairErr.message })
             return { sale: null, error: repairErr.message, status: 500, voided: false }
           }
@@ -605,7 +618,34 @@ export async function createSale(
 
   // A bill the server has not heard of yet (rung up and paid while offline) is an ordinary sale under the bill's id.
   if (params.openBill && !bill?.before && isUuid(params.openBill.id)) salePayload.id = params.openBill.id
-  const { data: sale, error: saleErr } = bill?.before
+  // POS-1 — a GST-free line used to be saved as 10%, so nothing later could tell which items were taxable.
+  const itemRows = (saleId: string) => items.map((i, n) => ({
+    ...(params.openBill && isUuid(i.line_id) ? { id: i.line_id } : {}),
+    sale_id: saleId, business_id: businessId,
+    product_id: catalogueId(i.product_id), product_name: i.product_name, product_sku: i.product_sku ?? null,
+    quantity: i.quantity, unit_price: +Number(i.unit_price).toFixed(2),
+    discount_percent: i.discount_percent ?? 0, tax_rate: taxFree[n] ? 0 : i.tax_rate ?? 10, tax_code_id: i.tax_code_id ?? null,
+    line_total: +Number(i.line_total).toFixed(2), modifiers: i.modifiers ?? [], item_notes: i.item_notes ?? null,
+    price_overridden: !!i.price_overridden,
+    original_unit_price: i.original_unit_price != null ? (Number(i.original_unit_price) || 0) : null,
+    price_override_reason: i.price_override_reason ?? null,
+    price_override_by: i.price_overridden ? params.userId : null,
+    price_override_at: i.price_overridden ? new Date().toISOString() : null,
+    variant_id: i.variant_id ?? null, variant_name: i.variant_name ?? null,
+    cost_price: i.cost_price ?? null,
+    seat_number: i.seat_number ?? null, course: i.course ?? null,
+  }))
+
+  // M57 — sale, lines and payments in one database step: all of them or none, so there is nothing to void afterwards.
+  // `already` = this key's sale is there (another request won): answered like the 23505 below.
+  const together = saleInOneStep() && !bill?.before
+  const oneStep = async (): Promise<{ data: any; error: { message: string; code?: string } | null }> => {
+    const { data, error } = await supabaseAdmin.rpc('write_sale_together', { p_sale: salePayload, p_items: itemRows(''), p_payments: numbered(params, '') })
+    if (error) return { data: null, error }
+    const wrote = data as { sale?: Record<string, unknown>; already?: boolean } | null
+    return wrote?.already ? { data: null, error: { message: 'This sale is already saved.', code: '23505' } } : { data: wrote?.sale ?? null, error: null }
+  }
+  const { data: sale, error: saleErr } = together ? await oneStep() : bill?.before
     ? await turnIntoSale(businessId, bill, salePayload) as { data: any; error: { message: string; code?: string } | null }
     : await supabase.from('pos_sales').insert(salePayload).select().single()
   if (saleErr?.code === '23505' && params.idempotencyKey) {
@@ -636,30 +676,13 @@ export async function createSale(
     ? backToBill(businessId, bill, items.map(i => i.line_id).filter(isUuid))
     : supabase.from('pos_sales').update({ status: 'voided', notes: why, idempotency_key: null }).eq('id', sale.id)
 
-  // POS-1 — a GST-free line used to be saved as 10%, so nothing later could tell which items were taxable.
-  const saleItems = items.map((i, n) => ({
-    ...(params.openBill && isUuid(i.line_id) ? { id: i.line_id } : {}),
-    sale_id: sale.id, business_id: businessId,
-    product_id: catalogueId(i.product_id), product_name: i.product_name, product_sku: i.product_sku ?? null,
-    quantity: i.quantity, unit_price: +Number(i.unit_price).toFixed(2),
-    discount_percent: i.discount_percent ?? 0, tax_rate: taxFree[n] ? 0 : i.tax_rate ?? 10, tax_code_id: i.tax_code_id ?? null,
-    line_total: +Number(i.line_total).toFixed(2), modifiers: i.modifiers ?? [], item_notes: i.item_notes ?? null,
-    price_overridden: !!i.price_overridden,
-    original_unit_price: i.original_unit_price != null ? (Number(i.original_unit_price) || 0) : null,
-    price_override_reason: i.price_override_reason ?? null,
-    price_override_by: i.price_overridden ? params.userId : null,
-    price_override_at: i.price_overridden ? new Date().toISOString() : null,
-    variant_id: i.variant_id ?? null, variant_name: i.variant_name ?? null,
-    cost_price: i.cost_price ?? null,
-    seat_number: i.seat_number ?? null, course: i.course ?? null,
-  }))
-
   // POS-SALE-CONSOLIDATE-1 — a failed item-insert must void the whole sale, never leave a partial
   // one. pos/sale/route.ts already had this compensating void; pos/sales/route.ts did not (it just
   // returned an error and left the completed sale row orphaned with zero items). Every caller of
   // this shared service now gets the same guarantee.
+  const saleItems = itemRows(sale.id)
   const billErr = bill?.before ? await writeBillLines(params, sale, saleItems, bill) : null
-  const { error: itemsErr } = bill?.before ? { error: billErr ? { message: billErr } : null } : await supabase.from('pos_sale_items').insert(saleItems)
+  const { error: itemsErr } = bill?.before ? { error: billErr ? { message: billErr } : null } : together ? { error: null } : await supabase.from('pos_sale_items').insert(saleItems)
   if (itemsErr) {
     const { error: voidErr } = await undoSale('system:items_insert_failed')
     if (voidErr) logger.error('createSale could not void a sale without items', { businessId, saleId: sale.id, error: voidErr.message })
@@ -676,10 +699,10 @@ export async function createSale(
   //
   // ⚠️ THIS IS A STOPGAP, NOT THE ANSWER. There is still a window between the sale insert and this
   // one where a crash leaves a sale with no tender lines; the void below narrows it but cannot
-  // close it. The real fix is sale + items + payments in a single Postgres function — POS-ATOMIC-1.
-  // Deliberately not attempted here.
-  const paymentRows = buildPaymentRows(params, sale.id, businessId)
-  if (paymentRows.length && !bill?.before) {
+  // close it. The real fix is sale + items + payments in a single Postgres function — POS-ATOMIC-1,
+  // which is `together` above: with it on, this step has already happened.
+  const paymentRows = numbered(params, sale.id)
+  if (paymentRows.length && !bill?.before && !together) {
     const { error: paymentsErr } = await supabase.from('pos_sale_payments').insert(paymentRows)
     if (paymentsErr) {
       const { error: voidErr } = await supabase.from('pos_sales').update({ status: 'voided', notes: 'system:payments_insert_failed', idempotency_key: null }).eq('id', sale.id)

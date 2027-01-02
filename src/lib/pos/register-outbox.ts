@@ -12,6 +12,7 @@
  */
 import type { UnsavedSales } from '@/lib/pos/unsaved-sales'
 import type { LateForRegister } from '@/lib/pos/register-sync'
+import { isNewer, NEWER_SAID, QUEUE_VERSION } from '@/lib/offline-version'
 
 export const REGISTER_PREFIX = 'aria_pos_register_op:'
 /** Online, a person is waiting at the button. After this it is kept and they carry on. */
@@ -32,6 +33,8 @@ export interface RegisterOp {
   session?: TillSession
   state: 'sending' | 'waiting' | 'question' | 'refused'; tries: number; last_try: number; reason: string | null
   question?: RegisterQuestion
+  /** M78 */
+  v?: number
 }
 type Answer = { status: number; data: Record<string, unknown> | null } | null
 
@@ -54,7 +57,7 @@ export function registerOps(): RegisterOp[] {
   try {
     for (let i = 0; st && i < st.length; i++) {
       const k = st.key(i); if (!k?.startsWith(REGISTER_PREFIX)) continue
-      try { const o = JSON.parse(st.getItem(k) ?? '') as RegisterOp; if (o?.ref && o.kind) out.set(o.ref, o) } catch { console.error('[register] unreadable entry left in place:', k) }
+      try { const o = JSON.parse(st.getItem(k) ?? '') as RegisterOp; if (o?.ref && o.kind) out.set(o.ref, isNewer('register', o) ? { ...o, at: String(o.at ?? ''), body: o.body ?? {}, state: 'waiting', question: undefined, reason: NEWER_SAID } : o) } catch { console.error('[register] unreadable entry left in place:', k) }
     }
   } catch { /* memory still answers */ }
   memory.forEach((o, r) => out.set(r, o))
@@ -62,7 +65,7 @@ export function registerOps(): RegisterOp[] {
 }
 const listeners = new Set<() => void>()
 const tell = () => listeners.forEach(l => l())
-function keep(o: RegisterOp) { try { const st = store(); if (!st) throw new Error('no storage'); st.setItem(REGISTER_PREFIX + o.ref, JSON.stringify(o)); memory.delete(o.ref) } catch { memory.set(o.ref, o) } tell() }
+function keep(o: RegisterOp) { if (isNewer('register', o)) return; o = { ...o, v: QUEUE_VERSION.register }; try { const st = store(); if (!st) throw new Error('no storage'); st.setItem(REGISTER_PREFIX + o.ref, JSON.stringify(o)); memory.delete(o.ref) } catch { memory.set(o.ref, o) } tell() }
 function drop(ref: string) { memory.delete(ref); try { store()?.removeItem(REGISTER_PREFIX + ref) } catch { /* the server knows it again */ } tell() }
 const id = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (Number(c) ^ (Math.random() * 16 >> Number(c) / 4)).toString(16)))
 const read = (ref: string) => registerOps().find(o => o.ref === ref) ?? null
@@ -86,7 +89,7 @@ export function addToNote(ref: string, metadata: Record<string, unknown>) { cons
 
 /** For a page that is not the till (the close page): sends what was written down, and leaves the register itself to the till. */
 export async function sendNotes(businessId: string | null, send: (body: Record<string, unknown>) => Promise<Response>) {
-  for (const o of registerOps()) if (o.kind === 'note' && o.business_id === businessId) { const a = await ask(() => send(o.body), SEND_TIMEOUT_MS); if (a && a.status < 400) drop(o.ref) }
+  for (const o of registerOps()) if (o.kind === 'note' && o.business_id === businessId && !isNewer('register', o)) { const a = await ask(() => send(o.body), SEND_TIMEOUT_MS); if (a && a.status < 400) drop(o.ref) }
 }
 
 export function createRegisterOutbox(deps: RegisterDeps) {
@@ -155,6 +158,7 @@ export function createRegisterOutbox(deps: RegisterDeps) {
     try {
       let line = false // one register at a time, in order
       for (const o of mine()) {
+        if (isNewer('register', o)) { if (o.kind !== 'note') line = true; continue } // nothing after it goes before it
         if (o.kind === 'late' || o.state === 'question') { if (o.kind !== 'late') line = true; continue }
         if (o.kind !== 'note' && line) continue
         if (o.state === 'refused' && !asked) { if (o.kind !== 'note') line = true; continue }

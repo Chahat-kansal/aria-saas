@@ -42,7 +42,7 @@ beforeEach(async () => {
   await saveConnection(A, 'conn_gmail', { tokens: { access_token: TOKEN, refresh_token: null, expires_at: null, scope: null }, account: { id: 'g1', name: 'cafe@example.com' } })
 })
 
-const audits = () => (fake.db!.tables.audit_logs ?? []).map(r => (r.metadata as Record<string, unknown>).outcome)
+const audits = () => (fake.db!.tables.audit_logs ?? []).filter(r => r.action !== 'secret.read' /* M88, its own test */).map(r => (r.metadata as Record<string, unknown>).outcome)
 
 describe('READ with "Always allow"', () => {
   it('calls the service with the vault token and returns data marked untrusted, with the token scrubbed', async () => {

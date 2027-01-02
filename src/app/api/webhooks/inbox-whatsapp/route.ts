@@ -35,7 +35,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const rl = await rateLimit('wh:inbox-wa:' + clientIp(req), 300, 60)
+  const rl = await rateLimit('wh:inbox-wa:' + clientIp(req), 300, 60, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   const secret = process.env.META_WA_APP_SECRET
   if (!secret || !process.env.META_WA_VERIFY_TOKEN) return NextResponse.json({ error: 'not_configured' }, { status: 404 })

@@ -19,7 +19,11 @@
 // (it is removed) and reported to the owner as "already handled" — never retried, never forced.
 // There is no last-write-wins path.
 
+import { isNewer, QUEUE_VERSION } from '@/lib/offline-version'
+
 export interface QueuedDecisionAction {
+  /** M78 */
+  v?: number
   id?: number
   business_id: string
   decision_id: string
@@ -66,7 +70,7 @@ export async function enqueueDecisionAction(
   if (!db) return false                // no IndexedDB → caller blocks; never a silent loss
   return new Promise(resolve => {
     const tx = db.transaction(STORE, 'readwrite')
-    tx.objectStore(STORE).add({ ...entry, client_ts: Date.now() })
+    tx.objectStore(STORE).add({ ...entry, v: QUEUE_VERSION.decision, client_ts: Date.now() })
     tx.oncomplete = () => resolve(true)
     tx.onerror = () => resolve(false)
   })
@@ -101,6 +105,7 @@ async function remove(id: number): Promise<void> {
 export async function flushQueue(): Promise<FlushResult> {
   const result: FlushResult = { sent: 0, already_handled: 0, failed: 0 }
   for (const entry of await pendingActions()) {
+    if (isNewer('decision', entry)) { result.failed++; continue } // M78 — stays queued for the page that knows it
     try {
       const res = await fetch('/api/owner/decisions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },

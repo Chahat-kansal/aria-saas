@@ -36,7 +36,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     let spec: ArtifactSpec
     try { spec = JSON.parse(specBuf.toString('utf8')) as ArtifactSpec } catch { return NextResponse.json({ error: 'That version\'s design could not be read' }, { status: 409, headers: NO_STORE }) }
     if (spec.layout !== 'reel') return NextResponse.json({ error: 'Only reels are made into videos' }, { status: 422, headers: NO_STORE })
-    const rl = await rateLimit('artifact:video:' + c.bid, 10, 3600)
+    const rl = await rateLimit('artifact:video:' + c.bid, 10, 3600, { failClosed: false })
     if (!rl.allowed) return tooManyRequests(rl.retryAfter)
     const out = await renderReelVideo(htmlBuf.toString('utf8'), viewportFor(spec)!)
     if (!out.ok) return NextResponse.json({ error: 'The video could not be made: ' + out.error }, { status: 502, headers: NO_STORE })

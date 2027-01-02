@@ -1,6 +1,8 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { waitUntil } from '@vercel/functions'
+import { learnFromAnswer } from '@/lib/aria/feedback/settled-rules'
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -144,6 +146,7 @@ async function _POST(req: Request) {
     business_id, actor_user_id: user.id, decision_id: id,
     verb: action, before_status, after_status,
   })
+  waitUntil(learnFromAnswer(business_id)) // M87
 
   // OWNER-APP PH-2, Part B — the outcome/event spine. latency_seconds is a real, computed figure
   // (resolved_at - created_at on the same row, both already-real timestamps), never invented.
