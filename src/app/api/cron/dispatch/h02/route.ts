@@ -9,6 +9,7 @@ import { GET as seoVerifyFixes } from '@/app/api/cron/seo-verify-fixes/route'
 import { GET as xeroSync } from '@/app/api/cron/xero-sync/route'
 import { GET as wasteNoonCheck } from '@/app/api/cron/waste-noon-check/route'
 import { GET as industryBenchmarks } from '@/app/api/cron/industry-benchmarks/route'
+import { GET as peerFigures } from '@/app/api/cron/peer-figures/route'
 import { GET as silentBlankCheck } from '@/app/api/cron/silent-blank-check/route'
 import { GET as standingJobsScan } from '@/app/api/cron/standing-jobs-scan/route'
 import { GET as proactiveTick } from '@/app/api/cron/proactive-tick/route'
@@ -23,6 +24,8 @@ export const GET = (req: Request) => runDispatcher(req, 'h02', [
   { name: 'xero-sync', fn: xeroSync },
   { name: 'waste-noon-check', fn: wasteNoonCheck },
   { name: 'industry-benchmarks', fn: industryBenchmarks, gate: onUTCDay(0) },
+  // BEAT-THEM-1 — only shops whose owner said yes to being compared.
+  { name: 'peer-figures', fn: peerFigures, gate: onUTCDay(0) },
   { name: 'silent-blank-check', fn: silentBlankCheck },
   // PARITY-12 P2 — standing jobs fire at the venue's own hour, so the scan runs every hour (idempotent per venue day).
   { name: 'standing-jobs-scan', fn: standingJobsScan },

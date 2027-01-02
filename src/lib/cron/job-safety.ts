@@ -25,6 +25,7 @@ export const JOB_SAFETY: Record<string, JobSafety> = {
   'leave-accrual': yes('works out what the balance should be and writes that number; a second run finds it already right'),
   'rfm-daily': yes('writes each customer’s score over the old one, keyed by customer'),
   'industry-benchmarks': yes('writes over the same row for the same industry, metric and date'),
+  'peer-figures': yes('works out each sharing shop’s figures and writes them over its own last ones'),
   'expire-checkout-carts': yes('one update that only touches finished carts past their time; a second run finds none'),
   'notify-ready': yes('one update that archives orders cancelled a day ago; tells nobody anything, despite its name'),
   'purge-incognito': yes('removes private chats and files already past their date; a second run finds them gone'),

@@ -134,7 +134,7 @@ export function schemaDb(seed: Record<string, Row[]> = {}): SchemaDb {
       or: (expr: string) => {
         const parts = expr.split(',').map(x => x.split('.'))
         parts.forEach(([c]) => col(c))
-        tests.push(r => parts.some(([c, o, v]) => o === 'is' ? (r[c] ?? null) === null : String(r[c]) === v))
+        tests.push(r => parts.some(([c, o, v]) => o === 'is' ? (r[c] ?? null) === null : o === 'gt' ? Number(r[c] ?? 0) > Number(v) : String(r[c]) === v))
         return q
       },
       order: (c: string) => { col(c); return q },

@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import { MarkdownLearning } from '@/components/pos/MarkdownLearning'
 
 interface Rule {
   id: string; name: string; trigger_time: string; discount_pct: number
@@ -76,6 +77,8 @@ export default function EodMarkdownPage() {
       <div style={{background:'rgba(245,158,11,0.07)', border:'1px solid rgba(245,158,11,0.2)', borderRadius:10, padding:'10px 16px', marginBottom:24, fontSize:12, color:C.muted}}>
         ⏰ When a rule is active, the terminal shows a yellow banner "EOD markdown active — X% off [category]". Cashiers can apply it with one tap or override per item.
       </div>
+
+      <MarkdownLearning />
 
       {loading ? <div style={{color:C.muted, textAlign:'center', padding:'40px 0'}}>Loading…</div> : (
         <>

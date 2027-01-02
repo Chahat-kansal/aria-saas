@@ -10,6 +10,8 @@ Read this before starting any row. The index itself says "not started" for many 
 
 **Claim (2 Jan 2027):** RECIPE-COST, what a recipe costs (M123, M124), Live 2 Jan 2027. See RUN-RECIPE-COST.md.
 
+**Claim (2 Jan 2027):** BEAT-THEM-1, table shuffle, rain plan, markdown that learns, opt-in shops like yours (MOAT-4, and the discount half of MB22), built on branch beat-them-1, NOT live. See RUN-BEAT-THEM-1.md.
+
 ## Phases A to E
 
 | id | name | verdict | proof | missing | size | db change |

@@ -2,6 +2,7 @@
 import { useRead } from '@/lib/query/use-read'
 import { useState } from 'react'
 import Link from 'next/link'
+import { PeerPanel } from '@/components/dashboard/PeerPanel'
 import type { Comparison, Line } from '@/lib/aria/similar/compare'
 
 /**
@@ -77,6 +78,7 @@ export default function ComparePage() {
           )}
         </>
       )}
+      <PeerPanel />
     </div>
   )
 }

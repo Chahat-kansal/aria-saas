@@ -9,6 +9,7 @@ import { askFor, depositFor, type Asked } from '@/lib/bookings/deposit-pay'
 import { endHolds } from '@/lib/bookings/deposit-store'
 import { dayAvailability } from '@/lib/booking/availability'
 import { addExtraToBooking } from '@/lib/booking/booking-extra-store'
+import { rememberPlaced } from '@/lib/bookings/table-moves'
 
 export interface Wanted {
   business_id: string; service_id?: unknown; customer_name: unknown; customer_email?: unknown; customer_phone?: unknown; booking_date: unknown; booking_time?: unknown
@@ -67,6 +68,9 @@ export async function takeBooking(w: Wanted, source: 'public_form' | 'website' |
   if (rpcError) return no(rpcError.message, 500)
   if (!rpcData) return no('That time was just taken — please choose another slot.', 409)
   const data = rpcData as unknown as Record<string, unknown>
+
+  // BEAT-THEM-1 — nobody chose this table, so staff may later move it to fit somebody else in. Never holds the guest up, and when it is not written the booking simply never moves.
+  if (!w.table_id && data.table_id) rememberPlaced(w.business_id, { id: String(data.id), date: String(w.booking_date), area: w.seating_area ? String(w.seating_area) : null })
 
   // STEAL-1 P3 — only after the booking is safely confirmed, and never able to undo it.
   const extra_added = w.extra_product_id ? await addExtraToBooking(w.business_id, String(data.id), String(w.extra_product_id)) : undefined

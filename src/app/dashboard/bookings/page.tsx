@@ -7,6 +7,7 @@ import { BookingCard } from './BookingCard'
 import { ExtraSwitch } from '@/components/booking/ExtraSwitch'
 import { BookingDeposit, DepositSettings } from '@/components/booking/Deposits'
 import { WaitlistBoard } from '@/components/booking/WaitlistBoard'
+import { RainCard } from '@/components/booking/RainCard'
 import { noShowDates } from '@/lib/bookings/no-show'
 import { FloorPlan } from '@/components/pos/FloorPlan'
 import { VenueView3D } from '@/components/venue/VenueView3D'
@@ -389,6 +390,7 @@ export default function BookingsPage() {
         ))}
       </div>
 
+      {(tab === 'calendar' || tab === 'list') && <RainCard onDone={() => { if (bid) void load(bid) }} />}
       {/* CALENDAR TAB */}
       {tab === 'calendar' && (
         <div>
