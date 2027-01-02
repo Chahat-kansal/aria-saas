@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     // this is a low-stakes "start browsing anonymously" action, not an SMS/email-cost trigger, so a
     // generous per-IP limit (spam prevention) is the right weight rather than a CAPTCHA on every visit.
     const ip = (req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip') ?? 'unknown').split(',')[0].trim()
-    const rl = await limit('community-session-create:' + ip, { requests: 20, window: '1 h' })
+    const rl = await limit('community-session-create:' + ip, { requests: 20, window: '1 h', whenDown: 'refuse' })
     if (!rl.ok) {
       return NextResponse.json(
         { error: 'Too many requests.' },

@@ -5,6 +5,8 @@ import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ownItems } from '@/lib/inventory/recipe-lines'
+import { withCost } from '@/lib/inventory/recipe-cost'
+import { pricesFor, refreshRecipeCost } from '@/lib/inventory/recipe-cost-store'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric } from '@/lib/api/validate'
 
@@ -64,50 +66,9 @@ async function _GET(req: Request) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  // Enrich with computed fields
-  const enriched = (recipes ?? []).map(r => {
-    const ings = r.recipe_ingredients ?? []
-    const ingredient_count = ings.length
-
-    // Use total_cost from DB or compute from ingredients
-    const total_cost: number | null = r.total_cost != null
-      ? Number(r.total_cost)
-      : ingredient_count > 0
-        ? ings.reduce((s: number, i: { quantity: unknown; cost_per_unit: unknown; wastage_pct: unknown }) => {
-            const cpu = Number(i.cost_per_unit ?? 0)
-            const qty = Number(i.quantity ?? 0)
-            const wastage = Number(i.wastage_pct ?? 0)
-            return s + qty * cpu * (1 + wastage / 100)
-          }, 0)
-        : null
-
-    const cost_per_serving = total_cost != null && r.yield_qty
-      ? total_cost / Number(r.yield_qty)
-      : r.cost_per_serve != null ? Number(r.cost_per_serve) : null
-
-    // margin: use DB value or compute from menu_price
-    const margin: number | null = r.margin != null
-      ? Number(r.margin)
-      : r.margin_percent != null
-        ? Number(r.margin_percent)
-        : r.menu_price != null && total_cost != null && Number(r.menu_price) > 0
-          ? ((Number(r.menu_price) - (cost_per_serving ?? 0)) / Number(r.menu_price)) * 100
-          : null
-
-    const suggested_price: number | null = r.suggested_price != null
-      ? Number(r.suggested_price)
-      : total_cost != null && total_cost > 0 ? total_cost / 0.35 : null
-
-    return {
-      ...r,
-      ingredient_count,
-      total_cost,
-      cost_per_serving,
-      margin,
-      suggested_price,
-      last_costed_at: r.last_cost_updated_at ?? r.updated_at,
-    }
-  })
+  // RECIPE-COST — worked out from the saved ingredient costs, never from an old saved margin.
+  const priceOf = await pricesFor(bid, recipes ?? [])
+  const enriched = (recipes ?? []).map(r => ({ ...withCost(r, priceOf(r)), last_costed_at: r.last_cost_updated_at ?? r.updated_at }))
 
   return NextResponse.json({ recipes: enriched })
 }
@@ -185,6 +146,9 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     )
     if (ingErr) return NextResponse.json({ error: 'The recipe was saved without its ingredients: ' + ingErr.message, recipe }, { status: 500 })
   }
+  // The recipe is saved either way; its costs are worked out again on the next recalculate if this fails.
+  const c = await refreshRecipeCost(recipe.id as string, bid).catch((e: Error) => { console.error('[recipes] not costed:', e.message); return null })
+  if (c) return NextResponse.json({ recipe: { ...recipe, ...c, cost_per_serve: c.cost_per_serving, margin_percent: c.margin, ingredients: undefined } })
 
   return NextResponse.json({ recipe })
 }

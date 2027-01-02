@@ -30,7 +30,7 @@ type Mail = {
 const list = (v: string[] | string | null | undefined) => (Array.isArray(v) ? v : v ? String(v).split(',') : []).map(s => s.trim()).filter(Boolean)
 
 async function _POST(req: Request) {
-  const rl = await rateLimit('wh:inbox-email:' + clientIp(req), 120, 60)
+  const rl = await rateLimit('wh:inbox-email:' + clientIp(req), 120, 60, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   const secret = process.env.RESEND_INBOX_WEBHOOK_SECRET
   const apiKey = process.env.RESEND_API_KEY

@@ -29,6 +29,15 @@ async function page(req, PAGE) {
   return Promise.race([live.catch(() => saved.clone()), slow]).finally(() => clearTimeout(t))
 }
 
+// CANOPY-FRAME-1 — inside one of Aria's own windows (Canopy) the browser shows a page only if its answer allows that. The server says so to the
+// browser, but not to a page this helper fetched or saved. SAMEORIGIN still keeps every other site out.
+function forWindow(req, res) {
+  if (req.destination !== 'iframe' || !res || res.type === 'opaqueredirect' || res.redirected || !res.headers.has('X-Frame-Options')) return res
+  const headers = new Headers(res.headers)
+  headers.set('X-Frame-Options', 'SAMEORIGIN')
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
+}
+
 async function asset(req) {
   const c = await caches.open(CACHE)
   try {
@@ -48,7 +57,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
-  if (req.mode === 'navigate' && PAGES.includes(url.pathname)) e.respondWith(page(req, url.pathname))
+  if (req.mode === 'navigate' && PAGES.includes(url.pathname)) e.respondWith(page(req, url.pathname).then(res => forWindow(req, res)))
   else if (url.pathname.startsWith('/_next/static/')) e.respondWith(asset(req))
 })
 

@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { RecordStrip } from '@/components/aria/RecordStrip'
 import { lineCost, orderedWords, unitCostOf, unitsOrdered } from '@/lib/orders/case-lines'
 import { ArrowLeft, Send, CheckCircle, XCircle, Loader2 } from 'lucide-react'
 
@@ -124,6 +125,7 @@ export default function OrderDetailPage() {
       <div style={{ padding: '14px 24px', borderBottom: '1px solid var(--divider)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <Link href="/pos/orders" style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-secondary)', textDecoration: 'none', fontSize: 12 }}><ArrowLeft size={14} /> Orders</Link>
         <h1 style={{ fontFamily: "'Instrument Serif',Georgia,serif", fontStyle: 'italic', fontSize: 22, margin: 0, flex: 1 }}>{order.order_number}</h1>
+        <RecordStrip till type="purchase_order" id={order.id} label={order.order_number} />
         <span style={{ padding: '3px 12px', borderRadius: 99, fontSize: 12, fontWeight: 700, background: `${STATUS_COL[order.status]}20`, color: STATUS_COL[order.status], textTransform: 'capitalize' }}>{order.status}</span>
         {order.status === 'draft' && (
           <button onClick={() => updateStatus('sent')} disabled={acting} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', borderRadius: 8, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>

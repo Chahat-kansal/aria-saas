@@ -220,6 +220,8 @@ position:fixed;inset:0;z-index:40;overflow:hidden;overflow:clip;background:#1a55
 [data-tilting] :is(.ap-board,.ap-dock,.ap-sales,.ap-two,.ap-ask,.ap-glare){will-change:transform}
 [data-depth] .ap-orb{box-shadow:0 0 0 1.5px #ffffff99,inset 0 -7px 11px -3px #1d0a6a8c,inset 0 3px 5px #ffffff73,0 7px 14px -5px var(--drop)}
 @supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference){.ap-pages>.ap-page{view-timeline-axis:inline}.ap[data-turn]:not([data-editing]) .ap-board>.ap-slot{animation:ap-turn linear both}@keyframes ap-turn{0%{transform:perspective(520px) rotateY(-62deg) scale(.86)}50%{transform:none}100%{transform:perspective(520px) rotateY(62deg) scale(.86)}}}}
+/* ── ARIA-PHONE-6: Aria stands on the dock. Only she takes a touch, never the space round her. ── */
+.ap-aria{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}.ap-aria .al-hit{width:52px;height:60px;margin:-60px 0 0 -26px}.ap-aria .al-bub{max-width:176px;font-family:inherit;font-weight:500;color:#1d1830;z-index:3}
 /* DecisionSheet is the existing owner-app sheet; it brings its own light colours */
 .ap-sheet button{text-align:center}.ap-sheet{position:relative;z-index:9;color:#0a0a0a;user-select:text;-webkit-user-select:text;text-align:left;text-shadow:none}.ap-layer .ap-sheet{margin-top:16px}
 /* the strip that takes you back to the phone from any Aria page */

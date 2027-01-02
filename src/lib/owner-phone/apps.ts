@@ -30,6 +30,15 @@ export function dockApps(slug: string): PhoneApp[] {
   ]
 }
 
+/** ARIA-PHONE-6 — the three 3D rooms. They look and never change anything. The owner's only: they hold bills, prices and takings. */
+export function spaceApps(slug: string): PhoneApp[] {
+  return [
+    { id: 'my-shop', label: 'My shop', href: base(slug) + '/space/shop' },
+    { id: 'shelf', label: 'Shelf', href: base(slug) + '/space/shelf', quick: [{ label: 'What to reorder', href: '/dashboard/reorder' }] },
+    { id: 'sales-3d', label: 'Sales 3D', href: base(slug) + '/space/sales' },
+  ]
+}
+
 /** The dock of the two picture designs: calls, texts, Aria and the camera. What it replaces moves to the home screen, so nothing is lost. */
 export const PICTURE_DOCK = ['sys-phone', 'sys-sms', 'aria', 'sys-camera']
 

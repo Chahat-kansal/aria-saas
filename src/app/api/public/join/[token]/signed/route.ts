@@ -11,7 +11,7 @@ import { packFromToken, PAGE_HEADERS, signedPage } from '@/lib/staff/onboarding-
 
 const Query = z.object({ doc: z.string() }).passthrough()
 async function _GET(req: Request, { params }: { params: Promise<{ token: string }> | { token: string } }) {
-  const rl = await rateLimit('join:' + clientIp(req), 120, 900)
+  const rl = await rateLimit('join:' + clientIp(req), 120, 900, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   const qp = validateQuery(req, Query)
   if ('error' in qp) return qp.error

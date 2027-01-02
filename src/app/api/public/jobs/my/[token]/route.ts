@@ -19,7 +19,7 @@ const view = (a: Application, job: string | null, business: string) => ({
   interview: a.stage === 'interview' ? a.interview : null, trial: a.stage === 'trial' && a.trial ? { start: a.trial.start, end: a.trial.end, rate_cents: a.trial.rate_cents, place: a.trial.place, answer: a.trial.answer } : null, offer: a.stage === 'offer' || a.stage === 'hired' ? a.offer : null,
 })
 async function _GET(req: Request, { params }: Ctx) {
-  const rl = await rateLimit('applicant:' + clientIp(req), 60, 900)
+  const rl = await rateLimit('applicant:' + clientIp(req), 60, 900, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   const a = await appFromToken((await params).token)
   return a ? NextResponse.json(view(a.app, a.job?.title ?? null, a.business.name), { headers: { 'cache-control': 'no-store' } }) : no(GONE, 404)

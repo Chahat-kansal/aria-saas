@@ -107,3 +107,20 @@ He asked for "some 3d effect in there".
 - Found by measuring: page-turn layers slowed the tilt to 47 frames a second while no page was turning. They now exist only during a swipe: tilt 58. Page turn 51 to 56, panels 56 to 60, on a processor slowed four times.
 - Also fixed: "Good afternoon, ..." cut off the name.
 - Checks: touch test 127 of 127 on a production build. The sensor was imitated: not felt on a physical phone. An iPhone only gives the sensor after a tap, so there tilt starts once "3D depth" is switched off and on.
+
+## ARIA-PHONE-6 — four features in 3D (2 Jan 2027)
+
+Chahat: "I said 3d features not just animations". Asked which; he chose all four, and to keep the tilt and page turn from ARIA-PHONE-5.
+
+- **My shop** (`/owner/<slug>/space/shop`): the real floor plan in 3D. Who is sitting, for how long, and what is on each open bill. Uses the till's own floor scene (`floor-scene.ts` gained `look()` and `where()`, nothing removed). Read only: no way to take money.
+- **Shelf**: every product that counts its stock, on a shelf the thumb spins. How many stand there follows the real count; low and out are red. Product pictures where there are some, plain shapes where there are none.
+- **Sales 3D**: a week as blocks, day by hour. A tap shows what sold in that hour.
+- **Aria on the dock**: the character chosen in Settings. She goes to the waiting card, says what it is, and comes back. A tap makes her talk, a second tap opens the item (opens only, never approves). Switch: control panel, "Aria".
+- Every room has the same facts as a list, which is also what a phone without 3D gets.
+- No database change. New read-only, owner-only route: `GET /api/owner/space`.
+
+Found by the tests and fixed: the new icons had pushed Stock off the first page on shorter phones (they now come after it); drawing Aria slowed page turns to 8 fps at 4x slowdown without a graphics chip (she now holds still under a thumb, 49 fps).
+
+Checks: touch test 151/151 at 390x800 and 360x640. Not done: a physical phone, a real login, `check:live`. Tilt measured 21 fps in the moments she is moving, on a machine without a graphics chip; not measured on a phone.
+
+Gates: tsc 0, vitest 10,597 green, lint 0 errors, `BUILD_EXIT=0`. This machine allows 6 GB, so type check, lint and compile ran one after another (`BENCH_BUILD=1`), not in one process; Vercel's preview runs them together. An open bill is decided by the till's own `isOpen`, so a paid bill left on a table is not counted.

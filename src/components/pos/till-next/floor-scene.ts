@@ -119,14 +119,14 @@ export function openFloor(canvas: HTMLCanvasElement, width: number, height: numb
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFSoftShadowMap; gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.15
   const pm = new THREE.PMREMGenerator(gl), env = pm.fromScene(new RoomEnvironment(), 0.04).texture
   const floorTex = woodTexture(true, '#7d4d2a', '#4a2a15'), oakTex = woodTexture(false, '#b9824c', '#8a5830'), glow = glowTexture()
-  let S = new THREE.Scene(), cam: THREE.PerspectiveCamera, groups = new Map<string, THREE.Group>()
+  let S = new THREE.Scene(), cam: THREE.PerspectiveCamera, at: Room | null = null, groups = new Map<string, THREE.Group>()
   const mark = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xd9f54e, transparent: true, opacity: 0.5, depthWrite: false })); mark.rotation.order = 'YXZ'
   const wipe = () => S.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m !== mark) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } })
   const show = (s?: Spot | null) => { mark.visible = !!s; if (s) { mark.position.set(s.x, 0.02, s.z); mark.rotation.set(-Math.PI / 2, s.r, 0); mark.scale.set(s.w + 0.3, s.d + 0.3, 1) } }
 
   function draw(rows: FloorRow[], edit?: { room: Room; chosen: string | null }) {
   wipe(); S = new THREE.Scene(); groups = new Map()
-  const spots = spotsOf(rows), room = edit?.room ?? roomOf(spots), R = seeded(4); cam = cameraFor(room, width / height)
+  const spots = spotsOf(rows), room = edit?.room ?? roomOf(spots), R = seeded(4); cam = cameraFor(room, width / height); at = room
   S.environment = env; S.environmentIntensity = edit ? 0.4 : 0.11
   if (edit) { S.add(mark); show(spots.find(s => s.row.id === edit.chosen)) }
 
@@ -248,6 +248,17 @@ export function openFloor(canvas: HTMLCanvasElement, width: number, height: numb
   }
   return {
     draw,
+    /** The same room from another side, for a phone that turns it with a finger. Angles in radians, zoom 1 is the whole room, pan in metres. Nothing in the room has moved, so its shadows are kept. */
+    look(v: { turn: number; lift: number; zoom: number; x: number; z: number }, light = 1) {
+      if (!at) return
+      const whole = cameraFor(at, width / height), mid = new THREE.Vector3((at.x0 + at.x1) / 2, 0.55, (at.z0 + at.z1) / 2), far = whole.position.distanceTo(mid) / v.zoom
+      cam = whole; mid.x += v.x; mid.z += v.z
+      cam.position.set(mid.x + far * Math.cos(v.lift) * Math.sin(v.turn), mid.y + far * Math.sin(v.lift), mid.z + far * Math.cos(v.lift) * Math.cos(v.turn)); cam.lookAt(mid); cam.updateMatrixWorld()
+      const was = gl.toneMappingExposure; gl.toneMappingExposure = was * light; S.environmentIntensity = 0.11 * light * light
+      gl.shadowMap.autoUpdate = false; gl.render(S, cam); gl.shadowMap.autoUpdate = true; gl.toneMappingExposure = was
+    },
+    /** Where a point of the room is in the picture now, in pixels. */
+    where(x: number, y: number, z: number) { const p = new THREE.Vector3(x, y, z).project(cam); return { x: (p.x + 1) * width / 2, y: (1 - p.y) * height / 2, seen: p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1 } },
     /** Slides one thing while it is dragged; the full room is drawn again when it is let go. */
     slide(s: Spot) { const g = groups.get(s.row.id); if (!g) return; g.position.set(s.x, 0, s.z); show(s); gl.render(S, cam) },
     close() { wipe(); mark.geometry.dispose(); (mark.material as THREE.Material).dispose(); floorTex.dispose(); oakTex.dispose(); glow.dispose(); env.dispose(); pm.dispose(); gl.dispose(); gl.forceContextLoss() },

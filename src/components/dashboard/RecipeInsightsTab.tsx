@@ -36,6 +36,7 @@ function fmt(n: number) { return 'A$' + n.toFixed(2); }
 export default function RecipeInsightsTab({ businessId }: { businessId: string }) {
   const [loading, setLoading] = useState(false);
   const [analysis, setAnalysis] = useState<Item[]>([]);
+  const [uncosted, setUncosted] = useState<string[]>([]);
   const [insight, setInsight] = useState('');
   const [loaded, setLoaded] = useState(false);
 
@@ -62,6 +63,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
       body: JSON.stringify({}), // MS13: tenant resolved server-side
     }).then(r => r.json()).catch(() => ({ analysis: [], insight: '' }));
     setAnalysis(r.analysis ?? []);
+    setUncosted(r.uncosted ?? []);
     setInsight(r.insight ?? '');
     setLoaded(true);
     setLoading(false);
@@ -176,6 +178,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
         </div>
       </div>
 
+      {loaded && uncosted.length > 0 && <p className="text-xs" style={{ color: '#f59e0b' }}>Left out because the cost is not known: {uncosted.join(', ')}</p>}
       {loaded && analysis.length > 0 && (
         <>
           {/* 2x2 scatter chart */}

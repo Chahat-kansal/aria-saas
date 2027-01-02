@@ -70,7 +70,7 @@ async function toCustomerInbox(a: { from: string; body: string; to: string; mess
 
 export async function POST(req: Request) {
   // SEC-H1: per-IP throttle BEFORE the secret check, so secret-guessing/flooding is also limited.
-  const rl = await rateLimit(`wh:clicksend:${clientIp(req)}`, 60, 60)
+  const rl = await rateLimit(`wh:clicksend:${clientIp(req)}`, 60, 60, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
   const url = new URL(req.url)

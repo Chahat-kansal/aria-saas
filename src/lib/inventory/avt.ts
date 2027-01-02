@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { STOCK_ITEM_COLUMNS, fractionsOn } from '@/lib/inventory/recipe-stock'
 import { toStockUnits, type StockItem } from '@/lib/inventory/recipe-units'
+import { lineUnitCost } from '@/lib/inventory/recipe-cost'
 
 // INV-AVT — theoretical-vs-actual food cost variance. Read-only computation; no writes.
 // THEORETICAL: recipe_ingredients.quantity × units_sold (completed sales) = expected ingredient usage.
@@ -66,9 +67,7 @@ export interface AvTResult {
 
 /** cost_cents (CENTS) → dollars takes priority over cost_per_unit (already dollars). */
 function ingUnitCost(cost_cents: number | null, cost_per_unit: number | null): number | null {
-  if (cost_cents != null) return Number(cost_cents) / 100
-  if (cost_per_unit != null) return Number(cost_per_unit)
-  return null
+  return lineUnitCost({ cost_cents, cost_per_unit }) // the exact cost first: whole cents made $0.0018 a gram $0.00
 }
 
 export async function computeAvT(

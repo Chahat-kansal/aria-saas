@@ -116,7 +116,7 @@ export async function POST(req: Request) {
   // have zero live callers — this route, the real one, had neither. Reusing the sibling's proven
   // helpers, not a second implementation.
   const ip = clientIp(req)
-  const rl = await rateLimit(`public-booking:${ip}:${business_id}`, 5, 900)
+  const rl = await rateLimit(`public-booking:${ip}:${business_id}`, 5, 900, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
   const turnstileDenied = await requireTurnstile(body.turnstile_token as string | undefined, ip)

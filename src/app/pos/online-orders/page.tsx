@@ -1,4 +1,5 @@
 'use client'
+import { RecordStrip } from '@/components/aria/RecordStrip'
 import Mark from '@/components/pos/shop/Mark'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { StickyNote } from 'lucide-react'
@@ -226,6 +227,7 @@ function OrderCard({ order, onAdvance, onHand, onMoney }: { order: OnlineOrder; 
         </div>
       )}
 
+      <div><RecordStrip till type="online_order" id={order.id} label={'Order ' + order.order_number} /></div>
       <OrderRefund orderId={order.id} businessId={businessId} card={order.card} onDone={onMoney} />
       {said && <p role="status" style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{said}</p>}
 

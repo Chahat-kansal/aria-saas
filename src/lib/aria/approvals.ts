@@ -1,3 +1,4 @@
+import { cannotUndoDecision } from '@/lib/undo/can-undo'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { groupApprovals, sortOf, type Approval, type Approvals } from './approvals-shared'
 import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
@@ -35,7 +36,7 @@ export function mergeApprovals(decisions: Array<Record<string, unknown>>, ideas:
     // "$-125.50 waiting" on the founder's phone.
     amount_cents: r.kind === 'hypothesis' || r.amount_cents === null || r.amount_cents === undefined ? null : Number(r.amount_cents),
     needs_stepup: r.requires_stepup === true, urgent: r.priority === 'urgent', created_at: String(r.created_at),
-    on_yes: onYes(r.kind),
+    on_yes: onYes(r.kind), ...(cannotUndoDecision(r.kind) ? { cannot_undo: true } : {}),
   }, String(r.id))
   for (const r of [...ideas].sort(newest)) add({
     queue: 'idea', sort: 'Ideas', title: text(r.title) ?? 'An idea is waiting', detail: text(r.recommendation), amount_cents: null,

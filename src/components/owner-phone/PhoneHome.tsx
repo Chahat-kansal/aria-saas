@@ -1,17 +1,18 @@
 'use client'
 import './phone.css'
+import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import localFont from 'next/font/local'
-import { AppWindow, Bell, Camera, Bluetooth, Flashlight, Grip, Images, LayoutGrid, Layers, Lock, MessageSquare, Moon, Pencil, Phone, Plus, ScanLine, Search, Settings, Settings2, SlidersHorizontal, Signal, Sun, Undo2, Volume2, Wifi, X } from 'lucide-react'
+import { AppWindow, Bell, Camera, Bluetooth, Flashlight, Grip, Images, LayoutGrid, Layers, Lock, Smile, MessageSquare, Moon, Pencil, Phone, Plus, ScanLine, Search, Settings, Settings2, SlidersHorizontal, Signal, Sun, Undo2, Volume2, Wifi, X } from 'lucide-react'
 import { useOwnerBusiness } from '@/app/owner/[slug]/OwnerBusinessContext'
 import { DecisionSheet } from '@/components/owner-app/DecisionSheet'
 import { PushOptIn } from '@/components/owner-app/PushOptIn'
 import { ALL_ITEMS, ALWAYS_SECTIONS } from '@/components/dashboard/Sidebar'
 import { areaOf, AREAS, UNLISTED } from '@/components/dashboard/next/areas'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
-import { badgeText, CAMERA, dockApps, EMPTY, fitRows, HOME_APPS, PICTURE_DOCK, libraryLinks, PHOTOS, phoneKind, readArrangement, showGlance, systemApps, type Arrangement, type PhoneApp, type PhoneKind } from '@/lib/owner-phone/apps'
+import { badgeText, CAMERA, dockApps, EMPTY, fitRows, HOME_APPS, PICTURE_DOCK, libraryLinks, PHOTOS, phoneKind, readArrangement, showGlance, systemApps, type Arrangement, spaceApps, type PhoneApp, type PhoneKind } from '@/lib/owner-phone/apps'
 import { ACROSS, cardHeight, CARDS, FIRST, countOpen, START, wearing, type Design, FRESH, inOrder, laterUntil, moveKey, pack, PART, partOfDay, readSaved, suggest, type Look, type Saved, type Theme } from '@/lib/owner-phone/layout'
-import { asked, comingUp, liveLine, oneTap, quickApprove, sortWaiting, under, versus, type Facts, type Pile } from '@/lib/owner-phone/live'
+import { ahead, asked, comingUp, liveLine, oneTap, quickApprove, sortWaiting, under, versus, type Facts, type Pile } from '@/lib/owner-phone/live'
 import { buzz, reduced, rubber, Slider, spring, type Part } from '@/lib/owner-phone/motion'
 import { isNative, native, type InstalledApp } from '@/lib/owner-phone/native'
 import { AppWindows, type Deck } from './AppWindows'
@@ -20,6 +21,8 @@ import { IconDefs, PhoneIcon, toneColor, type Tone } from './icons'
 import { AppTile, Done, GridHome, LibraryRow, ListHome, LookPicture, TilesHome, tileSize, useHold, type OnHold, type Tile } from './looks'
 import { Chev, SwipeRow } from './panels'
 import { askForTilt, useDepth } from './depth'
+import { companionOn, COMPANION_EVENT, COMPANION_KEY, setCompanion } from '@/lib/aria-live/desk'
+import { herLines } from '@/lib/owner-phone/space'
 import { DateRow, HoldToClear, SalesCard, useDock, WaitingCard, WeatherFull, WeatherPill, type FullWeather } from './polish'
 import { PHONE_KEY } from './PhoneHomeBar'
 import { useDrag, type Drag } from './use-drag'
@@ -32,7 +35,8 @@ type Paper = keyof typeof PAPERS
 const WEAR: [Design, string][] = [['pearl', 'Lilac'], ['aqua', 'Green'], ['canopy', 'Canopy']]
 const LOOKS: [Look, string][] = [['grid', 'Grid'], ['list', 'List'], ['tiles', 'Tiles']]
 const THEMES: [Theme, string][] = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]
-const toneOf = (href: string): Tone => (href.startsWith('/') ? areaOf(href) : 'Phone')
+const HomeAria = dynamic(() => import('./HomeAria'), { ssr: false })
+const toneOf = (href: string): Tone => (/^\/owner\/[^/]+\/space\/shelf/.test(href) ? 'Stock' : /^\/owner\/[^/]+\/space\/sales/.test(href) ? 'Money' : /^\/owner\/[^/]+\/space\//.test(href) ? 'Team' : href.startsWith('/') ? areaOf(href) : 'Phone')
 type Layer = 'shade' | 'control' | 'library' | 'add' | 'weather'
 /** Panels that come up from the bottom. */
 const fromBelow = (l: Layer | null) => l === 'library' || l === 'add' || l === 'weather'
@@ -210,8 +214,8 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const onMode = useCallback((mode: 'home' | 'app' | 'deck', count: number) => setApps(o => (o.mode === mode && o.count === count ? o : { mode, count })), [])
 
   /* ── opening things ── */
-  const library = useMemo(() => (isOwner ? libraryLinks([Object.values(ALL_ITEMS), ...ALWAYS_SECTIONS.map(s => s.items), UNLISTED], industry, disabled) : []), [isOwner, industry, disabled])
-  const known = useMemo(() => new Map([...HOME_APPS, ...dockApps(business.slug)].map(a => [a.href, a])), [business.slug])
+  const library = useMemo(() => (isOwner ? libraryLinks([Object.values(ALL_ITEMS), ...ALWAYS_SECTIONS.map(s => s.items), UNLISTED, spaceApps(business.slug).map(a => ({ href: a.href, label: a.label }))], industry, disabled) : []), [business.slug, isOwner, industry, disabled])
+  const known = useMemo(() => new Map([...HOME_APPS, ...dockApps(business.slug), ...spaceApps(business.slug)].map(a => [a.href, a])), [business.slug])
   const openApp = useCallback((a: { href: string; id?: string; label?: string }, el?: HTMLElement) => {
     store.set(K + '_used', String(Date.now()))
     if (a.href === CAMERA) { cameraRef.current?.click(); return }
@@ -237,13 +241,14 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const facts: Facts = { sales: isOwner && today ? today.sales : null, tile: isOwner ? usual : null, acts, onShift: today ? today.active_staff_names ?? [] : null, waiting: fresh, working: running[0]?.title ?? null }
   const tile = (a: PhoneApp): Tile => ({ key: a.id, label: a.label, tone: toneOf(a.href), icon: a.id, badge: a.domain ? fresh.filter(d => d.domain === a.domain).length : undefined, line: liveLine(a.id, facts, day), app: a, run: el => openApp(a, el) })
   const allowed = (a: PhoneApp) => isOwner || a.member
-  const sys = systemApps(kind), aria = dockApps(business.slug).filter(allowed), picture = design !== 'canopy'
+  const spaces = spaceApps(business.slug), sys = systemApps(kind), aria = dockApps(business.slug).filter(allowed), picture = design !== 'canopy'
   // an iPhone has no empty dialler to open and a computer has no texts: the next of its own apps takes that place
   const dockIds = picture ? (() => { const have = PICTURE_DOCK.filter(i => i === 'aria' || sys.some(a => a.id === i)); for (const a of sys) if (have.length < 4 && !have.includes(a.id)) have.unshift(a.id); return have })() : []
   const dock = (picture ? dockIds.map(i => aria.find(a => a.id === i) ?? sys.find(a => a.id === i)!) : aria).map(tile).map(t => (picture && t.key === 'aria' ? { ...t, icon: 'ariaos' } : t))
   const homeTiles: Tile[] = [
     ...(picture ? aria.filter(a => a.id !== 'aria' && !arr.hidden.includes(a.id)).map(tile) : []),
-    ...HOME_APPS.filter(a => allowed(a) && !arr.hidden.includes(a.id)).map(tile),
+    // the 3D apps come after the stock, so what is used every day keeps its place
+    ...HOME_APPS.flatMap(a => (a.id === 'stock' ? [a, ...(isOwner ? spaces : [])] : [a])).filter(a => allowed(a) && !arr.hidden.includes(a.id)).map(tile),
     ...(isOwner ? arr.added : []).map(a => tile({ id: 'added:' + a.href, label: a.label, href: a.href })),
   ]
   const phoneTiles = sys.filter(a => !(isNative() && ['sys-calendar', 'sys-maps', 'sys-web'].includes(a.id) && installed.length)).map(tile)
@@ -259,7 +264,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const hold: OnHold = (t, at, el) => { if (editing) return; menuTap.current = false; held.current = true; lifted.current = el.closest<HTMLElement>('[data-k]'); setMenu({ t, at }) }
   useEffect(() => { const off = () => { held.current = false }; window.addEventListener('pointerup', off); window.addEventListener('pointercancel', off); return () => { window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off) } }, [])
   const startEdit = () => { before.current = { saved, arr }; setMenu(null); setEditing(true) }
-  const canRemove = (k: string) => k.startsWith('w:') || k.startsWith('added:') || [...HOME_APPS, ...dockApps('')].some(a => a.id === k) || k.startsWith('sys-') || k.startsWith('pkg:')
+  const canRemove = (k: string) => k.startsWith('w:') || k.startsWith('added:') || [...HOME_APPS, ...dockApps(''), ...spaceApps('')].some(a => a.id === k) || k.startsWith('sys-') || k.startsWith('pkg:')
   const remove = (k: string) => { buzz(); if (k.startsWith('w:')) saveOs(s => ({ ...s, cards: s.cards.filter(c => c !== k) })); else saveArr(k.startsWith('added:') ? { ...arr, added: arr.added.filter(a => 'added:' + a.href !== k) } : { ...arr, hidden: [...arr.hidden.filter(x => x !== k), k] }) }
   const resize = (k: string) => { buzz(); saveOs(s => { if (k.startsWith('w:')) return { ...s, wide: s.wide.includes(k) ? s.wide.filter(x => x !== k) : [...s.wide, k] }; const [w, h] = tileSize(k, s); return { ...s, tile: { ...s.tile, [k]: w === 1 ? [2, 1] : h === 1 ? [2, 2] : [1, 1] } } }) }
 
@@ -440,6 +445,10 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const hide = (ids: string[]) => saveOs(s => { const still = new Set(decisions.map(d => d.id)); return { ...s, hidden: [...new Set([...s.hidden.filter(x => still.has(x)), ...ids])] } })
   const bringBack = () => { buzz(); saveOs(s => ({ ...s, hidden: [] })) }
   /** Answered once is answered: its older copies go out of sight with it, and can be brought back. Never money, a PIN or a sign-in: each of those is its own answer. */
+  /* ── Aria on the home screen: the same switch as "Aria on my screen" in Settings ── */
+  const [herOn, setHerOn] = useState(false)
+  useEffect(() => { const get = () => { try { setHerOn(companionOn(localStorage.getItem(COMPANION_KEY))) } catch { setHerOn(true) } }; get(); window.addEventListener(COMPANION_EVENT, get); return () => window.removeEventListener(COMPANION_EVENT, get) }, [])
+  const lines = herLines({ waiting: toAnswer.map(p => ({ key: p.key, title: p.d.title ?? 'Something needs you', asked: p.all.length })), ahead: isOwner ? ahead(usual) : null, next: next[0] ? { text: next[0].title, when: next[0].when } : null })
   const answeredOnce = (p: Pile) => { if (quickApprove(p.d) && p.all.length > 1) hide(p.all.slice(1).map(d => d.id)) }
   const newsBox = useRef<HTMLDivElement>(null), [allNews, setAllNews] = useState(false), [sifting, setSifting] = useState(false), [sift, setSift] = useState<string | null>(null)
   const areaName = (d: OwnerDecision) => forDomain(d)?.label ?? 'Other', areas = [...new Set(toAnswer.map(p => areaName(p.d)))], listed = sift && areas.includes(sift) ? toAnswer.filter(p => areaName(p.d) === sift) : toAnswer
@@ -457,7 +466,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const flat = look === 'grid' ? order : order.filter(k => k !== 'w:hello')
   const shared = { dom: look === 'grid' ? dom.current : dom.current.filter(k => k !== 'w:hello'), order: flat, tiles, cards, saved: { ...saved, wide: [...wideNow, ...ACROSS] }, editing, onHold: hold, onTouch: touch, remove, resize, canRemove, scroller: pages, onScroll: onTurn }
   const inLibrary = menu ? menu.t.key.startsWith('/') && !homeTiles.some(x => x.app?.href === menu.t.key) : false
-  const offCards = CARDS.filter(c => !saved.cards.includes(c) && !cards[c].off && (isOwner || !cards[c].owner)), offApps = [...[...HOME_APPS, ...(picture ? aria : [])].filter(a => allowed(a)).map(tile), ...phoneTiles, ...realTiles].filter(t => arr.hidden.includes(t.key))
+  const offCards = CARDS.filter(c => !saved.cards.includes(c) && !cards[c].off && (isOwner || !cards[c].owner)), offApps = [...[...(isOwner ? spaces : []), ...HOME_APPS, ...(picture ? aria : [])].filter(a => allowed(a)).map(tile), ...phoneTiles, ...realTiles].filter(t => arr.hidden.includes(t.key))
 
   return (
     <div ref={root} className={'ap ' + font.variable} data-design={design} data-theme={saved.theme} data-look={look} data-apps={apps.mode} data-layer={layer ?? undefined} data-locked={glance || undefined} data-editing={editing || undefined} data-depth={saved.depth || undefined} style={{ ['--gap' as string]: fit.gap + 'px' }}>
@@ -522,6 +531,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
           </div>
           <div className="ap-cts">
             {ctl(dark ? 'Light' : 'Dark', dark ? <Sun {...I} /> : <Moon {...I} />, () => saveOs(s => ({ ...s, theme: dark ? 'light' : 'dark' })), dark)}
+            {ctl('Aria', <Smile {...I} />, () => setCompanion(!herOn), herOn)}
             {ctl('3D depth', <Layers {...I} />, () => { if (!saved.depth) askForTilt(); saveOs(s => ({ ...s, depth: !s.depth })) }, saved.depth)}
             {ctl('For you', <Bell {...I} />, () => { layerNow.current = 'shade'; setLayer('shade') })}
             {ctl('Lock', <Lock {...I} />, () => { then.current = () => lockNow(true); shut() })}
@@ -584,6 +594,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
         </section>
       )}
 
+      {herOn && <HomeAria root={home} resting={apps.mode !== 'home' || !!layer || editing || glance || !!open || !!menu} lines={lines} open={k => { const p = toAnswer.find(x => x.key === k); if (p) setOpen(p) }} />}
       <AppWindows ref={deck} who={business.id + (isOwner ? ':owner' : ':member')} home={home} onMode={onMode} onTint={setTopLight} />
 
       {menu && (() => {
@@ -598,7 +609,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
               {!card && <hr />}
               {card && <button type="button" onClick={() => { resize(t.key); setMenu(null) }}>{wideNow.includes(t.key) ? 'Make it smaller' : 'Make it wider'}</button>}
               {inLibrary
-                ? <button type="button" onClick={() => { const a = HOME_APPS.find(x => x.href === t.key); saveArr(a ? { ...arr, hidden: arr.hidden.filter(x => x !== a.id) } : { ...arr, added: [...arr.added, { href: t.key, label: t.label }] }); setMenu(null) }}>Add to home screen</button>
+                ? <button type="button" onClick={() => { const a = [...HOME_APPS, ...spaces].find(x => x.href === t.key); saveArr(a ? { ...arr, hidden: arr.hidden.filter(x => x !== a.id) } : { ...arr, added: [...arr.added, { href: t.key, label: t.label }] }); setMenu(null) }}>Add to home screen</button>
                 : !t.key.startsWith('/') && <><button type="button" onClick={startEdit}>Arrange home screen</button>{canRemove(t.key) && <button type="button" className="bad" onClick={() => { remove(t.key); setMenu(null) }}>Remove from home screen</button>}</>}
               <button type="button" onClick={() => setMenu(null)}>Cancel</button>
             </div>

@@ -62,3 +62,27 @@ export async function requireStudioImage(businessId: string): Promise<NextRespon
     { status: 429, headers: { 'Retry-After': String(Math.max(1, r.retryAfter)) } },
   )
 }
+
+// PAID-MEDIA-LIMITS (2 Jan 2027) — four older tools that also spend on Aria's own keys and had no daily limit.
+// Counted per signed-in PERSON, not per business: three of the routes take no verified business, and one
+// person with several businesses must not get several allowances.
+export const PAID_MEDIA_LIMITS = {
+  'reel-restyle': { perDay: 5, name: 'video restyles' },
+  'reel-background': { perDay: 10, name: 'video background removals' },
+  'reel-cutout': { perDay: 30, name: 'picture cutouts' },
+  'project-image': { perDay: 30, name: 'AI images' },
+  'voiceover': { perDay: 20, name: 'voiceovers' },
+  'social-image': { perDay: 30, name: 'AI post images' },
+  'social-reel': { perDay: 5, name: 'AI reels' },
+} as const
+
+/** null = go ahead. Counts the attempt, so call it last, just before the paid request. */
+export async function requirePaidMedia(tool: keyof typeof PAID_MEDIA_LIMITS, userId: string): Promise<NextResponse | null> {
+  const { perDay, name } = PAID_MEDIA_LIMITS[tool]
+  const r = await rateLimit(`paid-media:${tool}:${userId}`, perDay, DAY, { failClosed: true })
+  if (r.allowed) return null
+  return NextResponse.json(
+    { error: `You have reached today's limit of ${perDay} ${name}. Try again ${wait(r.retryAfter)}.`, code: 'paid_media_daily_limit' },
+    { status: 429, headers: { 'Retry-After': String(Math.max(1, r.retryAfter)) } },
+  )
+}

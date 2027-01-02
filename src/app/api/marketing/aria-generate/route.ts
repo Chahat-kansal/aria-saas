@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { managerBid } from '@/lib/access/manager-bid'
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -14,8 +15,7 @@ async function _POST() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: uab } = await supabaseAdmin.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle()
-  const bid = uab?.business_id
+  const bid = await managerBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
   const [bizRes, segRes, recentRes] = await Promise.all([

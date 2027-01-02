@@ -20,7 +20,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const { id } = await params
     // SEC-H1 style: 5/min per IP, fail-open (a public convenience endpoint, not auth).
-    const rl = await rateLimit(`community:aria:${clientIp(req)}`, 5, 60)
+    const rl = await rateLimit(`community:aria:${clientIp(req)}`, 5, 60, { failClosed: true })
     if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
     const bodyParse = await validateOptionalBody(req, AriaReplyBody)
