@@ -9,15 +9,10 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { waitUntil } from '@vercel/functions';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { getBid } from '@/lib/auth/get-bid'
 
 interface CustRow { id: string; total_spent: number | null; points_balance: number | null; loyalty_points: number | null; last_visit_at: string | null; loyalty_tier: string | null }
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
-  if (active?.business_id) return active.business_id as string;
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle();
-  return data?.id ?? null;
-}
 
 async function _POST() {
   const supabase = createServerSupabaseClient();

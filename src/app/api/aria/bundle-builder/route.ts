@@ -15,6 +15,7 @@ import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { guardOutput } from '@/lib/aria/ground-guard'
 import { z } from 'zod'
 import { validateBody, zNumeric, validateQuery } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ business_id: z.string().optional(), id: z.string().optional() }).passthrough()
@@ -30,12 +31,6 @@ const BundlePatchBody = z.object({
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 // ── GET — list bundles (active + pending)
 async function _GET(req: Request) {

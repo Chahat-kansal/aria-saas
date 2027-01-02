@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — a shelf-ticket template as the designer saves it. Everything but the name has a default
 // in the handler, which keeps its own 'name required'.
@@ -45,12 +46,6 @@ const CreateTemplateBody = z.object({
   is_default: zFlag.nullish(),
 }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _GET() {
   const supabase = createServerSupabaseClient()

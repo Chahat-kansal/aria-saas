@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 // M21 — one modifier option for a group. The handler keeps its own 'required' messages.
 const ModifierOptionBody = z.object({
@@ -25,7 +26,7 @@ async function getBid() {
     .select('business_id')
     .eq('user_id', user.id)
     .maybeSingle()
-  if (active?.business_id) return active.business_id as string
+  if (active?.business_id && await userCanUseBusiness(user.id, active.business_id as string)) return active.business_id as string
   const { data: biz } = await supabase
     .from('businesses')
     .select('id')

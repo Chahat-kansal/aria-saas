@@ -5,6 +5,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — which KPIs the weekly report shows. The handler keeps its own 'kpis array required'.
 const ReportsKpiBody = z.object({
@@ -13,12 +14,6 @@ const ReportsKpiBody = z.object({
 
 const DEFAULT_KPIS = ['revenue', 'transactions', 'avg_order_value', 'new_customers', 'top_product']
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (a?.business_id) return a.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 export async function GET() {
   const supabase = createServerSupabaseClient()

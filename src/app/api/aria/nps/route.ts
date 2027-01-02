@@ -11,6 +11,7 @@ import { sendSMS } from '@/lib/clicksend'
 import { firstName, notConfirmed, previewOf, smsAudience, stopsAll, textMany, SEND_MS, type Person } from '@/lib/marketing/reach'
 import { z } from 'zod'
 import { validateBody, validateQuery, zFlag, zNumeric } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
@@ -25,12 +26,6 @@ const SendNpsBody = z.object({
 /** The words that mark a survey text in the send log. */
 const ASK = 'How likely are you to recommend'
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (a?.business_id) return a.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()

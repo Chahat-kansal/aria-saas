@@ -5,16 +5,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import type { ModifierGroup } from '@/lib/pos/modifier-engine'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ product_ids: z.string().optional() }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 // Returns a cache map of product_id → { hasModifiers, hasVariants }, PLUS the full
 // modifier group/option data per product (POS-MODIFIER-SPEED-1) so the POS tap path

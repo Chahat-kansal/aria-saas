@@ -9,6 +9,7 @@ import { writeAuditLog, tillStaffId } from '@/lib/pos/check-permission'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { recordSaleMovements, REFUND_MOVEMENT_TYPE, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
+import { getBid } from '@/lib/auth/get-bid'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -22,8 +23,7 @@ async function _POST(req: Request, { params }: Params) {
   const managerId = manager_token ? verifyManagerToken(manager_token) : null
   if (!managerId) return NextResponse.json({ error: 'Valid manager PIN required' }, { status: 403 })
 
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle()
-  const bid = active?.business_id ?? null
+  const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
   const { data: original } = await supabase.from('pos_sales').select('*').eq('id', id).eq('business_id', bid).maybeSingle()

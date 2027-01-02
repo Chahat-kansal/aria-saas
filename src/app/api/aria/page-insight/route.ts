@@ -25,6 +25,7 @@ import { SLOW_DAY_WINDOW_DAYS } from '@/lib/aria/slow-day-rank'
 import { accountAgeDays, accountAgeFact, loyaltyFacts, marketingEmptyVerdict, observedWindow } from '@/lib/aria/insight-window'
 import { getBusinessLifecycle } from '@/lib/aria/business-lifecycle'
 import { finishInsight, withInsightLink } from '@/lib/aria/insight-text'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — which page wants an insight, for which business, plus optional page data. The handler keeps its own answers.
 const PageInsightBody = z.object({
@@ -35,26 +36,6 @@ const PageInsightBody = z.object({
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-async function getBid(
-  supabase: ReturnType<typeof createServerSupabaseClient>,
-  userId: string
-): Promise<string | null> {
-  const { data: active } = await supabase
-    .from('user_active_business')
-    .select('business_id')
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (active?.business_id) return active.business_id as string;
-  const { data } = await supabase
-    .from('businesses')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('is_active', true)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  return data?.id ?? null;
-}
 
 // FAB-FIX-1 — canonical on-hand per product (items_on_hand summed across outlets), replacing the demoted
 // pos_products.stock_quantity cache for every displayed stock figure on this surface.

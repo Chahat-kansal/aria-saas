@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 // M21 — business settings. Every field is type-checked by the handler itself, so each is unknown
 // here; `'x' in body` still sees only the keys that were sent.
@@ -25,7 +26,7 @@ async function getActiveBid(supabase: ReturnType<typeof createServerSupabaseClie
     .select('business_id')
     .eq('user_id', userId)
     .maybeSingle()
-  if (active?.business_id) return active.business_id as string
+  if (active?.business_id && await userCanUseBusiness(userId, active.business_id as string)) return active.business_id as string
 
   const { data } = await supabase
     .from('businesses')

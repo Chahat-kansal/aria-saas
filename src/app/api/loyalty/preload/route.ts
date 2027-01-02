@@ -9,15 +9,10 @@ import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getLoyaltyMembership } from '@/lib/loyalty/auth'
 import { readPreloadConfig, getPreloadState } from '@/lib/loyalty/preload'
 import { takesCards } from '@/lib/payments/shop-stripe'
+import { getBid } from '@/lib/auth/get-bid'
 
 // LOY-PRELOAD — customer GET (own balance + history, identity-scoped) and owner GET/POST (config, getBid).
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _GET(req: Request) {
   const url = new URL(req.url)

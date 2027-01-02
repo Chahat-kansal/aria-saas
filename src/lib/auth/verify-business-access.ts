@@ -44,6 +44,7 @@ export async function verifyBusinessAccess(
     .from('pos_users')
     .select('id')
     .eq('business_id', businessId)
+    .eq('is_active', true) // SHOP-WALL — someone removed from the team is no longer a member
     .or(`user_id.eq.${userId},auth_user_id.eq.${userId}`)
     .limit(1)
     .maybeSingle()
