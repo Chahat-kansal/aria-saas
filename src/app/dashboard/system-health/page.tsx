@@ -134,7 +134,7 @@ export default function SystemHealthPage() {
             disabled={loading}
             style={{
               padding: '8px 16px', borderRadius: 8, border: '1px solid #e5e7eb',
-              background: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 600,
+              background: '#fff', color: '#111827', cursor: 'pointer', fontSize: 13, fontWeight: 600,
               minHeight: 44, opacity: loading ? 0.6 : 1,
             }}
           >

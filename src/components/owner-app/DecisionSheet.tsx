@@ -1,6 +1,6 @@
 'use client'
 import { cannotUndoDecision, CANNOT_UNDO } from '@/lib/undo/can-undo'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { INK, SUBTEXT, BORDER, FONT_MONO, DOMAIN_LABELS, formatDollars } from '@/app/owner/theme'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
 import { enqueueDecisionAction, needsConnection } from '@/lib/owner-app/offline-queue'
@@ -21,6 +21,9 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
   const [error, setError] = useState<string | null>(null)
   const [kept, setKept] = useState<string | null>(null)
   const [showStepup, setShowStepup] = useState(false)
+  // M186 — the kept answer has gone, so this sheet would be saying something that is no longer true.
+  const shut = useRef(onClose); shut.current = onClose
+  useEffect(() => { if (!kept) return; const gone = () => shut.current(); window.addEventListener('aria-owner-sent', gone); return () => window.removeEventListener('aria-owner-sent', gone) }, [kept])
 
   // AUTH-HARDEN-1 P5 — the "Was this you?" sign-in card gets a one-tap "Not me": every other
   // device is signed out at once, the card closes, and the owner lands on "change password".

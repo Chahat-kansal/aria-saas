@@ -46,7 +46,7 @@ export function OwnerPwa() {
       const r = await flushQueue(), n = (k: number) => `${k} ${k === 1 ? 'answer' : 'answers'}`
       const said = [r.sent && `${n(r.sent)} sent.`, r.already_handled && `${n(r.already_handled)} had already been dealt with, so nothing changed.`, r.failed && `${n(r.failed)} did not go. Look in Decisions.`].filter(Boolean).join(' ')
       if (said) setTold(said)
-      if (r.sent || r.already_handled) window.dispatchEvent(new Event('aria-owner-sent'))
+      if (r.sent || r.already_handled || r.failed) window.dispatchEvent(new Event('aria-owner-sent'))
       await count()
     }
     const on = () => { setOffline(false); void send() }
