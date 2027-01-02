@@ -1,3 +1,4 @@
+import { meteoUrl } from '@/lib/weather-address'
 import { isOvernight, spanAt, type HoursRow } from '@/lib/trading-hours'
 import { offerBlocked, wholeShopOfferBlocked } from '@/lib/promotions/promo-check-load'
 import { allRows } from '@/lib/pos/read-all'
@@ -497,7 +498,7 @@ Return ONLY valid JSON with no markdown.`;
 
     try {
       const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + latitude + '&longitude=' + longitude + '&hourly=weathercode&timezone=Australia%2FSydney&forecast_days=1';
-      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      const res = await fetch(meteoUrl(url), { signal: AbortSignal.timeout(8000) });
       if (!res.ok) return null;
 
       const data = await res.json() as { hourly?: { weathercode?: number[] } };

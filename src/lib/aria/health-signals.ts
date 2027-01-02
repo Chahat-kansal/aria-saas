@@ -1,3 +1,4 @@
+import { meteoUrl } from '@/lib/weather-address'
 import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { businessNow } from '@/lib/date-au'
@@ -285,7 +286,7 @@ export async function computeHealthSignals(businessId: string): Promise<HealthSi
   } else if (loc && loc.lat != null && loc.lng != null) {
     try {
       const wUrl = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lng}&current=temperature_2m,precipitation,weather_code&timezone=Australia%2FSydney&forecast_days=1`
-      const wRes = await fetch(wUrl, { signal: AbortSignal.timeout(4000) })
+      const wRes = await fetch(meteoUrl(wUrl), { signal: AbortSignal.timeout(4000) })
       if (wRes.ok) {
         const wj = await wRes.json() as { current?: { temperature_2m?: number; precipitation?: number; weather_code?: number } }
         const code = wj.current?.weather_code

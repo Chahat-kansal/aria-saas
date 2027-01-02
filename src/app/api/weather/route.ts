@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { meteoUrl } from '@/lib/weather-address'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
@@ -34,7 +35,7 @@ async function _GET(req: Request) {
     : `${base}&daily=weathercode,precipitation_probability_max&forecast_days=2`
 
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    const r = await fetch(meteoUrl(url), { signal: AbortSignal.timeout(5000) })
     if (!r.ok) return NextResponse.json({ daily: null }, { status: 200 })
     const data = await r.json()
     return NextResponse.json(data)
