@@ -33,6 +33,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'live_sales'
   // M56 — the numbers pinned to Home, and the offers somebody said no to.
   | 'home_tiles'
+  // M146 — last night's checks of the shop's own records (lib/ops/invariants.ts).
+  | 'data_checks'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

@@ -21,6 +21,8 @@ interface CronRun {
 interface Integration { connected: boolean; sync_status?: string | null; last_synced_at?: string | null; sync_error?: string | null }
 interface Integrations { xero?: Integration; basiq?: Integration; square?: Integration; stripe?: Integration }
 
+interface DataCheck { key: string; says: string; why: string; state: 'holds' | 'broken' | 'unknown' | 'not_yet'; rows: number; broken: number; examples: Array<{ ref: string; says: string }> }
+
 function StatusDot({ ok }: { ok: boolean }) {
   return (
     <span style={{
@@ -62,17 +64,22 @@ export default function SystemHealthPage() {
   const [healthErr, setHealthErr] = useState<string | null>(null)
   const [crons, setCrons] = useState<CronRun[]>([])
   const [integrations, setIntegrations] = useState<Integrations>({})
+  const [dataChecks, setDataChecks] = useState<{ at: string | null; checks: DataCheck[] } | null>(null)
+  const [dataErr, setDataErr] = useState(false)
   const [loading, setLoading] = useState(true)
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null)
 
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
-      const [healthRes, cronsRes, intRes] = await Promise.allSettled([
+      const [healthRes, cronsRes, intRes, dataRes] = await Promise.allSettled([
         fetch('/api/health/deep'),
         fetch('/api/cron-runs?limit=20'),
         fetch('/api/integrations/status'),
+        fetch('/api/system/data-checks'),
       ])
+
+      if (dataRes.status === 'fulfilled' && dataRes.value.ok) { setDataChecks(await dataRes.value.json()); setDataErr(false) } else setDataErr(true)
 
       if (healthRes.status === 'fulfilled') {
         const d = await healthRes.value.json()
@@ -167,6 +174,33 @@ export default function SystemHealthPage() {
           </div>
         ) : (
           <p style={{ fontSize: 13, color: '#6b7280' }}>Loading…</p>
+        )}
+      </Card>
+
+      {/* M146 — what must always be true in the shop's own records */}
+      <Card title="Your records">
+        {dataErr ? <p style={{ fontSize: 14, color: '#b91c1c', margin: 0 }}>The checks could not be loaded. Press Refresh.</p> : !dataChecks ? <p style={{ fontSize: 14, color: '#6b7280', margin: 0 }}>Loading…</p> : (
+          <>
+            <p style={{ fontSize: 14, color: '#4b5563', margin: '0 0 8px' }}>
+              {dataChecks.at ? 'Checked every night. Last checked ' + fmtAge(dataChecks.at) + '.' : 'Checked every night. The first check has not run yet.'} Aria only tells you. It never changes a record.
+            </p>
+            {dataChecks.checks.map(c => (
+              <div key={c.key} style={{ padding: '12px 0', borderTop: '1px solid #f3f4f6' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'baseline' }}>
+                  <p style={{ fontSize: 15, margin: 0, color: '#1f2937' }}>{c.says}</p>
+                  <p style={{ fontSize: 14, margin: 0, fontWeight: 600, whiteSpace: 'nowrap', color: c.state === 'holds' && c.rows ? '#15803d' : c.state === 'broken' ? '#b91c1c' : '#6b7280' }}>
+                    {c.state === 'holds' ? (c.rows ? 'Yes' : 'Nothing to check') : c.state === 'broken' ? 'No, ' + c.broken : c.state === 'unknown' ? 'Not read' : 'Not yet'}
+                  </p>
+                </div>
+                {c.state === 'unknown' && <p style={{ fontSize: 13, margin: '4px 0 0', color: '#6b7280' }}>Last night this could not be read, so it is not known. It is tried again tonight.</p>}
+                {c.state === 'broken' && <>
+                  <p style={{ fontSize: 13, margin: '4px 0 0', color: '#4b5563' }}>{c.why}</p>
+                  <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 13, color: '#1f2937', lineHeight: 1.6 }}>{c.examples.map(x => <li key={x.ref} style={{ overflowWrap: 'anywhere' }}>{x.says}</li>)}</ul>
+                  {c.broken > c.examples.length && <p style={{ fontSize: 13, margin: '4px 0 0', color: '#6b7280' }}>And {c.broken - c.examples.length} more like these.</p>}
+                </>}
+              </div>
+            ))}
+          </>
         )}
       </Card>
 

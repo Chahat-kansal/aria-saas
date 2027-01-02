@@ -20,6 +20,7 @@ const once = (why: string): JobSafety => ({ again: false, why })
 
 export const JOB_SAFETY: Record<string, JobSafety> = {
   // ── may be tried again ────────────────────────────────────────────────────────────────────────
+  'data-checks': yes('only reads the shop’s records and replaces its own last result'),
   'send-scheduled-reports': yes('only hands the reports to a run of their own, named by the hour; each report is claimed on its row before it is sent'),
   'leave-accrual': yes('works out what the balance should be and writes that number; a second run finds it already right'),
   'rfm-daily': yes('writes each customer’s score over the old one, keyed by customer'),
