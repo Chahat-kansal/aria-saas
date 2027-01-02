@@ -9,7 +9,9 @@
 export const OWNER_TABS = ['decisions', 'jobs', 'aria', 'autopilot', 'tile'] as const
 export type OwnerTab = (typeof OWNER_TABS)[number]
 
-export function ownerAppPath(slug: string, to?: string | null): string {
+export function ownerAppPath(slug: string, to?: string | null, id?: string | null): string {
   const base = '/owner/' + encodeURIComponent(slug)
+  // M99 — the evidence for one card dispute.
+  if (to === 'dispute' && id && /^[0-9a-f-]{36}$/i.test(id)) return base + '/dispute/' + id
   return to && (OWNER_TABS as readonly string[]).includes(to) ? base + '/' + to : base
 }

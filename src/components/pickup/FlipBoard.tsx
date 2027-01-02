@@ -32,7 +32,7 @@ function Rows({ orders, width }: { orders: PickupOrder[]; width: number }) {
 export default function FlipBoard({ bizName, logo, now, problem, preparing, ready, change }: PickupProps) {
   const width = widthFor([...ready, ...preparing].map(nameOn))
   return <main className="pb" data-size={sizeFor(Math.max(ready.length, preparing.length))} style={{ ['--pb-n' as string]: width }}>
-    <header><h1 style={{ display: 'flex', alignItems: 'center', gap: 14 }}><ShopLogo src={logo} size={48} />{bizName}</h1>{change}<time>{now}</time></header>
+    <header><h1 style={{ display: 'flex', alignItems: 'center', gap: 14 }}><ShopLogo name={bizName} on="#000000" src={logo} size={48} />{bizName}</h1>{change}<time>{now}</time></header>
     {problem && <p role="alert" className="pb-problem">{problem}</p>}
     <div className="pb-sides">
       <section className="pb-ready" aria-live="polite"><h2>Ready to collect</h2>{ready.length ? <Rows orders={ready} width={width} /> : <p>Nothing ready yet</p>}</section>

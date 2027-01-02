@@ -1,4 +1,5 @@
 'use client'
+import { onDataChanged } from '@/lib/query/changed'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState, useEffect } from 'react'
 import { ProductPick, usePickables } from '@/components/promotions/ProductPick'
@@ -52,7 +53,7 @@ export default function PromotionsPage() {
     setPromos(res.promotions ?? [])
     setLoading(false)
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { load(); return onDataChanged(load) }, [])
 
   async function toggle(id: string, active: boolean) {
     if (!(await saveFetch(`/api/pos/promotions/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ active: !active }) })).ok) return
@@ -74,7 +75,8 @@ export default function PromotionsPage() {
     setSaving(true); setError('')
     // A combo or free item names its own items; "applies to" is not used for them.
     const payload = { ...form, ...(form.promotion_type === 'combo' || form.promotion_type === 'free_item' ? { applies_to: 'product' } : {}), active: true, active_days: form.active_days ?? [1,2,3,4,5,6,7] }
-    const res = await fetch('/api/pos/promotions', {
+    const res = await saveFetch('/api/pos/promotions', {
+      inline: true,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }).then(r => r.json()).catch(() => ({ error: 'Network error' }))

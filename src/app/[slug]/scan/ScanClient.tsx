@@ -1,5 +1,6 @@
 'use client'
 
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import QRCode from 'qrcode'
 import { CxTabBar } from '../CxTabBar'
@@ -249,13 +250,7 @@ export function ScanClient({ slug, bizId, bizName, logoUrl, me }: {
 
       {/* Header */}
       <div style={{ padding: '52px 24px 20px', textAlign: 'center' }}>
-        {logoUrl && (
-          <div style={{
-            width: 52, height: 52, borderRadius: '50%', margin: '0 auto 12px',
-            background: 'url(' + logoUrl + ') center/cover no-repeat rgba(255,255,255,0.08)',
-            border: '2px solid rgba(255,255,255,0.12)',
-          }} />
-        )}
+        <ShopLogo src={logoUrl} name={bizName} size={52} round on={BG} style={{ margin: '0 auto 12px' }} />
         <p style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 24, margin: 0, color: INK }}>
           {bizName}
         </p>

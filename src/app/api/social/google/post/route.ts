@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 import { createServerSupabaseClient } from '@/lib/supabase-server'
+import { openTokens } from '@/lib/integrations/token-store'
 import { NextResponse } from 'next/server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
@@ -53,8 +54,9 @@ async function _POST(req: Request) {
     }, { status: 400 })
   }
 
+  const held = (await openTokens('social_connections', { business_id, platform: 'google_business' }, business_id, { access_token: conn.access_token })).access_token
   // Refresh to get a live access_token
-  const access_token = await refreshGoogleToken(conn.access_token)
+  const access_token = await refreshGoogleToken(held ?? '')
   if (!access_token) {
     return NextResponse.json({
       error: 'token_refresh_failed',

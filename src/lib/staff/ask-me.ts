@@ -35,7 +35,7 @@ export function refuse(q: string, names: string[], allergen: (s: string) => bool
 }
 export const REFUSED: Record<Refusal, string> = {
   allergen: 'I never answer questions about allergens or what is safe for someone to eat. Check the allergen record at work, or ask your manager.',
-  shop: 'I only know about you: your shifts, hours, pay and leave. For prices, stock or the menu, use the till or ask at work.',
+  shop: 'I never say what something costs or how many are left. For prices or stock, use the till or ask at work.',
   others: 'I can only tell you about yourself, not about anyone else on the team.',
 }
 
@@ -161,4 +161,4 @@ export function answer(a: Asked, d: AskData): Answer {
     case 'policies': { const left = (d.policies ?? []).filter(p => !p.read); return { text: d.policies === null ? 'The handbook could not be read just now.' : left.length ? `You still have ${left.length === 1 ? 'one handbook page' : `${left.length} handbook pages`} to read: ${left.map(p => p.title).join(', ')}.` : d.policies.length ? 'You have read every page you have to.' : 'There is nothing in the handbook you have to read.', link: LINKS.handbook } }
   }
 }
-export const CANT = 'I can help with your shifts, who you are on with, your hours, pay, pay day, pay slips, super, leave, jobs, certificates and handbook. Try “What am I paid on Sunday?”'
+export const CANT = 'I can help with your shifts, who you are on with, your hours, pay, pay day, pay slips, super, leave, jobs, certificates and handbook, and with how things are done here. Try “What am I paid on Sunday?” or “What do I do at close?”'

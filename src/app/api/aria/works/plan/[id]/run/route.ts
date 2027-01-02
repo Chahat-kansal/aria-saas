@@ -5,9 +5,8 @@ export const maxDuration = 300
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { runPlan } from '@/lib/aria/works/run'
+import { startPlan } from '@/lib/aria/works/start-plan'
 import { loadPlan } from '@/lib/aria/works/persist'
-import { finishPlan } from '@/lib/aria/works/finish'
 import { toNullableUuid } from '@/lib/utils/uuid-helpers'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
@@ -19,11 +18,12 @@ const PlanStepBody = z.object({ business_id: z.string().nullish() }).passthrough
  * M11B PHASE 3 — RUN AN APPROVED PLAN'S SAFE STEPS.
  *
  * Separate from approve on purpose: an approval is a fact worth recording on its own, and keeping
- * the two apart means a re-run request cannot be mistaken for a re-approval. `runPlan` asks
+ * the two apart means a re-run request cannot be mistaken for a re-approval. `startPlan` asks
  * `canRun` and then claims the plan atomically, so this route being called twice runs nothing twice.
  *
- * `maxDuration = 300` because a plan is several real writes in sequence — the platform's ceiling,
- * and the same number every cron route uses. Long-running work moving off the request is M12.
+ * M24 — the steps are then carried out by the durable engine, so the plan goes on when the phone closes and is not cut off at 300 seconds. This
+ * route stays about 20 seconds for the result, which most plans need less than; after that it answers `running: true` and the card follows the plan.
+ * `maxDuration = 300` still matters: without the engine the steps run right here, as they did before.
  */
 async function _POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const supabase = createServerSupabaseClient()
@@ -48,7 +48,7 @@ async function _POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   }
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
-  const result = await runPlan(planId, claimed, user.id)
+  const result = await startPlan(planId, claimed, user.id)
 
   if (!result.ok) {
     // "Already running", "not approved yet" and "already finished" are all TRUE ANSWERS, not
@@ -57,11 +57,11 @@ async function _POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
     return NextResponse.json({ ran: false, note: result.reason, stored })
   }
 
-  // M11B PHASE 4 — the run is over, so the plan is reported. Reported is NOT succeeded: a plan
+  // M11B PHASE 4 — once the run is over, the plan is reported. Reported is NOT succeeded: a plan
   // whose every step failed still gets a report, and that report is the deliverable. It is
   // generated from the step rows, so it cannot disagree with them.
-  const finished = await finishPlan(planId, claimed)
-  if (!finished.ok) {
+  const finished = result.finished ? result.report : null
+  if (finished && !finished.ok) {
     // The steps DID run — say so, and say the report could not be written, rather than losing one
     // fact to report the other.
     console.error('[works/run] could not close the plan:', finished.reason)
@@ -70,9 +70,12 @@ async function _POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   return NextResponse.json({
     ran: true,
     outcomes: result.outcomes,
-    report: finished.ok ? finished.report : null,
-    had_failures: finished.ok ? finished.had_failures : null,
-    report_error: finished.ok ? null : finished.reason,
+    // M24 — true while the engine is still on it; the outcomes are then the steps done so far.
+    running: !result.finished,
+    run_id: result.finished ? null : result.run_id,
+    report: finished?.ok ? finished.report : null,
+    had_failures: finished?.ok ? finished.had_failures : null,
+    report_error: finished && !finished.ok ? finished.reason : null,
     // Counted from the outcomes themselves, never tracked separately — a summary kept alongside
     // the record is a summary that can disagree with it.
     summary: {

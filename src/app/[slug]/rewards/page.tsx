@@ -6,6 +6,9 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { RewardsClient, type RewardRule } from './RewardsClient'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { loadCard, type CardView } from '@/lib/cx/visit-card-store'
+import { inviteFor, weekChallenges, type Invite } from '@/lib/cx/shop-extras'
+import type { WeekChallenge } from '@/lib/cx/extras'
+import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
 import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 
 type RawRule = {
@@ -14,17 +17,6 @@ type RawRule = {
   threshold_value: number | null
   is_active: boolean
   config: { name?: string; description?: string; image_url?: string; product_id?: string } | null
-}
-
-export type Challenge = {
-  id: string
-  title: string
-  description: string | null
-  target_count: number
-  progress: number
-  reward_points: number
-  status: string
-  expires_at: string | null
 }
 
 export const metadata = { title: 'Rewards' }
@@ -77,31 +69,19 @@ export default async function RewardsPage({ params }: { params: { slug: string }
   let pts = 0
   let tier: string | null = null
   let customerId: string | null = null
-  let challenges: Challenge[] = []
+  let challenges: WeekChallenge[] = []
+  let invite: Invite | null = null
   let card: CardView | null = null
 
   if (session) {
-    const { data: customer } = await supabaseAdmin
-      .from('pos_customers')
-      .select('id, points_balance, loyalty_tier')
-      .eq('business_id', bid)
-      .eq('loyalty_identity_id', session.identity_id)
-      .is('deleted_at', null)
-      .maybeSingle()
+    // The app's one way to find the member: two rows for one person made this page say 0 points while Home said 380.
+    const customer = await resolveCxCustomer<{ id: string }>(session.identity_id, bid, 'id, name, points_balance, loyalty_tier')
     if (customer) {
       pts = Number((customer as { points_balance?: number | null }).points_balance) || 0
       tier = (customer as { loyalty_tier?: string | null }).loyalty_tier ?? null
       customerId = (customer as { id: string }).id
       card = await loadCard(bid, customerId)
-      const { data: chs } = await supabaseAdmin
-        .from('loyalty_challenges')
-        .select('id, title, description, target_count, progress, reward_points, status, expires_at')
-        .eq('business_id', bid)
-        .eq('customer_id', customerId)
-        .not('status', 'eq', 'expired')
-        .order('created_at', { ascending: false })
-        .limit(5)
-      challenges = (chs ?? []) as Challenge[]
+      ;[challenges, invite] = await Promise.all([weekChallenges(bid, customerId), programEnabled ? inviteFor(bid, { id: customerId, name: (customer as { name?: string | null }).name ?? null }) : null])
     }
   }
 
@@ -116,6 +96,7 @@ export default async function RewardsPage({ params }: { params: { slug: string }
       tier={tier}
       customerId={customerId}
       challenges={challenges}
+      invite={invite}
       programEnabled={programEnabled}
       card={card}
     />

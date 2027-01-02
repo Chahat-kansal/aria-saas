@@ -8,6 +8,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { getLoyaltyMembership } from '@/lib/loyalty/auth'
+import { keptBack, mayBeShown } from '@/lib/loyalty/challenge-items'
 import { generateChallengesForMember, evaluateChallenges } from '@/lib/loyalty/challenges'
 
 // LOY-CHALLENGES — customer-facing GET (own missions only; lazy-generates grounded challenges + evaluates
@@ -43,7 +44,7 @@ async function _GET(req: Request) {
     .in('status', ['active', 'completed', 'claimed'])
     .order('status', { ascending: true }).order('created_at', { ascending: false }).limit(12)
 
-  return NextResponse.json({ enabled: true, challenges: data ?? [] })
+  return NextResponse.json({ enabled: true, challenges: await mayBeShown(businessId, data ?? []) })
 }
 
 // ── OWNER config: POST /api/loyalty/challenges  { enabled, reward_points } ──
@@ -82,7 +83,7 @@ async function _GET_owner(req: Request) {
     const bid = await getBid(supabase, user.id)
     if (bid && new URL(req.url).searchParams.get('owner') === '1') {
       const cfg = await readConfig(bid)
-      return NextResponse.json({ enabled: cfg.enabled, reward_points: cfg.reward })
+      return NextResponse.json({ enabled: cfg.enabled, reward_points: cfg.reward, kept_back: await keptBack(bid) })
     }
   }
   return _GET(req)

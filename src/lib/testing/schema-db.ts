@@ -61,7 +61,9 @@ export function schemaDb(seed: Record<string, Row[]> = {}): SchemaDb {
     }
     const read = (r: Row, name: string): unknown => {
       if (!name.includes('->')) return r[name]
-      return name.split(/->>?/).reduce<unknown>((v, k) => (v as Row | null)?.[k], r)
+      const v = name.split(/->>?/).reduce<unknown>((x, k) => (x as Row | null)?.[k], r)
+      // ->> is text in Postgres: a stored true is compared as 'true'.
+      return /->>[^>]*$/.test(name) && (typeof v === 'boolean' || typeof v === 'number') ? String(v) : v
     }
     const cmp = (name: string, f: (v: unknown) => boolean) => { col(name); tests.push(r => (name.includes('.') ? true : f(read(r, name)))); return q }
 

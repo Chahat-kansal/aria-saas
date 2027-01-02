@@ -1,4 +1,6 @@
 'use client'
+import { needsPrice } from '@/lib/wholesale/price'
+import { PriceTheLines } from '@/components/wholesale/LinePrice'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
@@ -11,7 +13,7 @@ interface OrderItem {
   sku: string | null
   quantity: number
   unit_price: number
-  retail_price: number
+  retail_price: number | null
   discount_pct: number
   discount_amount: number
   line_total: number
@@ -248,6 +250,8 @@ export default function WholesaleOrderDetailPage() {
         </div>
       </div>
 
+      {order.status !== 'cancelled' && <PriceTheLines orderId={String(orderId)} items={order.items} onSaved={loadOrder} />}
+
       {/* Action row */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 20 }}>
         {order.status !== 'cancelled' && order.status !== 'paid' && (
@@ -325,7 +329,7 @@ export default function WholesaleOrderDetailPage() {
         )}
       </div>
 
-      <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
+      <div className="m-stack" style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
         {/* Invoice preview */}
         <div style={{ flex: 1, minWidth: 0 }}>
           {/* Inline invoice preview — matches mockup exactly */}
@@ -405,7 +409,7 @@ export default function WholesaleOrderDetailPage() {
                       {item.description && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>{item.description}</div>}
                     </td>
                     <td style={{ padding: '10px 10px', fontSize: 13, textAlign: 'right', color: '#111' }}>{item.quantity}</td>
-                    <td style={{ padding: '10px 10px', fontSize: 13, textAlign: 'right', color: '#111' }}>${(Number(item.unit_price) || 0).toFixed(2)}</td>
+                    <td style={{ padding: '10px 10px', fontSize: 13, textAlign: 'right', color: '#111' }}>{needsPrice(item) ? 'No price yet' : '$' + (Number(item.unit_price) || 0).toFixed(2)}</td>
                     <td style={{ padding: '10px 10px', fontSize: 13, textAlign: 'right', color: Number(item.discount_pct) > 0 ? '#166534' : '#aaa' }}>
                       {Number(item.discount_pct) > 0 ? Number(item.discount_pct).toFixed(0) + '%' : '—'}
                     </td>

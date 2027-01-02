@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { createClient } from '@/lib/supabase-fresh'
-import { decryptFieldSafe } from '@/lib/encryption'
+import { openTokens } from '@/lib/integrations/token-store'
 
 // ★ DAILY SCHEDULE (0 3 * * *) = 3am UTC = 1pm Melbourne
 // Vercel Hobby plan — DO NOT change to sub-daily schedule
@@ -49,7 +49,7 @@ export async function GET(req: Request) {
     // SECURITY-RESIDUE-FIX-1 PART 4 — dual-read: decrypts newly-encrypted tokens, passes still-
     // plaintext ones through unchanged (decryptFieldSafe), so this cron keeps working through the
     // Meta token-encryption migration with no separate code path.
-    c.access_token = decryptFieldSafe(c.access_token, c.business_id)
+    c.access_token = (await openTokens('social_connections', { business_id: c.business_id, platform: c.platform }, c.business_id, { access_token: c.access_token })).access_token
     connMap.set(key, c as any)
   }
 

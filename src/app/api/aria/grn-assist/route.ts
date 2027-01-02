@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import Anthropic from '@anthropic-ai/sdk';
 import { NextResponse } from 'next/server';
@@ -112,7 +113,7 @@ async function _POST(req: Request): Promise<Response> {
     const productPromises = items.map((item) =>
       supabase
         .from('pos_products')
-        .select('id, name, stock_quantity, low_stock_threshold, cost_price')
+        .select('id, name, stock_quantity, low_stock_threshold')
         .eq('business_id', business_id)
         .ilike('name', `%${item.item_name}%`)
         .limit(1)
@@ -140,17 +141,20 @@ async function _POST(req: Request): Promise<Response> {
     const recentGrns = grnRes.data ?? [];
     const expiringLots = expiringLotsRes.data ?? [];
 
+    const costs = await resolveCostBatch(supabase, business_id, null, products.map(p => String((p as { id: string }).id)));
+
     // Build context strings
     const productContext = products
       .map((p) => {
         if (!p) return null;
         const prod = p as {
+          id: string;
           name: string;
           stock_quantity: number | null;
           low_stock_threshold: number | null;
-          cost_price: number | null;
         };
-        return `${prod.name}: stock=${prod.stock_quantity ?? 0}, threshold=${prod.low_stock_threshold ?? 0}, cost=A$${prod.cost_price ?? 0}`;
+        const cost = costs.get(prod.id)?.cost ?? null;
+        return `${prod.name}: stock=${prod.stock_quantity ?? 0}, threshold=${prod.low_stock_threshold ?? 0}, cost=${cost === null ? 'not on file' : 'A$' + cost}`;
       })
       .filter(Boolean)
       .join('; ');

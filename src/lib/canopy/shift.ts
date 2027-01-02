@@ -4,10 +4,11 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { addDaysYmd, businessToday, toAESTStart, toAESTWallClock } from '@/lib/date-au'
-import { getRevenueByDay, getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
-import { allRows } from '@/lib/pos/read-all'
+import { addDaysYmd, businessToday, toAESTEnd, toAESTStart, toAESTWallClock } from '@/lib/date-au'
+import { getRevenueByDay, getRevenueForWindow, readMoneySales } from '@/lib/aria/revenue-snapshot'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { sumSales } from '@/lib/pos/revenue'
+import { topProducts } from '@/lib/pos/sales-stats'
 import { listBills } from '@/lib/pos/open-bills'
 import { DAY_NAMES, daySpan } from '@/lib/trading-hours'
 import { unusual, wagesOn } from './shift-live'
@@ -37,6 +38,8 @@ export interface ShiftView {
   hours: { open: number; close: number } | null
   now_hour: number
   sales: { total: number; count: number; by_hour: Record<number, number>; usual_by_hour: Record<number, number>; usual_days: number; usual_total: number } | null
+  /** The last seven days, the day on screen last. A day with no sale is a real zero; null when the sales could not be read. */
+  week: Array<{ date: string; total: number }> | null
   parts: Part[]
   closing: { bills: number; still_on: string[]; till: { id: string; opening_float: number } | null } | null
   last_float: number | null
@@ -53,6 +56,9 @@ export function usualHours(days: Array<{ date: string; by_hour: Record<number, n
   for (const v of Object.values(out)) cents += v * 100
   return { by_hour: Object.fromEntries(Object.entries(out).map(([h, v]) => [h, Math.round(v * 100) / 100])), days: same.length, total: Math.round(cents) / 100 }
 }
+
+/** Seven days ending on this one. */
+export const lastDays = (days: Array<{ date: string; revenue: number }>, date: string) => [6, 5, 4, 3, 2, 1, 0].map(n => { const d = addDaysYmd(date, -n); return { date: d, total: days.find(x => x.date === d)?.revenue ?? 0 } })
 
 async function currentShift(db: SupabaseClient, businessId: string, today: string): Promise<{ row: ShiftRow | null; ready: boolean }> {
   const r = await db.from('canopy_shifts').select('id, business_id, business_date, status, opened_at, closed_at, record').eq('business_id', businessId).order('opened_at', { ascending: false }).limit(1).maybeSingle()
@@ -87,6 +93,7 @@ export async function readShift(db: SupabaseClient, businessId: string): Promise
     hours: open ? { open: open.open / 60, close: open.close / 60 } : null,
     now_hour: wall.getUTCHours() + wall.getUTCMinutes() / 60,
     sales: days && usual ? { total: day?.revenue ?? 0, count: day?.transaction_count ?? 0, by_hour: day?.by_hour ?? {}, usual_by_hour: usual.by_hour, usual_days: usual.days, usual_total: usual.total } : null,
+    week: days ? lastDays(days, date) : null,
     parts,
     closing: phase === 'running' ? { bills, still_on: on, till: tills.data ? { id: tills.data.id as string, opening_float: Number(tills.data.opening_float) || 0 } : null } : null,
     last_float: last.data ? Number(last.data.opening_float) || 0 : null,
@@ -164,4 +171,14 @@ export async function closeShift(db: SupabaseClient, businessId: string, userId:
   const { data, error } = await db.from('canopy_shifts').update({ status: 'closed', closed_at: new Date().toISOString(), closed_by: userId, record }).eq('id', row.id).eq('business_id', businessId).eq('status', 'open').select('id')
   if (error || !data) { console.error('[canopy] day not closed:', error?.message); return { ok: false, status: 500, error: 'The day couldn’t be closed. Your count is saved. Try again.' } }
   return { ok: true }
+}
+
+/** CANOPY-AIR-4 — what sold on the day on screen, most money first. The same completed sales the total is added up from. A page that cannot be read throws: a short list is never passed off as the whole one. */
+export async function soldItems(db: SupabaseClient, businessId: string, tz: string, limit = 7): Promise<Array<{ name: string; units: number; total: number }>> {
+  const today = businessToday(tz), date = (await currentShift(db, businessId, today)).row?.business_date ?? today
+  const sales = await readMoneySales(businessId, toAESTStart(date, tz), toAESTEnd(date, tz)), ids = sales.filter(x => !x.refund).map(x => x.id)
+  if (!ids.length) return []
+  const r = await allRowsFor(ids, some => supabaseAdmin.from('pos_sale_items').select('id, product_id, product_name, quantity, line_total').in('sale_id', some).order('id'))
+  if (r.error) throw new Error(r.error.message)
+  return topProducts((r.data ?? []) as unknown as Parameters<typeof topProducts>[0], limit).map(p => ({ name: p.product_name || 'No name', units: p.units, total: p.revenue }))
 }

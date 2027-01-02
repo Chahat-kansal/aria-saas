@@ -12,6 +12,7 @@ import { loadTeamDays } from './rostered'
 import { venueToday } from './schedule-week'
 import { naiveWall } from './roster-shape'
 import { makeLink, readLink } from './private-link'
+import { turnedUp, type TurnedUp } from './report-data'
 import { checkSummary, normaliseHiring, safeText, type Application, type Gap, type HiringDoc, type Job, type SummaryRow } from './hiring'
 
 export const GAP_DAYS = 28
@@ -56,6 +57,28 @@ export async function appFromToken(token: string): Promise<{ bid: string; app: A
   if (!t) return null
   const [d, b] = await Promise.all([loadHiring(t.businessId), businessById(t.businessId)]), app = d.apps[t.id]
   return app && b && app.v === t.version ? { bid: t.businessId, app, job: d.jobs[app.job_id] ?? null, business: b } : null
+}
+
+/** M169 — what was written when they were hired, beside what happened in their first 13 weeks. For the owner to read: no score, no verdict, and never shown on, or used for, anybody still applying. */
+export interface LookBack { name: string; wrote: Array<{ at: string | null; what: string; text: string }>; started: string | null; ended: string | null; still_here: boolean; shifts: TurnedUp | null }
+export const LOOK_DAYS = 91
+export async function lookBack(bid: string, appId: string, now = new Date()): Promise<{ look: LookBack } | { error: string; status: number }> {
+  const d = await loadHiring(bid), a = d.apps[appId]
+  if (!a) return { error: 'That application was not found.', status: 404 }
+  if (!a.staff_member_id) return { error: 'They are not on your team, so there is nothing to look back on.', status: 409 }
+  const { data, error } = await supabaseAdmin.from('staff_members').select('id,status,start_date,end_date').eq('id', a.staff_member_id).eq('business_id', bid).limit(1).maybeSingle()
+  if (error) throw new Error('staff_members read failed: ' + error.message)
+  const p = data as { status: string | null; start_date: string | null; end_date: string | null } | null, today = venueToday(await resolveBusinessTimezone(bid), now)
+  // The day they started: the trial shift when they said yes to one, else the date on their record, else the one in the offer.
+  const trial = a.trial?.answer === 'yes' ? a.trial.start.slice(0, 10) : null, onFile = p?.start_date?.slice(0, 10) ?? null
+  // A start date from before they applied belongs to an earlier time here, not to this hire.
+  const from = trial ?? (onFile && onFile >= a.at.slice(0, 10) ? onFile : a.offer?.start_date ?? null)
+  const ended = p?.end_date?.slice(0, 10) ?? null, last = from ? [addDaysYmd(from, LOOK_DAYS), today, ...(ended ? [ended] : [])].sort()[0] : null
+  return { look: {
+    name: a.name, wrote: [...(a.trial?.seen ? [{ at: null, what: 'What you saw at the trial', text: a.trial.seen }] : []), ...a.notes.map(n => ({ at: n.at, what: 'Your note', text: n.text }))],
+    started: from && from <= today ? from : null, ended, still_here: !!p && p.status !== 'terminated' && p.status !== 'inactive' && !(ended && ended <= today),
+    shifts: from && last && from <= today && last >= from ? await turnedUp(bid, a.staff_member_id, from, last, now) : null,
+  } }
 }
 
 const SYSTEM = `You read one job application for the owner of a small business and point to what the applicant said about each thing the owner is looking for.

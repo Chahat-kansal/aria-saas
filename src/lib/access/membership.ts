@@ -46,6 +46,9 @@ export async function resolveMembership(userId: string, businessId: string): Pro
   return { role: role as AppRole, permissions: (member.permissions as Record<string, unknown>) ?? {}, is_owner: false }
 }
 
+/** MS-WATCH — sales and till facts about named people: the owner, or a manager the owner lets see reports ("View reports" on their till permissions). */
+export const maySeeReports = (m: Membership | null): boolean => !!m && (m.is_owner || (m.role === 'manager' && m.permissions.can_view_reports === true))
+
 /** Domains a non-owner member may act on. Money is deliberately absent — see requireDecisionAction. */
 const MEMBER_ACTIONABLE_DOMAINS = new Set(['people', 'growth', 'supply', 'compliance'])
 

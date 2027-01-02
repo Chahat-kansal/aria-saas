@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { logAuditEvent } from '@/lib/audit'
+import { openXero, sealRenewedToken } from '@/lib/integrations/token-store'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 
 const SENT = 'invoice.sent_to_xero' as const
@@ -47,12 +48,12 @@ async function _POST(_req: Request, { params }: { params: { id: string } }) {
   if (sentErr) return NextResponse.json({ error: 'Aria could not check whether this invoice is already in Xero, so it was not sent. Try again.' }, { status: 503 })
   if (sent?.length) return NextResponse.json({ error: `This invoice went to Xero on ${String(sent[0].created_at).slice(0, 10).split('-').reverse().join('/')}. Change it there.` }, { status: 409 })
 
-  const tokens = await refreshXeroToken(biz.xero_refresh_token as string)
+  const tokens = await refreshXeroToken((await openXero(biz)).xero_refresh_token ?? '')
   if (!tokens) return NextResponse.json({ error: 'Xero token refresh failed' }, { status: 502 })
 
   await supabaseAdmin.from('businesses').update({
-    xero_access_token: tokens.access_token,
-    xero_refresh_token: tokens.refresh_token,
+    xero_access_token: sealRenewedToken(tokens.access_token, biz.id),
+    xero_refresh_token: sealRenewedToken(tokens.refresh_token, biz.id),
   }).eq('id', biz.id)
 
   const { data: lines } = await supabaseAdmin

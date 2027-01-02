@@ -9,6 +9,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ReconciliationAgent } from '@/lib/agents/reconciliation-agent'
 import { getPaymentDrift, describeDrift, type DriftRow } from '@/lib/pos/payment-drift'
 import { runTillFraudWatch } from '@/lib/pos/till-fraud-watch-run'
+import { runTillWeeks } from '@/lib/pos/till-weeks-run'
 import { runDailyMoneyCheck } from '@/lib/pos/daily-money-check-run'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 
@@ -35,6 +36,7 @@ export async function GET(req: Request) {
   // SCAM-2 — daily money check: till vs bank vs Xero; unknown sources said as unknown, never $0.
   const moneyCheck: Array<{ business_id: string; gaps: number; lines: string[]; decision_id: string | null; skipped?: string; error?: string }> = []
   // M108c — a cheaper delivery and a price that stayed the same. One card, nothing changed by it.
+  const tillWeeks: Array<{ business_id: string; facts: number; decision_id: string | null; skipped?: string; error?: string }> = []
   const costFell: Array<{ business_id: string; items: number; decision_id: string | null; error?: string }> = []
   const tillWatch: Array<{ business_id: string; flags: number; cannot_check: string[]; decision_id: string | null; skipped?: string; error?: string }> = []
 
@@ -70,6 +72,10 @@ export async function GET(req: Request) {
       tillWatch.push({ business_id: biz.id, flags: 0, cannot_check: ['all'], decision_id: null, error: (e as Error).message })
     }
 
+    // MS-WATCH — Mondays: what has changed at the till over weeks.
+    try { const run = await runTillWeeks(supabaseAdmin, biz.id, await resolveBusinessTimezone(biz.id)); tillWeeks.push({ business_id: biz.id, facts: run.facts, decision_id: run.decisionId, skipped: run.skipped }) }
+    catch (e) { tillWeeks.push({ business_id: biz.id, facts: 0, decision_id: null, error: (e as Error).message }) }
+
     try { const run = await runCostFell(supabaseAdmin, biz.id); costFell.push({ business_id: biz.id, items: run.items, decision_id: run.decisionId }) }
     catch (e) { costFell.push({ business_id: biz.id, items: 0, decision_id: null, error: (e as Error).message }) }
 
@@ -84,6 +90,7 @@ export async function GET(req: Request) {
   }
 
   return NextResponse.json({
+    till_weeks: tillWeeks,
     cost_fell: costFell,
     ok: true, processed, errors,
     businesses: businesses?.length ?? 0,

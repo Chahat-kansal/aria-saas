@@ -7,6 +7,7 @@ import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { sealNewToken, tokensCanBeLocked, TOKEN_KEY_MISSING_TEXT } from '@/lib/integrations/token-store'
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();
@@ -115,15 +116,17 @@ async function _POST(req: Request) {
   }
 
   // Save connection
-  noted(await supabase.from('lightspeed_connections').upsert({
+  // With no key set up the products still come in, and the token is not kept.
+  const keep = tokensCanBeLocked();
+  if (keep) noted(await supabase.from('lightspeed_connections').upsert({
     business_id,
     account_id: lightspeed_account_id,
-    access_token: lightspeed_token,
+    access_token: sealNewToken(lightspeed_token, business_id),
     last_synced_at: new Date().toISOString(),
     sync_status: 'synced',
   }, { onConflict: 'business_id' }), 'lightspeed_connections upsert');
 
-  return NextResponse.json({ ok: true, total: allItems.length, imported, updated, skipped });
+  return NextResponse.json({ ok: true, total: allItems.length, imported, updated, skipped, ...(keep ? {} : { warning: TOKEN_KEY_MISSING_TEXT }) });
 }
 
 export const POST = withErrorCapture('integrations/lightspeed/import-products', _POST)

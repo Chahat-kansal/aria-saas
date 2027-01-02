@@ -36,7 +36,8 @@ const spot = async (text, sel = 'button,a,[data-product-id]', nth = 0) => o.eval
   const look = (d, x, y) => { for (const e of d.querySelectorAll(sel)) { const r = e.getBoundingClientRect(), t = (e.getAttribute('aria-label') ?? '') + ' ' + (e.textContent ?? '') + ' ' + (e.placeholder ?? ''); if (r.width && t.includes(text)) hits.push([g.left + (x + r.left + r.width / 2) * by, g.top + (y + r.top + r.height / 2) * by]) } for (const i of d.querySelectorAll('iframe')) { const r = i.getBoundingClientRect(); if (r.width && i.contentDocument) look(i.contentDocument, x + r.left, y + r.top) } }
   look(f.contentDocument, 0, 0); return hits[nth]
 }, [text, sel, nth])
-const tapAt = async (...a) => { const at = await spot(...a); if (!at) throw new Error('not on the owner’s picture: ' + a[0]); await o.evaluate(() => scrollTo(0, 0)); await o.mouse.click(...at) }
+/** The picture follows the shop by a moment, longer on a slow machine: wait for it, but not for ever. */
+const tapAt = async (...a) => { let at = await spot(...a); for (const till = Date.now() + 15000; !at && Date.now() < till;) { await wait(400); at = await spot(...a) } if (!at) throw new Error('not on the owner’s picture: ' + a[0]); await o.evaluate(() => scrollTo(0, 0)); await o.mouse.click(...at) }
 await step('only looking: a tap does nothing in the shop and nothing in the copy, and says so', async () => {
   const was = await p.locator('.os-win').count(), txt = (await seen()).length; await tapAt('Team'); await wait(1500); is('windows', await p.locator('.os-win').count(), was); await o.getByText(/only looking. Press/).waitFor(); is('the copy stayed', Math.abs((await seen()).length - txt) < 60, true); await live()
 })
@@ -71,7 +72,8 @@ await step('every app: what the shop sees, the owner sees', async () => {
   for (const name of ['Today', 'Orders', 'Bookings', 'Gift Cards', 'Customers', 'Stock', 'Kitchen', 'Team', 'Suppliers', 'Reports', 'Money', 'Inbox', 'Marketing', 'Studio', 'Reviews', 'Files', 'POS settings', 'Settings']) {
     await p.locator('.os-win').evaluateAll(l => l.forEach(w => [...w.querySelectorAll('button')].find(b => /^Close /.test(b.getAttribute('aria-label') ?? ''))?.click())); await dock('All apps').click(); await p.getByPlaceholder('Find or ask anything').fill(name); await wait(300)
     const b = p.locator('.os-all').getByRole('button', { name, exact: true }).first(); if (!await b.count()) { console.log('      no app', name); await p.keyboard.press('Escape'); continue } await b.click(); await wait(7000)
-    const s = (await p.evaluate(`(${words})(document)`)).split(/\s+/).filter(x => x.length > 3), t = await seen(), miss = s.filter(x => !t.includes(x)), pics = await p.evaluate(() => { const all = d => [...d.querySelectorAll('canvas,video,img[src^="blob:"]')].map(e => e.tagName).concat([...d.querySelectorAll('iframe')].flatMap(f => { try { return f.contentDocument ? all(f.contentDocument) : ['OTHER SITE'] } catch { return ['OTHER SITE'] } })); return all(document) })
+    let s, miss; for (const till = Date.now() + 12000; ;) { s = (await p.evaluate(`(${words})(document)`)).split(/\s+/).filter(x => x.length > 3); const t = await seen(); miss = s.filter(x => !t.includes(x)); if (miss.length <= s.length * 0.1 || Date.now() > till) break; await wait(500) }
+    const pics = await p.evaluate(() => { const all = d => [...d.querySelectorAll('canvas,video,img[src^="blob:"]')].map(e => e.tagName).concat([...d.querySelectorAll('iframe')].flatMap(f => { try { return f.contentDocument ? all(f.contentDocument) : ['OTHER SITE'] } catch { return ['OTHER SITE'] } })); return all(document) })
     console.log('     ', name.padEnd(13), s.length, 'words,', miss.length, 'missing', miss.slice(0, 6).join(' '), pics.length ? pics.join(',') : ''); if (miss.length > s.length * 0.1) { bad.push(name); await shot('differs-' + name); await oshot('differs-' + name) }
   }
   is('apps that differ', bad, [])

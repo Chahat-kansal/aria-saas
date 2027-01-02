@@ -8,6 +8,7 @@ import { DailyBriefingModal } from '@/components/dashboard/DailyBriefingModal';
 import AriaBrainPanel from '@/components/aria/AriaBrainPanel';
 import AnnouncementBanner from '@/components/dashboard/AnnouncementBanner';
 import ApiErrorToaster from '@/components/dashboard/ApiErrorToaster';
+import UndoBar from '@/components/ui/UndoBar';
 import InstallPrompt from '@/components/InstallPrompt';
 import type { Metadata } from 'next';
 import { PAGE_TITLES } from '@/lib/ui/page-titles';
@@ -74,6 +75,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <DailyBriefingModal />
       <AriaBrainPanel />
       <ApiErrorToaster />
+      <UndoBar />
       <WarmupPinger />
       <SignInWatchBeacon />
       <InstallPrompt />

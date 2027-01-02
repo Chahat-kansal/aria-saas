@@ -111,6 +111,9 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
 
         {draftText && <DecisionDraft text={draftText} label={draftLabel} />}
 
+        {/* M99 — what the shop can show the bank, on one page to check and send. */}
+        {decision.kind === 'card_dispute' && <a href={'/owner?to=dispute&id=' + decision.id} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, marginTop: 12, color: INK, fontSize: 15, fontWeight: 600 }}>Get the evidence together</a>}
+
         {error && <div style={{ marginTop: 16, fontSize: 13, color: '#b91c1c' }}>{error}</div>}
 
         {isSignInAlert && (

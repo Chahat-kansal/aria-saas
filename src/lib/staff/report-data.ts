@@ -133,6 +133,15 @@ export async function timekeeping(bid: string, staffId: string, now = new Date()
   return `rostered for ${n(mine.length)}. On time for ${hit.size - late}, more than ${LATE} minutes late for ${late}${none ? `, no clock-in for ${none} (they may have worked and forgotten)` : ''}.`
 }
 
+export interface TurnedUp { from: string; to: string; rostered: number; /** null = nobody at all clocked on in these dates, so who worked cannot be said. */ worked: number | null; late: number | null; no_clock: number | null; clock_ins: number; hours: number }
+/** M169 — one person's own shifts over some dates, by the same rule as "Attendance and lateness". Facts only: no percentage, and nobody is set beside anybody else. */
+export async function turnedUp(bid: string, staffId: string, from: string, to: string, now = new Date()): Promise<TurnedUp> {
+  const tz = await resolveBusinessTimezone(bid), wall = localWallClock(now.toISOString(), tz), d = await days(bid, from, to, now), clocks = d.sheets.length > 0
+  const past = d.shifts.filter(s => s.staff_member_id === staffId && s.end_time <= wall), mine = d.sheets.filter(s => s.staff_member_id === staffId), hit = new Map<string, Checked>()
+  for (const s of mine) { const m = shiftForClockIn(past, staffId, `${s.date}T${s.from}`); if (m && !hit.has(m.week_start + m.id)) hit.set(m.week_start + m.id, s) }
+  return { from, to, rostered: past.length, worked: clocks ? hit.size : null, late: clocks ? [...hit.values()].filter(c => Math.round(c.late_min ?? 0) > LATE).length : null, no_clock: clocks ? past.length - hit.size : null, clock_ins: mine.length, hours: +mine.reduce((t, s) => t + (s.hours ?? 0), 0).toFixed(1) }
+}
+
 export async function loadReport(bid: string, def: ReportDef, now = new Date()): Promise<ReportData | { error: string }> {
   const tz = await resolveBusinessTimezone(bid), today = venueToday(tz, now), team = await loadTeam(bid), by = new Map(team.map(p => [p.id, p])), notes: string[] = []
   if (def.dataset === 'leave') {

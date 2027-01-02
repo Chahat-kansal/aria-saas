@@ -6,6 +6,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveOwnerBusinessId } from '@/lib/community/resolveOwnerBusinessId'
 import { validateHoursPayload, isAllowedTimezone, type HoursRow } from '@/lib/trading-hours'
 import { z } from 'zod'
+import { beforeChange, keepUndo } from '@/lib/undo/store'
 import { validateBody } from '@/lib/api/validate'
 
 // The shape is checked here; the day-by-day rules (seven days, close after open) are
@@ -69,6 +70,7 @@ async function _PUT(req: Request) {
     if (body.timezone !== current) tzToWrite = body.timezone
   }
 
+  const before = await Promise.all([beforeChange('business_hours', bid), ...(tzToWrite ? [beforeChange('businesses', bid, [bid])] : [])])
   const { error: upErr } = await supabaseAdmin
     .from('business_hours')
     .upsert(v.rows.map(r => ({ ...r, business_id: bid })), { onConflict: 'business_id,day_of_week' })
@@ -83,7 +85,7 @@ async function _PUT(req: Request) {
     .from('business_hours').select('day_of_week, open_time, close_time, is_closed').eq('business_id', bid).order('day_of_week')
   if (readErr) return NextResponse.json({ error: 'Saved, but could not read the hours back: ' + readErr.message }, { status: 500 })
 
-  return NextResponse.json({ ok: true, hours: saved ?? [], timezone_changed: !!tzToWrite })
+  return NextResponse.json({ ok: true, hours: saved ?? [], timezone_changed: !!tzToWrite, ...(await keepUndo({ businessId: bid, userId: user.id, what: 'opening_hours', before })) })
 }
 
 export const GET = withErrorCapture('settings/trading-hours', _GET)

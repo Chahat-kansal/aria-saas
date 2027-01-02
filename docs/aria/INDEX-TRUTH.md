@@ -2,7 +2,9 @@
 
 Read this before starting any row. The index itself says "not started" for many rows that are live. DONE = built, reachable, tested on paper. PART = what is missing is said. GATED = needs the founder. Verdicts come from code searches and run logs, not from use.
 
-**Claims (1 Jan 2027):** M15 and M16 were each built twice by two chats. To stop that: the chat that starts a row writes it here FIRST, on `main`. Taken by the team-portal chat: M24 (branch m24b), M66, M62, M82-2, M85-2, M87-2, M55, M222, M224, M180, M277, M116 (all on branch ms-1); also built, same push: M107, M108-2, M95, M104e, M108c, M93, M187, MB6, M34, V6, M109, M100, M93d. Live 1 Jan 2027. Live 1 Jan 2027, batch three: M33, M276, M123 (grams and ml wait for database drafts 20 and 33), M103, M198, M199.
+**Claims (1 Jan 2027):** M15 and M16 were each built twice by two chats. To stop that: the chat that starts a row writes it here FIRST, on `main`. Taken by the team-portal chat: M24 (branch m24b), M66, M62, M82-2, M85-2, M87-2, M55, M222, M224, M180, M277, M116 (all on branch ms-1); also built, same push: M107, M108-2, M95, M104e, M108c, M93, M187, MB6, M34, V6, M109, M100, M93d. Live 1 Jan 2027. Live 2 Jan 2027, batch five (with CALM-1 and BUILD-MEM-4): M80, M77, M112, M99, M188, M90, M140, M217, M267. Live 2 Jan 2027, batch four (with M24 phases 0 to 2 and STALL-1): M96, M95b, M129, M130, M54, M102b, M84-2, M97d, M97f, M97g, M150, M180c, M180e, M169. Live 1 Jan 2027, batch three: M33, M276, M123 (grams and ml wait for database drafts 20 and 33), M103, M198, M199.
+
+**Claim (2 Jan 2027):** STALL-2, why the sign-in check gets stuck, Live 2 Jan 2027. See RUN-STALL-2.md.
 
 ## Phases A to E
 

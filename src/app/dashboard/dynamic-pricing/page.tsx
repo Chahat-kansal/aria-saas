@@ -13,6 +13,8 @@ interface Suggestion {
   status: 'pending' | 'applied' | 'rejected'
   created_at: string
   applied_at: string | null
+  /** Below cost, or no real cost on file. */
+  cost_words?: string | null
   pos_products?: { name: string; stock_quantity: number | null } | null
 }
 
@@ -68,7 +70,8 @@ export default function DynamicPricingPage() {
   }
 
   async function applyAllSafe() {
-    if (!confirm(`Apply ${pending.length} pending price changes? Each one will update the product price immediately.`)) return
+    const warned = pending.filter(s => s.cost_words)
+    if (!confirm(`Apply ${pending.length} pending price changes? Each one will update the product price immediately.${warned.slice(0, 5).map(s => `\n\n${s.pos_products?.name ?? 'Product'}. ${s.cost_words}`).join('')}${warned.length > 5 ? `\n\nAnd ${warned.length - 5} more to look at in the list.` : ''}`)) return
     setApplyingAll(true)
     for (const s of pending) {
       try {
@@ -162,6 +165,7 @@ export default function DynamicPricingPage() {
                   </div>
                   <div>
                     <p style={{ fontSize: 12, color: C.text, margin: 0, lineHeight: 1.45 }}>{s.reason}</p>
+                    {s.cost_words && <p role="note" style={{ fontSize: 13, color: C.amber, margin: '6px 0 0', lineHeight: 1.45 }}>{s.cost_words}</p>}
                     <p style={{ fontSize: 11, color: C.green, margin: '4px 0 0', fontWeight: 700 }}>~A${Number(s.expected_margin_gain).toFixed(0)} / year</p>
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>

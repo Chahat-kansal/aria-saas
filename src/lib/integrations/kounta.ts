@@ -1,5 +1,6 @@
 import { CUSTOMER_INSERT_ONLY, saveImported } from './save-imported'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { openTokens } from '@/lib/integrations/token-store'
 import { logSyncStart, logSyncComplete } from './sync-logger'
 
 const KOUNTA_OAUTH_BASE = 'https://my.kounta.com'
@@ -144,6 +145,8 @@ export async function runKountaFullSync(businessId: string): Promise<{ products:
     .select('access_token, kounta_company_id')
     .eq('business_id', businessId).eq('integration_type', 'kounta').maybeSingle()
   if (!conn?.access_token || !conn.kounta_company_id) throw new Error('No Kounta connection found')
+  const token = (await openTokens('lightspeed_connections', { business_id: businessId, integration_type: 'kounta' }, businessId, { access_token: conn.access_token })).access_token
+  if (!token) throw new Error('No Kounta connection found')
 
   await supabaseAdmin.from('lightspeed_connections').update({
     sync_status: 'syncing', updated_at: new Date().toISOString(),
@@ -151,8 +154,8 @@ export async function runKountaFullSync(businessId: string): Promise<{ products:
 
   try {
     const [products, customers] = await Promise.all([
-      syncKountaProducts(businessId, conn.access_token as string, conn.kounta_company_id as string),
-      syncKountaCustomers(businessId, conn.access_token as string, conn.kounta_company_id as string),
+      syncKountaProducts(businessId, token, conn.kounta_company_id as string),
+      syncKountaCustomers(businessId, token, conn.kounta_company_id as string),
     ])
 
     await supabaseAdmin.from('lightspeed_connections').update({

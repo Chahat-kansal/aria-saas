@@ -44,7 +44,7 @@ describe('POST /api/staff/roster with the week it loaded', () => {
     const page = await open()
     const r = await call('roster', { week_start: WEEK, status: 'draft', shifts: [...page, shift('n1', 'uma', '2027-01-06')], base: page })
     expect(r.status).toBe(200)
-    expect(Object.keys(r.body).sort()).toEqual(['clashes', 'kept', 'merged', 'notice', 'roster', 'shifts', 'summary', 'waiting'])
+    expect(Object.keys(r.body).sort()).toEqual(['clashes', 'kept', 'merged', 'notice', 'roster', 'shifts', 'summary', 'undo_for', 'undo_id', 'undo_what', 'waiting']) // M90: and how to take it back
     expect(r.body).toMatchObject({ merged: false, clashes: [], kept: 0, notice: null, waiting: false })
     expect(ids(r.body.shifts)).toEqual(['n1', 's1', 's2'])
   })

@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getLoyaltyIdentity, getLoyaltyMembership } from '@/lib/loyalty/auth'
-import { getOrCreateReferralCode, captureReferral } from '@/lib/loyalty/referrals'
+import { getOrCreateReferralCode, captureReferral, readReferralConfig, referralUrl } from '@/lib/loyalty/referrals'
 
 // LOY-REFERRALS — customer-facing: the signed-in member's own invite code/link + their own referral
 // list (identity+business scoped — a member only ever sees their OWN referrals). POST captures a pending
@@ -13,25 +13,19 @@ import { getOrCreateReferralCode, captureReferral } from '@/lib/loyalty/referral
 
 interface RefRow { status: string; referral_date: string; referrer_points_awarded: number | null; referred_points_awarded: number | null }
 
-async function readConfig(businessId: string): Promise<{ enabled: boolean; referrer: number; referee: number }> {
-  const { data } = await supabaseAdmin.from('pos_loyalty_config')
-    .select('referrals_enabled, referral_bonus_points, referee_bonus_points').eq('business_id', businessId).maybeSingle()
-  return { enabled: !!data?.referrals_enabled, referrer: Number(data?.referral_bonus_points ?? 100), referee: Number(data?.referee_bonus_points ?? 50) }
-}
-
 export async function GET(req: Request) {
   const url = new URL(req.url)
   const bidParam = url.searchParams.get('business_id')
   const realId = bidParam ? await resolveBusinessId(supabaseAdmin, bidParam) : null
   if (!realId) return NextResponse.json({ enabled: false, code: null, referrals: [] })
 
-  const cfg = await readConfig(realId)
+  const cfg = await readReferralConfig(realId)
   const membership = await getLoyaltyMembership(realId)
   if (!cfg.enabled || !membership) return NextResponse.json({ enabled: cfg.enabled, code: null, referrals: [], referrer_bonus: cfg.referrer, referee_bonus: cfg.referee })
 
   const code = await getOrCreateReferralCode(membership.customer_id, membership.name)
   const origin = url.origin
-  const share_url = code ? `${origin}/loyalty/${realId}/signin?ref=${encodeURIComponent(code)}` : null
+  const share_url = code ? referralUrl(origin, realId, code) : null
 
   const { data: rows } = await supabaseAdmin.from('loyalty_referrals')
     .select('status, referral_date, referrer_points_awarded, referred_points_awarded')

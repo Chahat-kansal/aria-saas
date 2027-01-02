@@ -15,6 +15,7 @@ import Aria from './Aria'
 import Frame from './Frame'
 import Home, { Sketch } from './Home'
 import { Air, AirHome, AMark, Tile, useAir, useFit } from './air'
+import Ways from './Ways'
 import Lock, { type Entry, type People } from './Lock'
 import { Today } from './Today'
 import { MIRROR, readMirror, useMirror, type MirrorSet } from './use-mirror'
@@ -26,7 +27,7 @@ const keep = { get: (k: string) => { try { return localStorage.getItem('canopy.'
 const shell = () => (typeof window === 'undefined' ? undefined : (window as unknown as { canopyAPI?: { exitApp?: () => Promise<unknown>; earlierDesktop?: () => Promise<unknown> } }).canopyAPI)
 const readApps = (raw: string | null): CanopyApp[] => { try { return (JSON.parse(raw ?? '[]') as CanopyApp[]).filter(a => isPage(a?.route) && typeof a.name === 'string').slice(0, 40).map(a => pageApp(a.route!, a.name)) } catch { return [] } }
 const ago = (iso: string, now: Date) => { const m = Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60000)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m` }
-const Icon = ({ a, s = 52 }: { a: CanopyApp; s?: number }) => useAir() ? (a.icon ? <Tile icon={a.id === 'purchases' ? 'truck' : a.icon} s={s} /> : <span className="air-a-tile" style={{ width: s, height: s }}><AMark size={s * 0.7} /></span>) : a.icon ? <img src={`/canopy/icons/${a.icon}.webp`} alt="" width={s} height={s} draggable={false} /> : <i className="os-orb" style={{ width: s, height: s }} />
+const Icon = ({ a, s = 52 }: { a: CanopyApp; s?: number }) => useAir() ? <Tile icon={a.id === 'purchases' ? 'purchases' : a.icon || 'aria'} s={s} /> : a.icon ? <img src={`/canopy/icons/${a.icon}.webp`} alt="" width={s} height={s} draggable={false} /> : <i className="os-orb" style={{ width: s, height: s }} />
 
 export default function Desktop() {
   const d = useShift(), read = useReader(), root = useRef<HTMLDivElement>(null), desk = useRef<HTMLDivElement>(null)
@@ -105,7 +106,7 @@ export default function Desktop() {
   const awake = d.v ? d.v.phase === 'running' : false
   const docked = [...(staff ? apps : dock.map(find).filter((a): a is CanopyApp => !!a && (a.group === 'Yours' || !a.fits || a.fits(industry)))), ...wins.filter(w => !staff && !dock.includes(w.app)).map(w => find(w.app) ?? pageApp(w.route ?? '', w.title)).map((a, i) => ({ ...a, name: wins.filter(w => !dock.includes(w.app))[i]?.title ?? a.name }))]
   const half = staff ? docked.length : Math.ceil(docked.length / 2)
-  const dockButton = (a: CanopyApp) => { const w = wins.find(x => x.id === a.id), on = !!w && !w.hidden; return <button key={a.id} data-app={a.id} className={on && active?.id === a.id ? 'front' : ''} aria-label={a.name} onClick={() => { setAria(false); if (w && on && active?.id === a.id && !all) act({ do: 'hide', id: a.id }); else launch(a, w?.route ?? undefined) }}><Icon a={a} /><span>{a.name}</span>{w && <i />}</button> }
+  const dockButton = (a: CanopyApp) => { const w = wins.find(x => x.id === a.id), on = !!w && !w.hidden, waiting = theme.air && !staff ? needs.areas.find(x => x.app === a.id)?.n ?? 0 : 0; return <button key={a.id} data-app={a.id} className={on && active?.id === a.id ? 'front' : ''} aria-label={a.name} onClick={() => { setAria(false); if (w && on && active?.id === a.id && !all) act({ do: 'hide', id: a.id }); else launch(a, w?.route ?? undefined) }}><Icon a={a} /><span>{a.name}</span>{waiting > 0 && <em className="air-n" aria-hidden="true">{waiting}</em>}{w && <i />}</button> }
   /** Windows grow out of their dock icon and go back to it. */
   const home = (id: string) => { const b = root.current?.querySelector(`.os-dock [data-app="${CSS.escape(id)}"]`)?.getBoundingClientRect(), k = desk.current?.getBoundingClientRect(); return b && k ? { x: b.left + b.width / 2 - k.left, y: b.top + b.height / 2 - k.top } : { x: area.w / 2, y: area.h } }
 
@@ -129,10 +130,16 @@ export default function Desktop() {
     el.addEventListener('pointermove', go); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end)
   }
 
+  // ── The dock grows under the pointer, most where it points. Set on the buttons themselves: nothing is drawn again. Not with a finger, and not when less movement was asked for. ──
+  const still = useRef(false); still.current = light || !theme.air || dockAt === 'left'
+  const swell = (x: number | null) => { const e = dockEl.current; if (!e) return; const l = [...e.children] as HTMLElement[]; if (x === null || still.current || matchMedia('(prefers-reduced-motion:reduce)').matches) { l.forEach(b => { if (b.style.transform) b.style.transform = '' }); return }
+    const at = l.map(b => b.offsetLeft + b.offsetWidth / 2), r = e.getBoundingClientRect().left + e.clientLeft, far = Math.max(48, l[0].offsetWidth); l.forEach((b, i) => { const k = Math.exp(-((x - r - at[i]) ** 2) / (2 * far * far)); b.style.transform = k < 0.02 ? '' : `translateY(${(-9 * k).toFixed(1)}px) scale(${(1 + 0.24 * k).toFixed(3)})` }) }
   const shown = search(q, apps, staff), groups = (['Sell', 'Run', 'You', 'Yours'] as const).map(g => ({ g, l: shown.filter(a => a.group === g) })).filter(x => x.l.length)
   const findApp = (name: string) => { const a = search(name, apps, staff)[0]; return a ? { name: a.name, at: root.current?.querySelector<HTMLElement>(`.os-dock [data-app="${CSS.escape(a.id)}"]`) ?? null, run: () => launch(a) } : null }
   /** What she may stand on besides her own corner. Never a window: she would stand on its buttons. */
   const ledges = () => [...(root.current?.querySelectorAll<HTMLElement>('.os-needs') ?? [])]
+  /** On the home screen she sits on the search bar, where nothing is covered. */
+  const perch = useCallback(() => root.current?.querySelector<HTMLElement>('.air-perch') ?? null, [])
   const vines = aria ? wins.filter(w => !w.hidden).sort((a, b) => b.z - a.z).slice(0, 3).map(w => drawn(w, area, wins)) : []
   // A page that fills a low screen gets the dock's room too. The dock waits under the bottom edge: point there, or tap the handle.
   const tall = low && dockAt === 'bottom' && area.w >= NARROW && !gate && !!active?.fill && active.fill === 'full', tuck = tall && !peek && !aria && !all
@@ -142,16 +149,16 @@ export default function Desktop() {
     <div className="os-art" style={{ backgroundImage: `url(${theme.art})` }} aria-hidden="true">{!light && theme.id === 'forest' && [...Array(14)].map((_, i) => <i key={i} style={{ left: `${(i * 37 + 11) % 97}%`, top: `${(i * 53 + 17) % 91}%`, animationDelay: `${-i * 1.7}s`, animationDuration: `${7 + (i % 5) * 2}s` }} />)}</div>
 
     <header className="os-bar">
-      {air && own.length === 0 && naming === null && <i className="air-notch" aria-hidden="true"><AMark size={30} /></i>}
       <button onClick={() => launch(find('today')!)} disabled={staff}>{air && <AMark size={22} />}<b>{d.v?.business.name ?? 'Canopy'}</b>{d.v?.phase === 'running' && d.v.shift ? <span><i />Open {ago(d.v.shift.opened_at, now)}</span> : d.v && <span>Closed</span>}</button>
-      {!staff && <div className="os-way" role="group" aria-label="Ways of working">{ways.map(w => <button key={w.id} aria-pressed={using === w.id} title={w.say} onClick={() => go(w)}><Sketch w={w} />{w.name}</button>)}
+      {air && !staff && <Ways ways={ways} using={using} canKeep={showing > 1 && !using} naming={naming} setNaming={setNaming} onWay={go} onKeep={keepThis} onForget={id => saveOwn(own.filter(o => o.id !== id))} />}
+      {!air && !staff && <div className="os-way" role="group" aria-label="Ways of working">{ways.map(w => <button key={w.id} aria-pressed={using === w.id} title={w.say} onClick={() => go(w)}><Sketch w={w} />{w.name}</button>)}
         {using?.startsWith('own:') ? <button className="os-way-q" onClick={() => saveOwn(own.filter(o => o.id !== using))}>Forget this layout</button> : showing > 1 && !using && (naming === null ? <button className="os-way-q" onClick={() => setNaming('')}>Keep this layout</button>
           : <form onSubmit={e => { e.preventDefault(); keepThis(naming) }}><input autoFocus value={naming} maxLength={24} placeholder="Name it" aria-label="Name this layout" onChange={e => setNaming(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(null) } }} /><button disabled={!naming.trim()}>Keep</button></form>)}</div>}
       <div>{watched && <span className="os-eye" role="status"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z" /><circle cx="10" cy="10" r="2.2" /></svg>{watched === 'using' ? 'Owner is using this computer' : 'Owner is watching'}</span>}{!online && <span className="os-warn">No internet</span>}{staff && <span>{who.name}</span>}
         <button onClick={() => act({ do: 'tile' })} aria-label="Arrange windows side by side" title="Side by side"><svg viewBox="0 0 20 20"><path d="M3 4h8v12H3zM13 4h4v5h-4zM13 11h4v5h-4z" /></svg></button>
         <button onClick={() => act({ do: 'hideAll' })} aria-label="Show the desktop" title="Desktop"><svg viewBox="0 0 20 20"><path d="M3 4h14v10H3zM7 17h6" /></svg></button>
         <button onClick={lock} aria-label="Lock" title="Lock"><svg viewBox="0 0 20 20"><path d="M5 9h10v7H5zM7 9V6.5a3 3 0 0 1 6 0V9" /></svg></button>
-        <span>{now.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}</span><time>{now.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}</time></div>
+        {!(homeUnder && !showing) && <span>{now.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}</span>}<time>{now.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })}</time></div>
     </header>
 
     <div ref={desk} className="os-desk">
@@ -176,7 +183,7 @@ export default function Desktop() {
       </section> })}
       {drag?.hint && <div className={'os-hint ' + drag.hint} />}
       {staff && !gate && !all && !wins.some(w => !w.hidden) && <div className="os-clock"><p>{now.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?[ap]m/i, '')}</p>{d.v?.phase === 'running' && d.v.sales ? <span>{`$${d.v.sales.total.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} so far today`}</span> : null}</div>}
-      {homeUnder && <AirHome v={d.v} now={now} owner={people?.owner ?? ''} needs={needs} ways={ways} using={using} bare={!showing} onWay={go} onOpen={id => { const a = find(id); if (a) launch(a) }} onAll={() => setAria(true)} onFind={findNow} onHome={() => { if (showing) act({ do: 'hideAll' }) }} onLock={lock} />}
+      {homeUnder && <AirHome v={d.v} now={now} owner={people?.owner ?? ''} needs={needs} bare={!showing} onOpen={id => { const a = find(id); if (a) launch(a) }} onAll={() => setAria(true)} onFind={findNow} onHome={() => { if (showing) act({ do: 'hideAll' }) }} />}
       {!air && !staff && !gate && !all && !showing && <Home v={d.v} now={now} needs={needs} ways={ways} onWay={go} onOpen={id => { const a = find(id); if (a) launch(a) }} onAll={() => setAria(true)} />}
     </div>
 
@@ -190,12 +197,12 @@ export default function Desktop() {
     </div>}
 
     {/* ARIA-LIVE-1 — Aria lives on this desktop: she stands on the dock and the windows, opens apps by name, works while the owner does. Staff and the lock screen never see her, and she keeps to her button while the Till is in front: nothing stands between a hand and a sale. */}
-    {!gate && !staff && d.v?.business.id ? <Assistant businessId={d.v.business.id} where="canopy" quiet={look.effects === 'light'} away={active?.app === 'till' || (slim && (showing > 0 || all))} open={aria} onOpenChange={setAria} onOpen={openPage} findApp={findApp} ledges={ledges} />
+    {!gate && !staff && d.v?.business.id ? <Assistant businessId={d.v.business.id} where="canopy" quiet={look.effects === 'light'} away={active?.app === 'till' || (slim && (showing > 0 || all))} open={aria} onOpenChange={setAria} onOpen={openPage} findApp={findApp} ledges={ledges} perch={air && !showing && !all ? perch : undefined} />
       : aria && !gate && <Aria businessId={null} onClose={() => setAria(false)} onOpen={openPage} onAsk={t => { setAria(false); launch(ARIA, `/dashboard/ask-aria?q=${encodeURIComponent(t)}`) }} />}
 
     {tall && <button className="os-edge" aria-label="Show the dock" onPointerEnter={e => { if (e.pointerType === 'mouse') setPeek(true) }} onClick={() => setPeek(true)}><i /></button>}
-    <nav ref={dockEl} className="os-dock" aria-label="Dock" onPointerLeave={e => { if (e.pointerType === 'mouse') setPeek(false) }} onFocus={e => { if (e.target.matches(':focus-visible')) setPeek(true) }}>{docked.slice(0, half).map(dockButton)}
-      {!staff && <button className={'os-orb-btn' + (aria ? ' on' : '')} aria-label="Aria" aria-expanded={aria} onClick={() => { setAll(false); setAria(x => !x) }}>{air ? <i className="air-orb"><AMark size={34} /></i> : <><i className="os-orb" /><AriaFace className="os-face" /></>}<span>Aria</span></button>}
+    <nav ref={dockEl} className="os-dock" aria-label="Dock" onPointerMove={e => { if (e.pointerType === 'mouse') swell(e.clientX) }} onPointerLeave={e => { swell(null); if (e.pointerType === 'mouse') setPeek(false) }} onFocus={e => { if (e.target.matches(':focus-visible')) setPeek(true) }}>{docked.slice(0, half).map(dockButton)}
+      {!staff && <button className={'os-orb-btn' + (aria ? ' on' : '')} aria-label="Aria" aria-expanded={aria} onClick={() => { setAll(false); setAria(x => !x) }}>{air ? <Tile icon="aria" s={52} /> : <><i className="os-orb" /><AriaFace className="os-face" /></>}<span>Aria</span></button>}
       {docked.slice(half).map(dockButton)}
       <button aria-label="All apps" aria-expanded={all} onClick={() => { setAria(false); setAll(x => !x); setQ('') }}><svg className="os-grid" viewBox="0 0 24 24">{[5, 12, 19].flatMap(y => [5, 12, 19].map(x => <circle key={`${x}${y}`} cx={x} cy={y} r="2.1" />))}</svg><span>All apps</span></button>
     </nav>

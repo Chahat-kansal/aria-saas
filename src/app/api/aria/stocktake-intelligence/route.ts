@@ -58,7 +58,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     // FAB-FIX-1 — stock_quantity removed (it was selected but unused; variance is sourced from
     // pos_stock_take_items.system_qty, not the demoted cache).
     allRowsFor(productIds, some => supabase.from('pos_products')
-      .select('id, name, category, cost_price, price')
+      .select('id, name, category, price')
       .in('id', some)
       .eq('business_id', bid).order('id')),
     allRowsFor(productIds, some => supabase.from('pos_sale_items')

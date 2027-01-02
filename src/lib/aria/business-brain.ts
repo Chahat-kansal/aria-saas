@@ -5,6 +5,7 @@ import { finishedPartOf } from '@/lib/ai/cut-json';
 import { trackAICall } from '@/lib/aria/ai-telemetry';
 import { getBusinessContext } from '@/lib/aria/get-business-context';
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt';
+import type { Health } from '@/lib/aria/health-score';
 import { makeLazyServiceRoleClient } from '@/lib/supabase-lazy';
 import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost';
 
@@ -56,6 +57,7 @@ export type AriaRecommendation = {
 export type AriaBrainOutput = {
   summary: string;
   business_health_score: number | null;
+  business_health?: Health;
   data_status: AriaDataStatus;
   observations: AriaObservation[];
   recommendations: AriaRecommendation[];
@@ -71,7 +73,6 @@ const SYSTEM_PROMPT = `You are Aria, an AI co-owner for Australian retail and ho
 // are not asked for; normaliseOutput fills them, and copying them out cost time and output on every run.
 const OUTPUT_SCHEMA = {
   summary: 'string',
-  business_health_score: 'number or null',
   recommendations: [{
     title: 'string',
     category: 'string',
@@ -224,7 +225,7 @@ function normaliseOutput(value: any, data: AriaBusinessData): AriaBrainOutput {
   const recommendations = Array.isArray(value?.recommendations) ? value.recommendations : [];
   return {
     summary: typeof value?.summary === 'string' ? value.summary : 'Aria reviewed the connected business data.',
-    business_health_score: typeof value?.business_health_score === 'number' ? Math.max(0, Math.min(100, value.business_health_score)) : null,
+    business_health_score: null, // M77 — never the model's: the route puts in the one worked out by health-score.ts
     data_status: data.data_status,
     observations: observations.map((item: any) => ({
       title: String(item.title ?? 'Observation'),

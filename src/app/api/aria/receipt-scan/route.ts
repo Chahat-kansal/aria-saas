@@ -2,6 +2,7 @@
 // Create via Supabase dashboard → Storage → New bucket → name "receipt-ocr", public OFF.
 // If the bucket is missing, persistence is skipped with a console warning — the Claude vision
 // call itself still works on the in-memory buffer.
+import { resolveCostFor } from '@/lib/inventory/resolve-cost'
 import { matchAndCheckBill, readBillFile } from '@/lib/inventory/read-bill'
 import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
@@ -97,8 +98,9 @@ async function _POST(req: Request) {
       if (!line.matched_item || line.unit_price_aud == null || line.match_confidence === 'none') continue
       const newCost = Number(line.unit_price_aud)
       if (!(newCost > 0)) continue
-      const { data: prev } = await supabaseAdmin.from('pos_products').select('cost_price, price').eq('id', line.matched_item.id).maybeSingle()
-      const oldCost = Number(prev?.cost_price ?? 0)
+      const { data: prev, error: prevErr } = await supabaseAdmin.from('pos_products').select('price').eq('id', line.matched_item.id).maybeSingle()
+      if (prevErr) console.error('[receipt-scan] price not read:', prevErr.message)
+      const oldCost = (await resolveCostFor(supabaseAdmin, business_id, line.matched_item.id, null)).cost ?? 0
       const sellPrice = Number(prev?.price ?? 0)
       const marginPct = sellPrice > 0 ? Math.round(((sellPrice - newCost) / sellPrice) * 1000) / 10 : null
       noted(await supabaseAdmin.from('pos_products').update({ cost_price: newCost }).eq('id', line.matched_item.id), 'pos_products update')

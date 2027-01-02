@@ -1,3 +1,4 @@
+import { beforeChange, keepUndo } from '@/lib/undo/store'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -211,6 +212,7 @@ export async function PATCH(req: Request, { params }: Props) {
 
   updateData['updated_at'] = new Date().toISOString()
 
+  const before = await beforeChange('pos_products', bid, [id], Object.keys(updateData).filter(k => k !== 'updated_at'))
   const { data: updated, error } = await supabaseAdmin
     .from('pos_products')
     .update(updateData)
@@ -223,7 +225,7 @@ export async function PATCH(req: Request, { params }: Props) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
-  return NextResponse.json({ product: updated })
+  return NextResponse.json({ product: updated, ...(await keepUndo({ businessId: bid, userId: null, what: 'menu_item_changed', before: [before] })) })
 }
 
 export async function DELETE(_req: Request, { params }: Props) {
@@ -232,6 +234,7 @@ export async function DELETE(_req: Request, { params }: Props) {
 
   const { id } = params
 
+  const before = await beforeChange('pos_products', bid, [id], ['deleted_at', 'is_active'])
   const { error } = await supabaseAdmin
     .from('pos_products')
     .update({
@@ -245,5 +248,5 @@ export async function DELETE(_req: Request, { params }: Props) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, ...(await keepUndo({ businessId: bid, userId: null, what: 'menu_item_deleted', before: [before] })) })
 }

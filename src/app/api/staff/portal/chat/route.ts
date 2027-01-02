@@ -23,7 +23,7 @@ const Body = z.discriminatedUnion('do', [
   z.object({ do: z.literal('language'), lang: z.string().max(10) }).passthrough(),
   z.object({ do: z.literal('group'), name: z.string().max(100), members: z.array(id).max(100) }).passthrough(),
   z.object({ do: z.literal('leave_group'), id }).passthrough(),
-  z.object({ do: z.literal('kudos'), to: id, words: z.string().max(400).nullish() }).passthrough(),
+  z.object({ do: z.literal('kudos'), to: id, words: z.string().max(400).nullish(), only: z.boolean().optional() }).passthrough(),
   z.object({ do: z.literal('mood'), score: z.number() }).passthrough(),
   z.object({ do: z.literal('poll'), title: z.string().max(300), options: z.array(z.string().max(120)).max(10), days: z.number(), decision: z.boolean().nullish() }).passthrough(),
   z.object({ do: z.literal('vote'), id, option: z.string().max(20) }).passthrough(),
@@ -58,7 +58,7 @@ async function _POST(req: Request) {
       case 'language': return chat.setLanguage(a, b.lang)
       case 'group': return chat.makeGroup(a, b.name, b.members)
       case 'leave_group': return chat.leaveGroup(a, b.id)
-      case 'kudos': return chat.giveKudos(a, b.to, b.words ?? '')
+      case 'kudos': return chat.giveKudos(a, b.to, b.words ?? '', new Date(), b.only === true)
       case 'mood': return chat.answerMood(a, b.score)
       case 'poll': return chat.startPoll(a, b.title, b.options, b.days, b.decision === true)
       case 'vote': return chat.vote(a, b.id, b.option)

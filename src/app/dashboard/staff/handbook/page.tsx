@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { btn, C, card, field, lab, para, row, send, Tabs } from '@/components/staff/hr-ui'
 
 interface P { id: string; title: string; body: string; must_read: boolean; on: boolean; v: number; updated_at: string; read: Array<{ name: string; at: string; earlier: boolean }>; waiting: string[]; no_login: string[]; past?: Array<{ title: string; body: string; at: string }> }
-interface Data { types: Record<string, string>; people: Array<{ id: string; name: string }>; pages: P[]; drafts: Array<{ name: string; body: string }>; asks: Array<{ id: string; name: string; what: string; asked_at: string; brought: boolean }> }
+interface Data { questions?: Array<{ id: string; q: string; name: string; at: string }>; types: Record<string, string>; people: Array<{ id: string; name: string }>; pages: P[]; drafts: Array<{ name: string; body: string }>; asks: Array<{ id: string; name: string; what: string; asked_at: string; brought: boolean }> }
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
 const line: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 15, cursor: 'pointer' }, tick: React.CSSProperties = { width: 22, height: 22, accentColor: '#2D5240', flexShrink: 0 }
 
@@ -26,6 +26,10 @@ export default function HandbookPage() {
       {!d && <div aria-busy="true" style={{ height: 180, borderRadius: 12, background: C.card }} />}
       {d && d !== 'failed' && tab === 'pages' && <>
         <p style={para}>How you do things, in your words: opening, uniform, phones, who to call. Staff read it in their app under More, Handbook. “Read” is a record that they read it, not a signature. For something they must sign, use New starters.</p>
+        {!!d.questions?.length && <section style={card} aria-label="Asked by your team"><b style={{ fontSize: 16 }}>Your team asked, and it is not written down</b>
+          {d.questions.map(x => <div key={x.id} style={{ borderTop: '1px solid ' + C.line, padding: '10px 0 2px', marginTop: 10 }}><p style={{ ...para, color: C.text, margin: 0 }}>“{x.q}”</p><p style={{ ...para, margin: '2px 0 0' }}>{x.name}, {day(x.at)}</p>
+            {edit === 'q' + x.id ? <Edit p={null} title={x.q} drafts={[]} busy={busy} save={async b => (await act(b)) && act({ action: 'question_done', id: x.id })} close={() => setEdit(null)} />
+              : <div style={row}><button type="button" style={btn(true)} onClick={() => setEdit('q' + x.id)}>Write the page</button><button type="button" disabled={busy} style={btn()} onClick={() => void act({ action: 'question_done', id: x.id })}>Done, take it off</button></div>}</div>)}</section>}
         {d.pages.map(p => edit === p.id ? <Edit key={p.id} p={p} drafts={[]} busy={busy} save={act} close={() => setEdit(null)} /> : <section key={p.id} aria-label={p.title} style={card}>
           <b style={{ fontSize: 16 }}>{p.title}</b><p style={para}>{p.on ? 'On' : 'Off, staff can’t see it'}. Last changed {day(p.updated_at)}. {p.on && `${p.read.length} of ${p.read.length + p.waiting.length} have read it${p.must_read ? '' : ' (they don’t have to)'}.`}</p>
           {p.on && p.must_read && p.waiting.length > 0 && <p style={{ ...para, color: C.text }}>Still to read: {p.waiting.map(n => (p.no_login.includes(n) ? `${n} (no staff login yet)` : n)).join(', ')}.</p>}
@@ -41,8 +45,8 @@ export default function HandbookPage() {
     </div>
   )
 }
-function Edit({ p, drafts, busy, save, close }: { p: P | null; drafts: Data['drafts']; busy: boolean; save: (b: Record<string, unknown>) => Promise<boolean>; close: () => void }) {
-  const [title, setTitle] = useState(p?.title ?? ''), [body, setBody] = useState(p?.body ?? ''), [must, setMust] = useState(p?.must_read ?? true), [on, setOn] = useState(p?.on ?? true), [again, setAgain] = useState(true)
+function Edit({ p, title: start, drafts, busy, save, close }: { p: P | null; /** A name to start from. */ title?: string; drafts: Data['drafts']; busy: boolean; save: (b: Record<string, unknown>) => Promise<boolean>; close: () => void }) {
+  const [title, setTitle] = useState(p?.title ?? (start ? start.slice(0, 120) : '')), [body, setBody] = useState(p?.body ?? ''), [must, setMust] = useState(p?.must_read ?? true), [on, setOn] = useState(p?.on ?? true), [again, setAgain] = useState(true)
   const moved = !!p && (title.trim() !== p.title || body.trim() !== p.body), gap = /\{\{\s*[a-z_]+\s*\}\}/i.test(title + body), bad = title.trim().length < 2 || body.trim().length < 2 || gap
   const box = (v: boolean, set: (b: boolean) => void, text: string) => <label style={line}><input type="checkbox" checked={v} onChange={e => set(e.target.checked)} style={tick} />{text}</label>
   return <section style={card}>

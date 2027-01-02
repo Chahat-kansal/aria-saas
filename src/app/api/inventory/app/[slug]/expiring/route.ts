@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { must } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
@@ -63,12 +64,12 @@ async function _GET(req: Request, { params }: Params) {
   const oIds = [...new Set((batches ?? []).map(b => b.outlet_id as string).filter(Boolean))]
   const bIds = (batches ?? []).map(b => b.id as string)
   const [{ data: prods }, { data: outlets }, { data: activeAlerts }] = await Promise.all([
-    pIds.length ? allRowsFor(pIds, some => supabaseAdmin.from('pos_products').select('id, name, cost_price').in('id', some).order('id')) : Promise.resolve({ data: [] as Array<{ id: string; name: string; cost_price: number | null }> }),
+    pIds.length ? allRowsFor(pIds, some => supabaseAdmin.from('pos_products').select('id, name').in('id', some).order('id')) : Promise.resolve({ data: [] as Array<{ id: string; name: string }> }),
     oIds.length ? supabaseAdmin.from('pos_outlets').select('id, name').in('id', oIds) : Promise.resolve({ data: [] as Array<{ id: string; name: string }> }),
     bIds.length ? allRowsFor(bIds, some => supabaseAdmin.from('pos_expiry_alerts').select('id, batch_id').in('batch_id', some).eq('acknowledged', false).eq('alert_type', 'markdown').order('id')) : Promise.resolve({ data: [] as Array<{ id: string; batch_id: string }> }),
   ])
   const pName = new Map((prods ?? []).map(p => [p.id as string, p.name as string]))
-  const pCost = new Map((prods ?? []).map(p => [p.id as string, p.cost_price != null && Number(p.cost_price) > 0 ? Number(p.cost_price) : null]))
+  const pCost = await resolveCostBatch(supabaseAdmin, bid, outletId, pIds)
   const oName = new Map((outlets ?? []).map(o => [o.id as string, o.name as string]))
   const alertByBatch = new Map((activeAlerts ?? []).map(a => [a.batch_id as string, a.id as string]))
 
@@ -78,7 +79,7 @@ async function _GET(req: Request, { params }: Params) {
     const bucket = bucketOf(d)
     counts[bucket]++
     const qty = Number(b.quantity_remaining) || 0
-    const cost = pCost.get(b.product_id as string) ?? null
+    const cost = pCost.get(b.product_id as string)?.cost ?? null
     return {
       id: b.id, product_id: b.product_id, product_name: pName.get(b.product_id as string) ?? 'Item',
       outlet_id: b.outlet_id, outlet_name: oName.get(b.outlet_id as string) ?? '—',

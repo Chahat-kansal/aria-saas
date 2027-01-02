@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { refuseUnpriced } from '@/lib/wholesale/unpriced'
 import { z } from 'zod'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -85,6 +86,11 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
   const parsed = await validateBody(req, UpdateOrderSchema)
   if ('error' in parsed) return parsed.error
   const updates: Record<string, unknown> = { ...parsed.data }
+
+  if (updates.status && !['draft', 'cancelled'].includes(String(updates.status)) && updates.status !== order.status) {
+    const waiting = await refuseUnpriced(params.id)
+    if (waiting) return waiting
+  }
 
   if (updates.status === 'confirmed' && !order.confirmed_at) {
     updates.confirmed_at = new Date().toISOString()

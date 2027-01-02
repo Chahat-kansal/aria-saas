@@ -1,3 +1,4 @@
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { allRows, allRowsFor, orStop } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { REPORTABLE_STATUSES } from '@/lib/pos/revenue'
@@ -155,7 +156,7 @@ export async function gatherWeeklyData(
   // completed ones. The bug was every REVENUE aggregation below using `status !== 'voided'` (still
   // admitting draft/refunded) instead of `status === 'completed'` — fixed at each aggregation site,
   // not here, so the fraud-detection rules keep seeing the full row set.
-  const [salesRes, shiftsRes, priorRes, productsRes] = await Promise.all([
+  const [salesRes, shiftsRes, priorRes, productsRes, costs] = await Promise.all([
     orStop(allRows(supabaseAdmin
       .from('pos_sales')
       .select('id, created_at, total_amount, payment_method, status, subtotal, discount_amount, customer_id, served_by, session_id')
@@ -183,10 +184,9 @@ export async function gatherWeeklyData(
 
     orStop(allRows(supabaseAdmin
       .from('pos_products')
-      .select('name, cost_price')
-      .eq('business_id', businessId)
-      .not('cost_price', 'is', null)
-      .gt('cost_price', 0).order('id'))),
+      .select('id, name')
+      .eq('business_id', businessId).order('id'))),
+    resolveCostBatch(supabaseAdmin, businessId, null), // M112 — the one cost resolver, not the catalogue column
   ])
 
   const sales: SaleRow[] = (salesRes.data ?? []) as SaleRow[]
@@ -364,7 +364,8 @@ export async function gatherWeeklyData(
   // ── 8. COGS estimate ──────────────────────────────────────────────────────
   const costMap = new Map<string, number>()
   for (const p of productsRes.data ?? []) {
-    if (p.cost_price != null) costMap.set((p.name ?? '').toLowerCase(), Number(p.cost_price))
+    const cost = costs.get(p.id as string)?.cost
+    if (cost != null) costMap.set((p.name ?? '').toLowerCase(), cost)
   }
   let coveredRev = 0, uncoveredRev = 0, totalCost = 0
   for (const item of items) {

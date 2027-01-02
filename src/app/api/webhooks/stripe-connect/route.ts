@@ -4,12 +4,14 @@ export const dynamic = 'force-dynamic'
  * MS-MONEY (M93d) — Stripe's messages about shops' own accounts: a payment arrived, an account changed, a shop left. A separate address with its own signing secret,
  * because Stripe sends these only to an endpoint set to "Connected accounts". Nothing is read before the signature is checked.
  * TO SWITCH ON: in Stripe, turn on Connect, add https://<domain>/api/webhooks/stripe-connect for connected accounts with the events payment_intent.succeeded,
- * account.updated, account.application.deauthorized, refund.created, refund.updated and refund.failed, and save its secret as STRIPE_CONNECT_WEBHOOK_SECRET.
+ * account.updated, account.application.deauthorized, refund.created, refund.updated, refund.failed, radar.early_fraud_warning.created,
+ * radar.early_fraud_warning.updated, charge.dispute.created, charge.dispute.updated and charge.dispute.closed, and save its secret as STRIPE_CONNECT_WEBHOOK_SECRET.
  */
 import { NextResponse } from 'next/server'
 import type Stripe from 'stripe'
 import { paymentArrived } from '@/lib/payments/paid-event'
 import { REFUND_EVENTS, refundChanged } from '@/lib/payments/read-back'
+import { ALERT_EVENTS, cardAlert } from '@/lib/payments/card-alerts'
 import { accountEnded, isShopsAccount, refreshConnection, stripe } from '@/lib/payments/shop-stripe'
 
 export async function POST(req: Request) {
@@ -22,6 +24,7 @@ export async function POST(req: Request) {
   try {
     if (event.type === 'payment_intent.succeeded') return await paymentArrived(event)
     if (REFUND_EVENTS.includes(event.type)) return await refundChanged(event)
+    if (ALERT_EVENTS.includes(event.type)) return await cardAlert(event)
     if (event.type === 'account.application.deauthorized') await accountEnded(event.account)
     if (event.type === 'account.updated') {
       // The message only says "look again": the answer comes from Stripe itself.

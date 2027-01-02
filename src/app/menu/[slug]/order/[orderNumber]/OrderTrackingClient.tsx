@@ -316,7 +316,7 @@ export default function OrderTrackingClient({
 
       {/* Header */}
       <div style={{ padding: '32px 20px 0', textAlign: 'center' }}>
-        <ShopLogo src={logoUrl} size={48} style={{ margin: '0 auto 10px' }} />
+        <ShopLogo name={businessName} src={logoUrl} size={48} style={{ margin: '0 auto 10px' }} />
         <div style={{ fontSize: 13, color: MUTED, fontWeight: 500, marginBottom: 8 }}>
           {'Order ' + orderNumber + ' · ' + businessName}
         </div>
