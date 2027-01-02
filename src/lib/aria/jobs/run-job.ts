@@ -118,6 +118,7 @@ const WRITER = `You are Aria, doing one job for the owner of an Australian small
 async function written(businessId: string, prompt: string, context: string, w: ReturnType<typeof stepWriter>): Promise<{ text: string; note: string | null }> {
   const { callModel } = await import('@/lib/ai/gateway')
   const { ARIA_POS_TOOLS, executePOSTool } = await import('@/lib/aria-tools')
+  const { RunTaint } = await import('@/lib/aria/taint')
   const tools = ARIA_POS_TOOLS.filter(t => READ_TOOLS.has(t.name))
   const { resolveBusinessTimezone } = await import('@/lib/aria/business-timezone')
   const { todayAEST } = await import('@/lib/date-au')
@@ -128,13 +129,17 @@ async function written(businessId: string, prompt: string, context: string, w: R
     await w.start('Reading your records')
     const read: string[] = [prompt, context, today]
     let stop: unknown = null
+    const taint = new RunTaint({ ownerText: prompt, context }) // V2 — a job reads people too
     const r = await callModel({
       businessId, agentKey: 'ask_aria', role: 'document', model, systemPrompt: WRITER + '\nToday is ' + today + '.' + context, userPrompt: prompt,
       maxTokens: 3000, maxIterations: 8, timeoutMs: 110_000, requestSummary: 'background job', tools,
       executeTool: async (name, input) => {
         if (!READ_TOOLS.has(name)) return { error: 'This job can only read.' }
         try { await w.start(stepFor(name, input)) } catch (e) { stop = e; return { error: 'The owner stopped this job.' } }
+        const leaving = taint.check(name, input)
+        if (leaving) return leaving
         const out = await executePOSTool(name, input as Record<string, unknown>, businessId)
+        taint.note(name, input, out)
         read.push(JSON.stringify(out) ?? '')
         return out
       },

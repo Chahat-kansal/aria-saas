@@ -78,7 +78,7 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
           {decision.domain ? DOMAIN_LABELS[decision.domain] : '—'}
         </div>
         <div style={{ fontWeight: 700, fontSize: 20, color: INK, marginTop: 4 }}>{decision.title}</div>
-        {decision.subtitle && <div style={{ fontSize: 14, color: SUBTEXT, marginTop: 4 }}>{decision.subtitle}</div>}
+        {decision.subtitle && <div style={{ fontSize: 14, color: SUBTEXT, marginTop: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{decision.subtitle}</div>}
         {decision.amount_cents != null && (
           <div style={{ fontWeight: 700, fontSize: 28, color: INK, marginTop: 12, fontVariantNumeric: 'tabular-nums' }}>
             {formatDollars(decision.amount_cents)}

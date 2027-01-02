@@ -210,7 +210,7 @@ export async function createDecision(params: CreateDecisionParams): Promise<stri
       subject_id: decisionId,
       reason: 'decision_waiting',
       title,
-      body: subtitle ?? 'Tap to review it in Decisions.',
+      body: subtitle?.split('\n')[0] || 'Tap to review it in Decisions.', // V2 — what goes is for the card, not a locked screen
       url: '/owner/' + slug + '/decisions?open=' + decisionId,
     }).catch(() => {})
   }

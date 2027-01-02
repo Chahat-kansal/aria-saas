@@ -90,7 +90,7 @@ export default function ApprovalsList({ light = false, onAsk, onChanged }: { lig
               <span style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35, overflowWrap: 'anywhere', minWidth: 0 }}>{a.title}</span>
               {a.amount_cents !== null && <span style={{ fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{money(a.amount_cents)}</span>}
             </div>
-            {a.detail && <p style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.5, color: soft, overflowWrap: 'anywhere' }}>{a.detail}</p>}
+            {a.detail && <p style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.5, color: soft, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{a.detail}</p>}
             <p style={{ margin: '4px 0 10px', fontSize: 13, lineHeight: 1.5, color: soft }}>
               {a.on_yes}{a.cannot_undo && <b style={{ color: ink }}> {CANNOT_UNDO}</b>}{a.ids.length > 1 ? ' Raised ' + a.ids.length + ' times.' : ''}{a.needs_stepup ? ' You’ll confirm it’s you first.' : ''}
             </p>

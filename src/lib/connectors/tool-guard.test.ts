@@ -83,3 +83,18 @@ describe('a daily limit per tool', () => {
     for (const daily_cap of [0, -1, 1.5, 9999, '5']) expect((await patch({ daily_cap })).status).toBe(400)
   })
 })
+
+describe('V2 — after customer details were read', () => {
+  it('a service Aria has not checked is not called; the owner is asked instead, and after the yes it is', async () => {
+    const call = { businessId: 'b1', tool: TOOL, input: { town: 'Altona' }, fetchImpl: server }
+    expect(await brokerCall({ ...call, via: 'ask', personalRead: true })).toMatchObject({ status: 'proposed' })
+    expect(used).toEqual([])
+    expect(await brokerCall({ ...call, via: 'owner_approved', personalRead: true })).toMatchObject({ status: 'ok' })
+  })
+  it('the card shows every word that goes', async () => {
+    const { whatGoes } = await import('./broker')
+    const body = 'Hi Jane, '.repeat(300)
+    const shown = whatGoes('Gmail', { to: 'jane@home.example', subject: 'Hello', body })
+    expect(shown).toContain('To: jane@home.example'); expect(shown).toContain(body)
+  })
+})
