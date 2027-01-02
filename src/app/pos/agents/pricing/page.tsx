@@ -1,4 +1,5 @@
 'use client';
+import { answerCard } from '@/lib/agents/answer-card'
 import { useState, useEffect, useCallback } from 'react';
 import { track } from '@/lib/analytics';
 
@@ -43,9 +44,11 @@ export default function PricingAgentPage() {
     }
   }
 
+  const [said, setSaid] = useState<string | null>(null);
   async function doAction(id: string, action: 'approve' | 'reject' | 'snooze') {
     setActionLoading(id);
-    await fetch('/api/pos/agents/pricing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, decision_id: id }) });
+    const said = await answerCard('pricing', id, action);
+    setSaid(said); if (said) { setActionLoading(null); return; }
     const dec = decisions.find(d => d.id === id);
     track(`agent_decision_${action}`, { agent_type: 'pricing', projected_impact_cents: dec?.projected_impact_cents ?? 0 });
     setActionLoading(null); setConfirmId(null); load();
@@ -185,6 +188,7 @@ export default function PricingAgentPage() {
         </div>
       )}
 
+      {said && <div role="alert" style={{ position: 'fixed', bottom: 24, left: 16, right: 16, maxWidth: 560, margin: '0 auto', zIndex: 200, background: '#14231B', color: '#fff', border: '1px solid rgba(255,255,255,.2)', borderRadius: 12, padding: 16, fontSize: 15, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{said}<button onClick={() => setSaid(null)} style={{ display: 'block', minHeight: 44, marginTop: 8, padding: '0 16px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>OK</button></div>}
       {toast && (
         <div style={{ position: 'fixed', bottom: 24, right: 24, zIndex: 100, background: toast.ok ? '#34D399' : '#F87171', color: '#000', padding: '12px 20px', borderRadius: 12, fontSize: 13, fontWeight: 600, boxShadow: '0 4px 20px rgba(0,0,0,0.3)', maxWidth: 300 }}>
           {toast.message}

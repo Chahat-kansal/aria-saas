@@ -136,7 +136,7 @@ function ordinal(n: number): string {
 }
 
 /** M45 — started by something happening, not a clock. Never due by time (isScheduleDueNow); agents/events.ts looks for them. */
-export const EVENT_WORDS: Record<string, string> = { on_low_stock: 'When something runs low', on_new_review: 'When a new review comes in', on_supplier_bill: 'When a supplier bill arrives' }
+export const EVENT_WORDS: Record<string, string> = { on_low_stock: 'When something runs low', on_new_review: 'When a new review comes in', on_supplier_bill: 'When a supplier bill arrives', on_missed_clock_in: 'When someone has not clocked in' }
 
 /** Owner-facing label for any stored schedule (old shapes included). */
 export function describeSchedule(schedule: string | null): string {

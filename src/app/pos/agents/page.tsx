@@ -1,4 +1,5 @@
 'use client';
+import { answerCard } from '@/lib/agents/answer-card'
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { track } from '@/lib/analytics';
@@ -69,9 +70,11 @@ export default function AgentsDashboardPage() {
   useEffect(() => { document.title = 'AI Agents | Aria POS'; }, [])
   useEffect(() => { loadAll(); }, [loadAll]);
 
+  const [said, setSaid] = useState<string | null>(null);
   async function doDecision(id: string, action: 'approve' | 'reject' | 'snooze', type: string) {
     const dec = allDecisions.find(d => d.id === id);
-    await fetch(`/api/pos/agents/${type}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, decision_id: id }) });
+    const said = await answerCard(type, id, action);
+    setSaid(said); if (said) return;
     track(`agent_decision_${action}` as string, { agent_type: type, projected_impact_cents: dec?.projected_impact_cents ?? 0 });
     loadAll();
   }
@@ -115,6 +118,7 @@ export default function AgentsDashboardPage() {
 
   return (
     <div style={{ minHeight: '100%', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: "'Manrope',sans-serif", padding: '24px 28px' }}>
+      {said && <div role="alert" style={{ position: 'fixed', bottom: 24, left: 16, right: 16, maxWidth: 560, margin: '0 auto', zIndex: 200, background: '#14231B', color: '#fff', border: '1px solid rgba(255,255,255,.2)', borderRadius: 12, padding: 16, fontSize: 15, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{said}<button onClick={() => setSaid(null)} style={{ display: 'block', minHeight: 44, marginTop: 8, padding: '0 16px', borderRadius: 12, border: '1px solid rgba(255,255,255,.3)', background: 'transparent', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>OK</button></div>}
       {/* Trust ladder banner */}
       <div style={{ background: 'linear-gradient(135deg, rgba(124,58,237,0.14) 0%, rgba(167,139,250,0.07) 100%)', border: '1px solid rgba(167,139,250,0.2)', borderRadius: 12, padding: '12px 18px', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 10 }}>
         <span style={{ fontSize: 18 }}>{trustIcon}</span>

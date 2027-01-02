@@ -83,7 +83,7 @@ describe('S4 phase 4 · a fallback is never cached as though it were generated',
     // BRAIN-QUALITY-3 P4 — the fallback is now STAGE-GROUNDED (setup/early chips, then the generic
     // set), not the bare generic list. The property this test guards is unchanged: the fallback is
     // RETURNED, not cached. Assertion updated to the new fallback name, not deleted.
-    expect(c).toMatch(/if \(!generated\) \{[\s\S]{0,300}?return mergeOpenLoop\(stageFallback, openLoopQ, stageFallback\)/)
+    expect(c).toMatch(/if \(!generated\) \{[\s\S]{0,300}?return withCost\(mergeOpenLoop\(stageFallback, openLoopQ, stageFallback\)/)
   })
 
   it('the cache write happens only after the generated check', () => {

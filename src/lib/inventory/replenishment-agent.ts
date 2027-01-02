@@ -1,3 +1,4 @@
+import { GUESS_NOTE } from '@/lib/inventory/count-baseline'
 import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -58,6 +59,8 @@ export interface ReplenishLine {
   unit_cost_cents: number
   line_total_cents: number
   reason: string
+  /** Nobody has ever counted it: the amount is a guess (INV-STOCK-BASELINE). */
+  never_counted?: boolean
 }
 
 export interface ReplenishGroup {
@@ -88,9 +91,9 @@ export async function generateReplenishmentDrafts(
   const safetyDays = settings.buffer_weeks * 7
 
   // 1. Outlet inventory — sum items_on_hand per product (may span multiple outlet rows if no outlet filter)
-  type InvRow = { product_id: string; items_on_hand: number | null }
+  type InvRow = { product_id: string; items_on_hand: number | null; last_counted_at?: string | null }
   let invQ = sb.from('pos_outlet_inventory')
-    .select('product_id, items_on_hand')
+    .select('product_id, items_on_hand, last_counted_at')
     .eq('business_id', businessId)
   if (outletIdIn) invQ = invQ.eq('outlet_id', outletIdIn)
   const { data: invRaw } = await allRows(invQ.order('id')) as { data: InvRow[] | null }
@@ -106,6 +109,7 @@ export async function generateReplenishmentDrafts(
       onHand: (existing?.onHand ?? 0) + (Number(r.items_on_hand) || 0),
     })
   }
+  const counted = new Set(invRaw.filter(r => r.last_counted_at).map(r => r.product_id)) // INV-STOCK-BASELINE
   const allPids = [...invMap.keys()]
 
   // 2. 28-day velocity from pos_sale_items (direct by business_id + created_at — no pos_sales join needed)
@@ -225,7 +229,7 @@ export async function generateReplenishmentDrafts(
     const docStr = (Math.round(daysOfCover * 10) / 10).toString()
     const leadNote = hasSchedule ? 'next delivery ~' + leadDays + 'd' : 'assumed ' + leadDays + 'd lead (no schedule set)'
     const clampNote = qtyClamped ? ' · qty capped at ' + finalQty + ' (' + MAX_QTY_DAYS_COVER + 'd max, was ' + rawQty + ')' : ''
-    const reason = rateStr + '/day · ' + docStr + 'd cover · ' + leadNote + clampNote
+    const reason = rateStr + '/day · ' + docStr + 'd cover · ' + leadNote + clampNote + (counted.has(pid) ? '' : ' · ' + GUESS_NOTE)
 
     const groupKey = sid ?? UNASSIGNED_KEY
     if (!groups.has(groupKey)) {
@@ -246,6 +250,7 @@ export async function generateReplenishmentDrafts(
       unit_cost_cents: unitCostCents,
       line_total_cents: lineTotalCents,
       reason,
+      never_counted: !counted.has(pid),
     })
   }
 
@@ -293,7 +298,9 @@ export async function generateReplenishmentDrafts(
       : 'lead time assumed ' + leadDays + 'd (no delivery schedule set for ' + g.supplierName + ')'
     const lineWord = linesToWrite.length === 1 ? 'line' : 'lines'
     const unpricedNote = unpricedLineCount > 0 ? ' ' + unpricedLineCount + ' of ' + linesToWrite.length + ' lines have no recorded cost — the total covers priced lines only.' : ''
-    const reasoning = 'Velocity-derived replenishment for ' + g.supplierName + ' — ' + leadNote + '. Safety buffer: ' + safetyDays + 'd. Items (sorted by urgency): ' + topItems + '. Proposed total: ' + totalDollars + ' (' + linesToWrite.length + ' ' + lineWord + ').' + unpricedNote + truncateNote + largeDraftWarn + ' PROPOSE ONLY — no order placed. Owner must approve in the weekly-order flow.'
+    const guesses = linesToWrite.filter(l => l.never_counted).length
+    const guessNote = guesses ? guesses + ' of ' + linesToWrite.length + ' lines are for stock nobody has ever counted, so those amounts are a guess. Count them before you order. ' : ''
+    const reasoning = guessNote + 'Velocity-derived replenishment for ' + g.supplierName + ' — ' + leadNote + '. Safety buffer: ' + safetyDays + 'd. Items (sorted by urgency): ' + topItems + '. Proposed total: ' + totalDollars + ' (' + linesToWrite.length + ' ' + lineWord + ').' + unpricedNote + truncateNote + largeDraftWarn + ' PROPOSE ONLY — no order placed. Owner must approve in the weekly-order flow.'
 
     const itemsJson = linesToWrite.map(l => ({
       product_id: l.product_id,
@@ -304,6 +311,7 @@ export async function generateReplenishmentDrafts(
       on_hand: l.on_hand,
       daily_rate: l.daily_rate,
       days_of_cover: l.days_of_cover,
+      never_counted: l.never_counted,
     }))
 
     const existingId = openById.get(g.supplierId)

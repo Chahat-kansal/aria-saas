@@ -11,9 +11,9 @@ import { ForecastLines, ForecastNote, useItemForecasts } from '@/components/fore
 // real velocity; nothing fabricated.
 
 type Abc = 'A' | 'B' | 'C' | 'dead'
-interface Row { product_id: string; name: string; units_per_day: number; abc_tier: Abc; reorder_point: number; target_stock: number; reorder_qty: number; on_hand: number; days_of_cover: number | null; below_reorder: boolean; suggested_qty: number; review: boolean; no_history?: boolean; cover_confidence?: 'ok' | 'low' | 'none'; confidence_note?: string | null }
+interface Row { product_id: string; name: string; units_per_day: number; abc_tier: Abc; reorder_point: number; target_stock: number; reorder_qty: number; on_hand: number; days_of_cover: number | null; below_reorder: boolean; counted?: boolean; count_first?: boolean; suggested_qty: number; review: boolean; no_history?: boolean; cover_confidence?: 'ok' | 'low' | 'none'; confidence_note?: string | null }
 interface Settings { lead_time_days: number; buffer_weeks: number; review_cycle_days: number; default_reorder_qty: number; min_velocity_per_day: number }
-interface Data { settings: Settings; rows: Row[]; below_count: number; reviewed_count: number }
+interface Data { settings: Settings; rows: Row[]; below_count: number; reviewed_count: number; never_counted?: number }
 
 const C = {
   sage: '#7FB897', green: '#2D5240', gold: '#C9A37A', amber: '#BA7517', red: '#E24B4A', blue: '#6E8FB8',
@@ -110,8 +110,18 @@ export default function InventoryReorderPanel() {
     : (a.days_of_cover ?? 1e9) - (b.days_of_cover ?? 1e9))
   const numInput = { width: 60, padding: '5px 7px', borderRadius: 7, background: '#16201B', border: '1px solid ' + C.border, color: C.text, fontSize: 12, fontFamily: 'inherit' } as const
 
+  // INV-STOCK-BASELINE — looks low, but the figure was never checked: these are to count, not to order.
+  const countFirst = data.rows.filter(r => r.count_first), neverCounted = data.never_counted ?? 0
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {neverCounted > 0 && (
+        <div data-testid="count-first" style={{ padding: 14, borderRadius: 14, background: C.surface, border: '1px solid ' + C.border }}>
+          <p style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>{neverCounted} of {data.rows.length} products have never been counted</p>
+          <p style={{ fontSize: 13, color: C.dim, lineHeight: 1.5, margin: '4px 0 10px' }}>Their stock is a guess, so they are not on the order list.{countFirst.length > 0 && ` Count these first, they look low: ${countFirst.slice(0, 5).map(r => r.name).join(', ')}${countFirst.length > 5 ? ` and ${countFirst.length - 5} more` : ''}.`}</p>
+          <a href="/dashboard/stocktake" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 16px', borderRadius: 9, background: C.green, color: '#fff', fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>Count them</a>
+        </div>
+      )}
       {/* SETTINGS */}
       <div style={{ padding: 14, borderRadius: 14, background: `linear-gradient(135deg, rgba(45,82,64,0.25), ${C.surface})`, border: '1px solid ' + C.border }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -164,7 +174,7 @@ export default function InventoryReorderPanel() {
             </p>
           </div>
         ) : below.length === 0 ? (
-          <div style={{ padding: 20, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border, fontSize: 13, color: C.dim, textAlign: 'center' }}>✓ Everything is above its reorder point — nothing to order right now.</div>
+          <div style={{ padding: 20, borderRadius: 12, background: C.surface, border: '1px solid ' + C.border, fontSize: 13, color: C.dim, textAlign: 'center' }}>{neverCounted > 0 ? 'Nothing that has been counted is below its reorder point.' : '✓ Everything is above its reorder point — nothing to order right now.'}</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <ForecastNote read={expected} dim={C.dim} />

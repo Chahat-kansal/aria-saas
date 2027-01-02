@@ -36,6 +36,8 @@ export interface ReceiptData {
   buyer?: string
   taxNote?: string
   hideTax?: boolean
+  /** M80-2 — false leaves our name off. */
+  poweredBy?: boolean
   discount?: number
 }
 
@@ -115,7 +117,7 @@ export function receiptBytes(data: ReceiptData, make: PrinterMake = 'epson', wid
   push(c.boldOn)
   line(data.footerText ?? 'Thank you for your business!')
   push(c.boldOff)
-  line('Powered by Aria POS')
+  if (data.poweredBy !== false) line('Powered by Aria POS')
   push(c.feed(2))
 
   // Cut

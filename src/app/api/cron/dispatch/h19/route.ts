@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { GET as goalCheck } from '@/app/api/cron/goal-check/route'
 import { runDispatcher, onUTCDay } from '@/lib/cron/dispatch'
 import { GET as labourOptimisation } from '@/app/api/cron/labour-optimisation/route'
 import { GET as inventoryFinancing } from '@/app/api/cron/inventory-financing/route'
@@ -16,4 +17,6 @@ export const GET = (req: Request) => runDispatcher(req, 'h19', [
   { name: 'standing-jobs-scan', fn: standingJobsScan },
   // PARITY-12 P3 — owner rules/approvals, decision nudges, morning brief, weekly recap (venue clock, opt-in, idempotent).
   { name: 'proactive-tick', fn: proactiveTick },
+  // V14 — each goal once a week, by code. Monday morning in Australia.
+  { name: 'goal-check', fn: goalCheck },
 ])

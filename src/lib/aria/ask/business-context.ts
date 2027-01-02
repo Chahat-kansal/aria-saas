@@ -72,13 +72,13 @@ export interface AskAriaContext {
   revenue_month_cents: number
   avg_ticket_cents: number
   // Operational state
-  low_stock_items: Array<{ id: string; name: string; qty: number; reorder_point: number | null }>
+  low_stock_items: Array<{ id: string; name: string; qty: number; reorder_point: number | null; /** false = nobody has ever counted it, so qty is a guess */ counted?: boolean }>
   // INV-COST-1 — real stock valuation (GROUNDING: unknown-cost products excluded from at_cost + counted)
   inventory_value: { at_cost_cents: number; at_retail_cents: number; products_valued: number; products_unknown_cost: number; margin_incomplete: boolean } | null
   // INV-VELOCITY-1 — real velocity from completed sales (top movers, dead stock, ABC counts, cost-honesty flag)
   inventory_velocity: { scored_at: string | null; top_movers: Array<{ name: string; units_per_day: number; abc_tier: string }>; dead_stock: Array<{ name: string }>; ran_out: Array<{ name: string }>; abc_counts: { A: number; B: number; C: number; dead: number }; uncosted_count: number } | null
   // INV-PAR-1 — products below their reorder point right now (real, from velocity-derived par)
-  inventory_reorder: { below_count: number; review_count: number; top: Array<{ name: string; on_hand: number; reorder_point: number; days_of_cover: number | null; suggested_qty: number }> } | null
+  inventory_reorder: { below_count: number; review_count: number; top: Array<{ name: string; on_hand: number; reorder_point: number; days_of_cover: number | null; suggested_qty: number }>; never_counted?: number; count_first?: string[]; note?: string | null } | null
   // INV-AGENT-REPLENISH — open ai_generated draft POs for this week + line/spend summary (PROPOSE ONLY)
   inventory_replenishment: { items_below_cover: number; proposed_spend_dollars: number | null; unassigned_supplier_count: number; open_draft_count: number } | null
   // INV-AGENT-EXCEPTION — open review-queue exception flags by type + highest-$ open exception
@@ -211,7 +211,7 @@ export async function buildAskAriaContext(
     viaSnapshot('month_to_date', () => allRows(supabaseAdmin.from('pos_sales').select('total_amount').eq('business_id', businessId).gte('created_at', monthStartIso).eq('status', 'completed').order('id'))),
     // BRAIN-2B P4 — every row, filtered below: "low" is at/below the product's OWN reorder level, or
     // under 5 when it has none (was `.lt('items_on_hand', 5)` only — 7 chai with a reorder level of 12 was "fine").
-    allRows(supabaseAdmin.from('pos_outlet_inventory').select('id,product_id,items_on_hand,items_reorder_level,pos_products(name,track_stock,track_inventory)').eq('business_id', businessId).order('id')),
+    allRows(supabaseAdmin.from('pos_outlet_inventory').select('id,product_id,items_on_hand,items_reorder_level,last_counted_at,pos_products(name,track_stock,track_inventory)').eq('business_id', businessId).order('id')),
     supabaseAdmin.from('pos_users').select('id', { count: 'exact', head: true }).eq('business_id', businessId),
     supabaseAdmin.from('support_tickets').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('status', 'open'),
     // Fetch top pending items + count for self-state grounding (canonical recommendations table)
@@ -317,6 +317,7 @@ export async function buildAskAriaContext(
     name: String((r.pos_products as Record<string,unknown> | null)?.name ?? 'Unknown'),
     qty: Number(r.items_on_hand) || 0,
     reorder_point: r.items_reorder_level != null ? Number(r.items_reorder_level) : null,
+    counted: !!r.last_counted_at,
   }))
     .filter(r => r.qty < 5 || (r.reorder_point != null && r.qty <= r.reorder_point))
     .sort((a, b) => a.qty - b.qty)

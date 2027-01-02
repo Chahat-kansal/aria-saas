@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { GROSS_STATUSES } from '@/lib/pos/revenue'
 import { allRows } from '@/lib/pos/read-all'
 import { stoppedShops } from '@/lib/aria/stop-all'
 import { NextResponse } from 'next/server'
@@ -101,8 +102,8 @@ async function _GET(req: Request) {
       .from('pos_sales')
       .select('customer_id,business_id,total_amount')
       .gte('created_at', twoHoursAgo)
-      // revenue-rail: parked — review-request SMS audience (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
-      .neq('status', 'voided')
+      // M76 — a finished sale only: a table still eating (open bill) is not asked for a review.
+      .in('status', [...GROSS_STATUSES])
       .not('customer_id', 'is', null)
       .gte('total_amount', 20).order('id'))
 

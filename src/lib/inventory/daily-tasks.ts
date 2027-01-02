@@ -62,6 +62,17 @@ export async function generateDailyTasks(supabase: SupabaseClient, businessId: s
     })
   }
 
+  // 1b) INV-STOCK-BASELINE — looks low, but nobody has ever counted it: count it before anyone orders it.
+  for (const r of par.rows.filter(x => x.count_first).slice(0, 10)) {
+    inserts.push({
+      business_id: businessId, outlet_id: outletId, task_type: 'count', product_id: r.product_id,
+      title: `Count ${r.name}`,
+      detail: 'Never counted',
+      hypothesis: 'Nobody has counted this yet, so its stock figure is a guess. Count it, and Aria can say if it needs ordering.',
+      priority: 29, generated_by: 'aria', due_date: due,
+    })
+  }
+
   // 2) ABC cycle-count rotation — Class-A items, rotated by weekday so each gets a weekly verify.
   const aItems = par.rows.filter(r => r.abc_tier === 'A' && !r.below_reorder).sort((a, b) => b.units_per_day - a.units_per_day)
   const weekday = new Date().getDay() // 0..6

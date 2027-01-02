@@ -1,6 +1,7 @@
 'use client'
 import { canUndoAction, CANNOT_UNDO } from '@/lib/undo/can-undo'
 import { actionMoneyLines, type ActionProposal } from '@/lib/aria/action-approval'
+import { changesBetween } from '@/lib/decisions/exact'
 import { HoldToConfirm } from '@/components/motion/HoldToConfirm'
 
 /**
@@ -31,6 +32,7 @@ export interface ActionApprovalCardProps {
 export default function ActionApprovalCard({ proposal, state, note, onApprove, onReject, onEdit, onSavePlan }: ActionApprovalCardProps) {
   const { planned, proposeOnly } = proposal
   const money = actionMoneyLines(planned)
+  const changes = proposal.was ? changesBetween({ title: proposal.was.title, ...proposal.was.payload }, { title: planned.title, ...planned.payload }) : []
   const open = state === 'pending' || state === 'error'
   const busy = state === 'working'
   const isMessage = planned.type === 'send_message'
@@ -48,6 +50,8 @@ export default function ActionApprovalCard({ proposal, state, note, onApprove, o
       </div>
       {planned.description && <div className="pb" style={isMessage ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : undefined}>{planned.description}</div>}
 
+      {/* S5-2 — asked again because it changed: what was pressed, beside what it says now. */}
+      {changes.length > 0 && <div className="ord" aria-label="What changed">{changes.map(c => <div className="li" key={c.what}><span>{c.what}</span><span>was {c.was}, now <b>{c.now}</b></span></div>)}</div>}
       <div className="ord">
         <div className="oh">{open || busy ? (isMessage ? '⚑ Not sent — waiting for you' : '⚑ Nothing has run — waiting for you') : state === 'approved' ? (isMessage ? '✓ Sent' : '✓ Sent to Aria to carry out') : '✕ Nothing was changed'}</div>
         {planned.preview.map((line, i) => (

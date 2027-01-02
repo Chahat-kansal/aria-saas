@@ -30,6 +30,8 @@ export interface QueuedDecisionAction {
   decision_id: string
   decision_title: string
   action: 'approve' | 'decline'
+  /** S5-2 — a print of what was on the screen when it was answered. */
+  shown?: string
   client_ts: number
 }
 
@@ -124,7 +126,7 @@ async function flushOnce(): Promise<FlushResult> {
       const res = await fetch('/api/owner/decisions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          business_id: entry.business_id, id: entry.decision_id, action: entry.action,
+          business_id: entry.business_id, id: entry.decision_id, action: entry.action, ...(entry.shown ? { shown: entry.shown } : {}),
         }),
       })
       if (res.ok) {

@@ -1,6 +1,9 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { markFood, readGoalNotes, splitFood, withFood, type GoalNotes } from '@/lib/aria/goals/weekly-run'
+import { checkLine } from '@/lib/aria/goals/weekly'
+import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -26,7 +29,9 @@ async function _GET(req: Request, _ctx: unknown, { businessId: bid }: BusinessCo
     console.error('[aria/goals] list failed:', error.message)
     return NextResponse.json({ error: 'Your goals could not be read.' }, { status: 500 })
   }
-  const goals = (data ?? []) as Array<Record<string, unknown> & { id: string }>
+  // V14 — what each goal really measures, and last week's check. Unreadable: the goals still show, without it.
+  const notes = await readGoalNotes(bid).catch((e: Error): GoalNotes => { console.error('[aria/goals] weekly checks not read:', e.message); return { goals: {} } })
+  const goals = ((data ?? []) as Array<Record<string, unknown> & { id: string; target_metric: string | null }>).map(g => withFood(g, notes))
   const ids = goals.map(g => g.id)
   const chats = new Map<string, number>()
   const files = new Map<string, number>()
@@ -59,7 +64,7 @@ async function _GET(req: Request, _ctx: unknown, { businessId: bid }: BusinessCo
       }))
     }
     return NextResponse.json({
-      goals: goals.map(g => ({ ...g, chat_count: c.error ? null : (chats.get(g.id) ?? 0), file_count: f.error ? null : (files.get(g.id) ?? 0), progress: progress.get(g.id) ?? null })),
+      goals: goals.map(g => ({ ...g, chat_count: c.error ? null : (chats.get(g.id) ?? 0), file_count: f.error ? null : (files.get(g.id) ?? 0), progress: progress.get(g.id) ?? null, week: notes.goals[g.id]?.checks[0] && g.target_metric ? checkLine({ metric: g.target_metric, target: g.target_value == null ? null : Number(g.target_value) }, notes.goals[g.id].checks[0]) : null })),
     })
   }
   return NextResponse.json({ goals: [] })
@@ -68,18 +73,21 @@ async function _GET(req: Request, _ctx: unknown, { businessId: bid }: BusinessCo
 async function _POST(req: Request, _ctx: unknown, { businessId: bid, userId }: BusinessContext) {
   const body = await validateBody(req, GoalBody)
   if ('error' in body) return body.error
-  const v = validateGoal(body.data, null, new Date().toISOString())
+  const split = splitFood(body.data), id = randomUUID()
+  const v = validateGoal(split.body, null, new Date().toISOString())
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 })
+  // Noted before the goal exists, so there is never a food-cost goal nobody knows is one.
+  if (split.food) { try { await markFood(bid, id, true) } catch (e) { console.error('[aria/goals] not noted:', (e as Error).message); return NextResponse.json({ error: 'The goal was not saved. Try again.' }, { status: 500 }) } }
   const { data, error } = await supabaseAdmin
     .from('aria_goals')
-    .insert({ ...v.row, business_id: bid, created_by: userId, status: 'active' })
+    .insert({ ...v.row, ...(split.food ? { id } : {}), business_id: bid, created_by: userId, status: 'active' })
     .select(GOAL_COLUMNS)
     .maybeSingle()
   if (error || !data) {
     console.error('[aria/goals] create failed:', error?.message ?? 'no row')
     return NextResponse.json({ error: 'The goal was not saved. Try again.' }, { status: 500 })
   }
-  return NextResponse.json({ goal: data })
+  return NextResponse.json({ goal: split.food ? { ...data, target_metric: 'food_cost_pct' } : data })
 }
 
 export const GET = withBusinessContext('aria/goals', _GET)

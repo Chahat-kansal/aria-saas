@@ -16,7 +16,7 @@ import { turnGoal, type TurnGoal } from '@/lib/aria/privacy/turn-scope'
  * owner's words and is told plainly that no progress figure has been measured — it is never handed a
  * number to present as progress.
  */
-import { GOAL_METRICS, GOAL_UNITS, GOAL_STATUSES, METRIC_LABEL, MAX_GOAL_TITLE, MAX_GOAL_INSTRUCTIONS } from './goals-shared'
+import { GOAL_METRICS, GOAL_UNITS, GOAL_STATUSES, METRIC_LABEL, metricLabel, MAX_GOAL_TITLE, MAX_GOAL_INSTRUCTIONS } from './goals-shared'
 export { GOAL_METRICS, GOAL_UNITS, GOAL_STATUSES, METRIC_LABEL, MAX_GOAL_TITLE, MAX_GOAL_INSTRUCTIONS }
 export const GOAL_COLUMNS = 'id, title, instructions, target_metric, target_value, target_unit, baseline_value, period_start, period_end, status, created_at, updated_at, archived_at'
 
@@ -107,7 +107,7 @@ export function goalFact(goal: TurnGoal | null | undefined): string {
   if (!goal) return ''
   const lines = ['\n\nTHIS CHAT IS PART OF THE OWNER\'S GOAL: "' + goal.title + '"' + (goal.status !== 'active' ? ' (status: ' + goal.status + ')' : '') + '.']
   if (goal.target_metric && goal.target_value != null) {
-    const label = METRIC_LABEL[goal.target_metric as keyof typeof METRIC_LABEL] ?? goal.target_metric
+    const label = metricLabel(goal.target_metric)
     lines.push('The owner\'s own target: ' + label + ' ' + fmtValue(goal.target_value, goal.target_unit)
       + (goal.baseline_value != null ? ' (the owner\'s starting point: ' + fmtValue(goal.baseline_value, goal.target_unit) + ')' : '') + '.')
     // OTHER-AI-45 P5 — when progress was MEASURED from the ledger it is handed over as that fact (with its
@@ -139,7 +139,8 @@ export async function loadTurnGoal(businessId: string, goalId: string | null | u
     .eq('business_id', businessId)
     .maybeSingle()
   if (error) { console.error('[goals] goal read failed; chat runs without it:', error.message); return null }
-  const g = data as TurnGoal | null
+  let g = data as TurnGoal | null
+  if (g?.target_metric === 'custom') { try { const { readGoalNotes, withFood } = await import('./weekly-run'); g = withFood(g, await readGoalNotes(businessId)) } catch (e) { console.error('[goals] weekly notes not read:', (e as Error).message) } }
   if (!g || g.status === 'archived') return null
   const shaped: TurnGoal = {
     ...g,

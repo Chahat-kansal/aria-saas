@@ -63,10 +63,21 @@ describe('settling', () => {
     expect(h.db.tables.agent_decisions[0].status).toBe('pending') // picking is not approving
     expect(await read()).toEqual([])
   })
-  it('an order: neither order is thrown away for one line', async () => {
+  // M11P2 — was: both orders stayed whole, so the item could be ordered twice.
+  it('an order: only that item comes off the other one, and the rest of it still waits', async () => {
+    const two = { decision_data: { total_cost: 30, lines: [{ product_id: 'milk', product_name: 'Oat milk', qty: 12, unit_cost: 2, total: 24 }, { product_id: 'sugar', product_name: 'Sugar', qty: 3, unit_cost: 2, total: 6 }] } }
+    h.db.tables.agent_decisions = [reorder(12, two)]; h.db.tables.purchase_order_drafts = [draft(30)]
+    const [d] = await read(); expect(await settle('a', 'owner', d.key, 'draft:d1', NOW)).toEqual({ ok: true, put_away: 1 })
+    expect(h.db.tables.agent_decisions[0]).toMatchObject({ status: 'pending', decision_data: { total_cost: 6, lines: [{ product_id: 'sugar' }] } })
+    expect(h.db.tables.purchase_order_drafts[0].items).toHaveLength(1); expect(await read()).toEqual([])
+  })
+  it('an order with nothing left is put away, and a draft beside the card is changed with it', async () => {
     h.db.tables.agent_decisions = [reorder(12)]; h.db.tables.purchase_order_drafts = [draft(30)]
-    const [d] = await read(); expect(await settle('a', 'owner', d.key, 'draft:d1', NOW)).toEqual({ ok: true, put_away: 0 })
-    expect(h.db.tables.agent_decisions[0].status).toBe('pending'); expect(await read()).toEqual([])
+    let [d] = await read(); await settle('a', 'owner', d.key, 'draft:d1', NOW)
+    expect(h.db.tables.agent_decisions[0].status).toBe('rejected')
+    h.db.tables.agent_decisions = [reorder(12)]; h.db.tables.agent_settings = []
+    ;[d] = await read(); await settle('a', 'owner', d.key, 'agent:r1', NOW)
+    expect([h.db.tables.agent_decisions[0].status, h.db.tables.purchase_order_drafts[0].status]).toEqual(['pending', 'cancelled'])
   })
   it('one that has changed since is not settled blind', async () => {
     h.db.tables.agent_decisions = [price('p1', 5.5)]; h.db.tables.aria_autopilot_actions = [act('m1', 'Latte', { action_data: { product_id: 'latte', suggested_price: 4.5 } })]

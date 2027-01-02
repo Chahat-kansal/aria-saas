@@ -95,11 +95,13 @@ export default function OrdersPage() {
     setGenerating(false);
   }
 
+  const [asked, setAsked] = useState<{ id: string; even: string; says: string } | null>(null);
   async function approve() {
     if (!bid || !activeDraft) return;
     setApproving(true);
-    const res = await saveFetch('/api/aria/weekly-order/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft_id: activeDraft.id, business_id: bid, items: editItems }) });
-    const d = await res.json();
+    const res = await saveFetch('/api/aria/weekly-order/approve', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft_id: activeDraft.id, business_id: bid, items: editItems, ...(asked?.id === activeDraft.id ? { even: asked.even } : {}) }) });
+    const d = await res.json().catch(() => ({}));
+    setAsked(d.draft ? null : { id: activeDraft.id, even: d.already ? d.even : '', says: d.already ? d.error : 'The order was not approved. Try again.' }); // M11P2
     if (d.draft) { setActiveId(d.draft.id); setTyped({}); }
     await draftsR.reload();
     setApproving(false);
@@ -214,6 +216,7 @@ export default function OrdersPage() {
                   </table>
                 </div>
               </div>
+              {asked?.id === activeDraft.id && <p role="alert" style={{ margin: '0 0 12px', fontSize: 15, lineHeight: 1.5, whiteSpace: 'pre-wrap', color: C.text }}>{asked.says}</p>}
               <div style={{ display: 'flex', gap: 12, marginBottom: 36 }}>
                 <button onClick={approve} disabled={approving}
                   style={{ padding: '12px 28px', borderRadius: 10, border: 'none', background: `linear-gradient(135deg, #2D5240, #3d6b55)`, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: approving ? 0.6 : 1 }}>

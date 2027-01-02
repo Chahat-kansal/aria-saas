@@ -3,6 +3,7 @@ import Mark from '@/components/pos/shop/Mark'
 import { useState, useEffect } from 'react';
 import { useShopView } from '@/components/pos/shop/use-shop-view';
 import ViewButton from '@/components/pos/shop/ViewButton';
+import SharedCount from '@/components/stock/SharedCount';
 import CountClipboard from '@/components/pos/shop/CountClipboard';
 
 const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: '#D9D9D9', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#006AFF', green: '#00B140', red: '#EF4444', amber: '#F59E0B' };
@@ -99,6 +100,8 @@ export default function StocktakePage() {
           </button>
         </div>
       </div>
+
+      <SharedCount onFinished={() => void load()} />
 
       {note && <p role="status" style={{ margin: '0 0 14px', padding: '10px 14px', borderRadius: 10, border: `1px solid ${C.border}`, background: C.card, fontSize: 13 }}>{note}</p>}
 

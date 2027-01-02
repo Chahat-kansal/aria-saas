@@ -2,7 +2,7 @@
 import GoalJobs from '@/components/aria/GoalJobs'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { GOAL_METRICS, GOAL_UNITS, METRIC_LABEL } from '@/lib/aria/goals/goals-shared'
+import { FORM_METRICS, GOAL_UNITS, metricLabel } from '@/lib/aria/goals/goals-shared'
 import { formatBytes, fileIcon, type LibraryFileView } from '@/lib/aria/files/client'
 import { SharePanel } from '@/components/aria/SharePanel'
 
@@ -18,6 +18,8 @@ interface Goal {
   chat_count?: number | null; file_count?: number | null
   /** OTHER-AI-45 P5 — progress measured from the ledger (or why it's unknown). */
   progress?: { line: string; value: number | null; share_of_target: number | null; gap: number | null; unknown_reason: string | null } | null
+  /** V14 — last week beside the usual week, or why it cannot be measured. */
+  week?: string | null
 }
 interface Detail { goal: Goal; chats: Array<{ id: string; title: string | null; last_message_at: string | null }>; files: LibraryFileView[] }
 
@@ -29,7 +31,7 @@ const primary: React.CSSProperties = { ...btn, background: '#2D5240', color: '#9
 function fmtTarget(g: Goal): string | null {
   if (!g.target_metric || g.target_value == null) return null
   const v = g.target_unit === 'aud' ? '$' + (Number(g.target_value) || 0).toFixed(2) : g.target_unit === 'pct' ? g.target_value + '%' : String(g.target_value)
-  return (METRIC_LABEL[g.target_metric as keyof typeof METRIC_LABEL] ?? g.target_metric) + ': ' + v
+  return metricLabel(g.target_metric) + ': ' + v
 }
 
 function GoalForm({ initial, onSave, onCancel, saving }: { initial?: Partial<Goal>; onSave: (b: Record<string, unknown>) => void; onCancel: () => void; saving: boolean }) {
@@ -47,9 +49,9 @@ function GoalForm({ initial, onSave, onCancel, saving }: { initial?: Partial<Goa
       <textarea style={{ ...input, resize: 'vertical' }} rows={3} maxLength={8000} value={instructions} onChange={e => setInstructions(e.target.value)}
         placeholder="Instructions Aria follows in this goal's chats, e.g. Focus on hampers and gift cards; I close 25–26 Dec." aria-label="Instructions" />
       <div className="grid gap-2 m-stack" style={{ gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr)' }}>
-        <select style={input} value={metric} onChange={e => setMetric(e.target.value)} aria-label="What to track">
+        <select style={input} value={metric} onChange={e => { setMetric(e.target.value); if (/_pct$/.test(e.target.value)) setUnit('pct') }} aria-label="What to track">
           <option value="">No target number</option>
-          {GOAL_METRICS.map(m => <option key={m} value={m}>{METRIC_LABEL[m]}</option>)}
+          {FORM_METRICS.map(m => <option key={m} value={m}>{metricLabel(m)}</option>)}
         </select>
         <input style={input} inputMode="decimal" value={value} disabled={!metric} onChange={e => setValue(e.target.value)} placeholder="Target" aria-label="Target value" />
         <select style={input} value={unit} disabled={!metric} onChange={e => setUnit(e.target.value)} aria-label="Unit">
@@ -205,6 +207,7 @@ export default function AriaGoalsPage() {
                     </div>
                   )}
                   <p className="text-xs mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)', overflowWrap: 'anywhere' }}>{g.progress.line}</p>
+                  {g.week && <p style={{ margin: '4px 0 0', fontSize: 14, lineHeight: 1.5, color: 'var(--text-primary, #E8EDE7)', overflowWrap: 'anywhere' }}>{g.week}</p>}
                 </div>
               )}
             </button>

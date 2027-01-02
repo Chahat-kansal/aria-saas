@@ -12,3 +12,7 @@ export const METRIC_LABEL: Record<typeof GOAL_METRICS[number], string> = {
   avg_ticket: 'Average sale', covers: 'Covers', new_customers: 'New customers', custom: 'Other',
 }
 
+
+/** V14 — what the form offers. Food cost has no name of its own in the table yet, so it is kept as the owner's own measure with a note beside it (goals/weekly-run.ts). */
+export const FORM_METRICS = ['revenue', 'food_cost_pct', ...GOAL_METRICS.filter(m => m !== 'revenue')] as const
+export const metricLabel = (m: string): string => (m === 'food_cost_pct' ? 'Food cost %' : METRIC_LABEL[m as keyof typeof METRIC_LABEL] ?? m)

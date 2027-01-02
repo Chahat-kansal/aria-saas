@@ -135,7 +135,8 @@ export default function WeeklyReportsPage() {
       <div className="m-stack" style={{ display: 'flex', flex: 1 }}>
       {/* Sidebar */}
       <aside style={{ width: 280, flexShrink: 0, borderRight: '1px solid ' + C.border, padding: 16, overflowY: 'auto' }}>
-        <h2 style={{ fontSize: 14, fontWeight: 700, marginBottom: 14 }}>Reports</h2>
+        <h2 style={{ fontSize: 14, fontWeight: 700, marginBottom: 2 }}>Reports</h2>
+        <a href="/dashboard/reports" style={{ fontSize: 13, color: C.text, display: 'inline-flex', minHeight: 44, alignItems: 'center', textDecoration: 'underline' }}>All reports</a>
         <button onClick={generate} disabled={generating || !business?.id}
           style={{ width: '100%', padding: '10px 14px', borderRadius: 9, border: 'none', background: C.sage, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', marginBottom: 14, opacity: generating ? 0.6 : 1 }}>
           {generating ? '⏳ Generating…' : '✦ Generate this week'}

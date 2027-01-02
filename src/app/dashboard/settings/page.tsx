@@ -1,4 +1,5 @@
 'use client'
+import MarkSetting from '@/components/brand/MarkSetting'
 import { useFill, useRead } from '@/lib/query/use-read'
 import { useBusinessContext } from '@/components/providers/BusinessProvider'
 import { saveFetch } from '@/lib/api/save-fetch'
@@ -215,6 +216,7 @@ export default function DashboardSettingsPage() {
             <input style={inp} value={name} onChange={e => setName(e.target.value)} placeholder="Your business name" />
           </div>
           <LogoEditor />
+          <MarkSetting />
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 14 }}>
             <div>
               <label style={lbl}>ABN</label>

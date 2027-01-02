@@ -6,11 +6,11 @@ import { isStockTracked } from '@/lib/products/availability'
  * M45 — an agent that starts when something happens. The hourly scan asks here whether it has. What was already so when the agent was hired
  * does not count: the first look only takes note. `schedule` holds on_low_stock / on_new_review / on_supplier_bill, `spec.event_state` what was seen.
  */
-export const AGENT_EVENTS = ['low_stock', 'new_review', 'supplier_bill'] as const
+export const AGENT_EVENTS = ['low_stock', 'new_review', 'supplier_bill', 'missed_clock_in'] as const
 export type AgentEvent = (typeof AGENT_EVENTS)[number]
 export const eventOf = (schedule: string | null | undefined): AgentEvent | null => AGENT_EVENTS.find(e => schedule === 'on_' + e) ?? null
 
-export interface EventState { since: string; low?: string[] }
+export interface EventState { since: string; low?: string[]; /** Shifts already noticed with no clock-in. */ late?: string[] }
 export interface EventLook { fire: boolean; what: string; state: EventState }
 
 const some = (n: number, one: string, many: string) => (n === 1 ? one : n + ' ' + many)
@@ -34,6 +34,12 @@ export async function lookFor(businessId: string, event: AgentEvent, seen: Event
     if (!seen?.low) return { fire: false, what: '', state }
     const before = new Set(seen.low), fresh = state.low.filter(id => !before.has(id)).length
     return { fire: fresh > 0, what: some(fresh, 'an item ran low', 'items ran low'), state }
+  }
+  if (event === 'missed_clock_in') {
+    const { lateNow } = await import('@/lib/staff/late-alert')
+    const late = await lateNow(businessId, now), before = new Set(seen?.late ?? []), fresh = late.filter(l => !before.has(l.key))
+    state.late = late.map(l => l.key)
+    return { fire: !!seen?.late && fresh.length > 0, what: fresh.length === 1 ? `${fresh[0].name} has not clocked in` : `${fresh.length} people have not clocked in`, state }
   }
   if (!seen) return { fire: false, what: '', state }
   const since = async (table: 'google_reviews' | 'pos_receipt_scans' | 'supplier_invoices') => {

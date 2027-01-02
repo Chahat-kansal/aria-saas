@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { INK, SUBTEXT, BORDER, FONT_MONO, DOMAIN_LABELS, formatDollars } from '@/app/owner/theme'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
 import { enqueueDecisionAction, needsConnection } from '@/lib/owner-app/offline-queue'
+import { changesBetween, type Change } from '@/lib/decisions/exact'
 import { StepUpSheet } from './StepUpSheet'
 import { DecisionDraft } from './decision-draft-view'
 
@@ -16,7 +17,13 @@ interface Props {
 
 // OWNER-APP PH-1 — the bottom sheet the brief describes: payload.rows / payload.diff (before/
 // after) / aria_reason, approve/decline, and the step-up sheet for money kinds before approve.
-export function DecisionSheet({ decision, business_id, onClose, onResolved }: Props) {
+const seen = (d: OwnerDecision) => ({ title: d.title, detail: d.subtitle, amount: d.amount_cents == null ? null : formatDollars(d.amount_cents), ...d.payload })
+export function DecisionSheet({ decision: opened, business_id, onClose, onResolved }: Props) {
+  // S5-2 — it changed while this sheet was open: the sheet shows it as it is now, with the old beside the new, and asks again.
+  const [now, setNow] = useState<{ decision: OwnerDecision; changes: Change[] } | null>(null)
+  const decision = now?.decision ?? opened
+  /** M11P2 — what the owner has just been told was done first; the next Approve goes ahead. */
+  const even = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [kept, setKept] = useState<string | null>(null)
@@ -53,10 +60,12 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
       const res = await fetch('/api/owner/decisions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ business_id, id: decision.id, action, stepup_token }),
+        body: JSON.stringify({ business_id, id: decision.id, action, stepup_token, shown: decision.print, ...(even.current ? { even: even.current } : {}) }),
       })
       const json = await res.json()
       if (res.status === 428) { setShowStepup(true); setBusy(false); return }
+      if (res.status === 409 && json.changed && json.decision) { setNow({ decision: json.decision, changes: changesBetween(seen(decision), seen(json.decision)) }); setError(json.error); setBusy(false); return }
+      if (json.already && json.even) even.current = json.even
       if (!res.ok) { setError(json.error ?? 'Something went wrong'); setBusy(false); return }
       // STEAL-1 P2 — approved but not carried out: say so instead of closing as if it had been.
       if (json.reward_window_result?.ok === false) { setError(json.reward_window_result.message); setBusy(false); return }
@@ -64,7 +73,7 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
     } catch {
       // M186 — no signal. What is safe to answer later is kept on this phone; the rest says why it cannot be.
       const online = needsConnection(decision, action)
-      const ok = !online && await enqueueDecisionAction({ business_id, decision_id: decision.id, decision_title: decision.title ?? 'A decision', action }, online).catch(() => false)
+      const ok = !online && await enqueueDecisionAction({ business_id, decision_id: decision.id, decision_title: decision.title ?? 'A decision', action, shown: decision.print }, online).catch(() => false)
       if (ok) window.dispatchEvent(new Event('aria-owner-kept'))
       if (ok) setKept(`${action === 'approve' ? 'Your yes' : 'Your no'} is kept on this phone and goes when you are back online.`)
       else setError(online ? 'No connection. This one has to be answered online, so nothing was sent.' : 'No connection, and this phone could not keep your answer. Nothing was sent.')
@@ -126,7 +135,13 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
         {decision.kind === 'card_dispute' && <a href={'/owner?to=dispute&id=' + decision.id} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, marginTop: 12, color: INK, fontSize: 15, fontWeight: 600 }}>Get the evidence together</a>}
 
         {kept && <div role="status" style={{ marginTop: 16, fontSize: 15, lineHeight: 1.5, color: INK }}>{kept} Change your mind? Tap the other one.</div>}
-        {error && <div style={{ marginTop: 16, fontSize: 13, color: '#b91c1c' }}>{error}</div>}
+        {now && now.changes.length > 0 && <dl aria-label="What changed" style={{ margin: '16px 0 0', fontSize: 14, lineHeight: 1.5, color: INK }}>
+          {now.changes.map(c => <div key={c.what} style={{ padding: '8px 0', borderTop: '1px solid ' + BORDER }}>
+            <dt style={{ color: SUBTEXT }}>{c.what}</dt>
+            <dd style={{ margin: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}><span>You saw: {c.was}</span><span style={{ fontWeight: 600 }}>Now: {c.now}</span></dd>
+          </div>)}
+        </dl>}
+        {error && <div role="status" style={{ marginTop: 16, fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap', color: '#b91c1c' }}>{error}</div>}
 
         {isSignInAlert && (
           <button
