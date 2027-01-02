@@ -26,6 +26,7 @@
  * source of one.
  */
 import { ALLERGEN_RE } from '@/lib/aria/verifier'
+import { stockAnswer, type StockProof } from '@/lib/public/answers'
 
 export interface PublicCatalogueItem {
   name: string
@@ -37,6 +38,10 @@ export interface PublicCatalogueItem {
   stock: number | null
   /** The owner marked it sold out (TILL-FIX-1 P1). Said whatever the stock settings: it is not a count. */
   soldOut?: boolean
+  /** M282 — which item, when it was last counted or sold, and the shop's zone. Filled in by proveStock for the items a message is about. */
+  id?: string
+  proof?: StockProof | null
+  tz?: string | null
   allergens?: string[] | null
   isGlutenFree?: boolean | null
   isVegan?: boolean | null
@@ -148,9 +153,10 @@ function stockPhrase(item: PublicCatalogueItem, policy: PublicChatPolicy): strin
   if (item.stock === null || item.stock === undefined || !Number.isFinite(Number(item.stock))) return null
   const n = Number(item.stock)
   if (n <= 0) return policy.showOutOfStock ? 'out of stock' : null
-  if (policy.stockVisibility === 'exact') return `${n} in stock`
-  if (policy.stockVisibility === 'levels') return n <= 5 ? 'low stock' : n <= 20 ? 'medium stock' : 'good stock'
-  return 'in stock'
+  const a = stockAnswer(item, new Date(), item.tz)
+  // M282 — the public is never given a count. 'exact' was one of the four settings; it now says the level, as 'levels' does.
+  if (a.state === 'in' && (policy.stockVisibility === 'levels' || policy.stockVisibility === 'exact')) return (n <= 5 ? 'low stock' : n <= 20 ? 'medium stock' : 'good stock') + a.short.replace(/^in stock( but nearly gone)?/, '')
+  return a.short
 }
 
 /**

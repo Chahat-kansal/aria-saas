@@ -1,7 +1,7 @@
 /** M204 / M180d — reads the till for the rules in till-draft.ts and stores what they pick as the owner's draft. It never approves, schedules or publishes. Server only. */
 import { createHash } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { allRows } from '@/lib/pos/read-all'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { addDaysYmd, businessToday, toAESTStart, wallClockReader } from '@/lib/date-au'
 import { computeSlowDay } from '@/lib/aria/slow-day'
@@ -64,9 +64,9 @@ export async function makeTillDraft(businessId: string, now = new Date()): Promi
 async function newTier(businessId: string, from: string): Promise<'silver' | 'gold' | 'platinum' | null> {
   const moved = ok<Array<{ customer_id: string | null; points_delta: number | null }>>('pos_loyalty_transactions', await allRows(supabaseAdmin.from('pos_loyalty_transactions').select('id, customer_id, points_delta').eq('business_id', businessId).gte('created_at', from).order('id')) as never) ?? []
   const by = new Map<string, number>(); for (const m of moved) if (m.customer_id) by.set(m.customer_id, (by.get(m.customer_id) ?? 0) + (Number(m.points_delta) || 0))
-  const ids = [...by].filter(([, n]) => n > 0).map(([id]) => id).slice(0, 200)
+  const ids = [...by].filter(([, n]) => n > 0).map(([id]) => id)
   if (!ids.length) return null
-  const [t, people] = [await getTierConfig(businessId), ok<Array<{ id: string; points_balance: number | null }>>('pos_customers', await supabaseAdmin.from('pos_customers').select('id, points_balance').eq('business_id', businessId).in('id', ids))]
+  const [t, people] = [await getTierConfig(businessId), ok<Array<{ id: string; points_balance: number | null }>>('pos_customers', await allRowsFor(ids, some => supabaseAdmin.from('pos_customers').select('id, points_balance').eq('business_id', businessId).in('id', some).order('id')) as never)]
   const rank = { silver: 1, gold: 2, platinum: 3 } as const; let best: keyof typeof rank | null = null
   for (const p of people) { const is = Number(p.points_balance) || 0, now = tierForBalance(is, t), was = tierForBalance(is - by.get(p.id)!, t); if (now && rank[now] > (was ? rank[was] : 0) && (!best || rank[now] > rank[best])) best = now }
   return best

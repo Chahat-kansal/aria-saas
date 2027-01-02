@@ -16,6 +16,7 @@ import { weekChallenges } from '@/lib/cx/shop-extras'
 import { loadCard } from '@/lib/cx/visit-card-store'
 import { isSoldOut } from '@/lib/products/availability'
 import { getBusinessAddress } from '@/lib/business-address'
+import { freeToday } from '@/lib/public/answers-store'
 import { homeJsonLd, loadHomeFacts, type HomeBiz } from '@/lib/public/home-facts'
 import { shopWords } from '@/lib/public/shop-words'
 import type { SeasonSlide } from '@/components/cx/SeasonHero'
@@ -114,7 +115,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
 
   const { enabled: ordering } = await loadPublicOrdering(biz.id as string)
   const menu = await loadActiveMenu(biz.id as string, biz.timezone as string | null)
-  const products: ProdRow[] = onMenu((await onOfferNow(biz.id as string, (productsRes.data ?? []) as unknown as Array<MenuItem & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, ordering)).rows, menu).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as ProdRow[]
+  const products: ProdRow[] = onMenu((await onOfferNow(biz.id as string, (productsRes.data ?? []) as unknown as Array<MenuItem & { status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>, ordering)).rows, menu).map(({ stock_quantity, track_stock, track_inventory, ...p }) => ({ ...p, status: shownStatus({ ...p, stock_quantity, track_stock, track_inventory }, ordering) })).map(({ track_stock, track_inventory, stock_quantity, ...p }) => ({ ...p, status: shownStatus({ ...p, track_stock, track_inventory, stock_quantity }, ordering) })) as ProdRow[]
   const rewardThreshold: number | null = (rewardRes.data as { threshold_value?: number | null } | null)?.threshold_value ?? null
   const posts: PostRow[] = (postsRes.data ?? []) as PostRow[]
 
@@ -135,7 +136,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   // Hero: first published post with media
   const heroPost = posts[0] ?? null
   const heroImageUrl: string | null = (heroPost?.media_urls ?? [])[0] ?? (biz.community_cover_url as string | null) ?? null
-  const facts = await loadHomeFacts(biz as unknown as HomeBiz)
+  const [facts, tables] = await Promise.all([loadHomeFacts(biz as unknown as HomeBiz), biz.bookings_enabled && features.includes('booking') ? freeToday(biz.id as string, biz.timezone as string | null).catch((e: Error) => { console.error('[hub] tables unread:', e.message); return [] }) : []])
 
   // "What's new" card: use same post (or second post if available)
   const newsPost = posts[0] ?? null
@@ -169,7 +170,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
     latestPost,
     season: slides.length ? { name: app.home.season, slides } : null,
     gifts: app.gifts.on,
-    facts: { status: facts.status, today: facts.today, hours: facts.hours, address: facts.address, mapsUrl: facts.mapsUrl, phone: facts.phone, photos: facts.photos, ...(features.includes('review') ? { reviews: facts.reviews, rating: facts.rating } : { reviews: [], rating: null }) },
+    facts: { tables, status: facts.status, today: facts.today, hours: facts.hours, address: facts.address, mapsUrl: facts.mapsUrl, phone: facts.phone, photos: facts.photos, ...(features.includes('review') ? { reviews: facts.reviews, rating: facts.rating } : { reviews: [], rating: null }) },
   }
 
   // The visit is counted by HubClient (/api/hub/click). A second count here was written but never sent.

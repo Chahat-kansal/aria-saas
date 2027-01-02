@@ -26,6 +26,7 @@ export function HomeTop({ facts: f, slug, bookingSlug, onTrack }: { facts: HomeF
           </a>
         ))}
       </div>
+      {bookingSlug && !!f.tables?.length && <p data-tables style={{ fontFamily: FB, fontSize: 15, color: INK, margin: '12px 0 0', lineHeight: 1.5 }}>A table for 2 is free today at {f.tables.length > 1 ? f.tables.slice(0, -1).join(', ') + ' and ' + f.tables[f.tables.length - 1] : f.tables[0]}.</p>}
     </section>
   )
 }
@@ -55,7 +56,7 @@ export function HomeReviews({ facts: f, url }: { facts: HomeFacts; url: string |
           <figure key={i} style={{ ...box, margin: 0 }}>
             {stars(r.rating)}
             <blockquote style={{ margin: '8px 0', fontFamily: FB, fontSize: 15, lineHeight: 1.5, color: INK }}>{r.text}</blockquote>
-            <figcaption style={{ fontFamily: FB, fontSize: 13, color: MUTED }}>{r.name}, {r.when}</figcaption>
+            <figcaption style={{ fontFamily: FB, fontSize: 13, color: MUTED }}>{r.name}{r.when ? ', ' + r.when : ''}</figcaption>
           </figure>
         ))}
       </div>

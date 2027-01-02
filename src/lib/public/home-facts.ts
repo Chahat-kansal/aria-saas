@@ -7,6 +7,8 @@ import { openingStatus } from './opening-status'
 
 export interface HomeReview { name: string; rating: number; text: string; when: string }
 export interface HomeFacts {
+  /** MB8 — a few times a table for two is still free today. */
+  tables?: string[]
   status: { state: 'open' | 'closed' | 'unknown'; label: string }; today: number; hours: Array<{ day: number; name: string; text: string }>
   address: string; mapsUrl: string | null; phone: string | null; photos: string[]
   reviews: HomeReview[]; /** Google's own average and count, and when Aria last read them. null = never read. */ rating: { average: number; count: number; read: string | null } | null
@@ -36,13 +38,14 @@ export async function loadHomeFacts(b: HomeBiz, now = new Date()): Promise<HomeF
   const rows = (hours.data ?? []) as HoursRow[], s = openingStatus(rows, b.timezone, now), photos = new Set<string>()
   for (const p of (posts.data ?? []) as Array<{ media_urls: string[] | null; is_story: boolean | null }>) if (!p.is_story) for (const u of p.media_urls ?? []) if (typeof u === 'string' && PICTURE.test(u) && !NOT_PICTURE.test(u)) photos.add(u)
   if (b.community_cover_url && PICTURE.test(b.community_cover_url)) photos.add(b.community_cover_url)
+  const day = (iso: string | null | undefined) => (iso && Number.isFinite(Date.parse(iso)) ? formatAuDate(toAESTWallClock(iso, b.timezone).toISOString().slice(0, 10)) : '')
   const where = address?.formatted ?? '', average = Number(b.google_average_rating) || Number(b.google_rating) || 0, count = Number(b.google_total_reviews) || Number(b.google_review_count) || 0
   return {
     rows, status: { state: s.state, label: s.label }, today: toAESTWallClock(now.toISOString(), b.timezone).getUTCDay(), hours: hoursList(rows), address: where,
     mapsUrl: where ? address?.mapsUrl ?? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.name}, ${where}`)}` : null,
     phone: (b.phone ?? '').trim() || null, photos: [...photos].slice(0, 9),
-    reviews: ((reviews.data ?? []) as Array<{ reviewer_name: string | null; rating: number; comment: string | null; review_date: string }>).filter(r => r.comment?.trim()).slice(0, 3).map(r => ({ name: shortName(r.reviewer_name), rating: Number(r.rating) || 0, text: cut(r.comment!), when: formatAuDate(r.review_date) })),
-    rating: average > 0 && count > 0 ? { average, count, read: b.google_reviews_last_synced ? formatAuDate(b.google_reviews_last_synced) : null } : null,
+    reviews: ((reviews.data ?? []) as Array<{ reviewer_name: string | null; rating: number; comment: string | null; review_date: string }>).filter(r => r.comment?.trim()).slice(0, 3).map(r => ({ name: shortName(r.reviewer_name), rating: Number(r.rating) || 0, text: cut(r.comment!), when: day(r.review_date) })),
+    rating: average > 0 && count > 0 ? { average, count, read: day(b.google_reviews_last_synced) || null } : null,
   }
 }
 const SCHEMA_DAY = DAY_NAMES

@@ -22,7 +22,7 @@ describe('what the page says', () => {
   })
   it('published photos of this shop only, and no video or odd address', async () => expect((await loadHomeFacts(biz, NOW)).photos).toEqual(['https://f/a.jpg']))
   it('the newest reviews with words, a bad one included, and only a first name', async () => {
-    const f = await loadHomeFacts(biz, NOW); expect(f.reviews.map(r => r.text)).toEqual(['Cold coffee', 'Lovely']); expect(f.reviews[0].name).toBe('Jordan B.'); expect(f.rating).toEqual({ average: 4.6, count: 120, read: '30/12/2026' }); expect(shortName(null)).toBe('A customer')
+    const f = await loadHomeFacts(biz, NOW); expect(f.reviews.map(r => r.text)).toEqual(['Cold coffee', 'Lovely']); expect(f.reviews[0]).toMatchObject({ name: 'Jordan B.', when: '05/12/2026' }); expect(f.rating).toEqual({ average: 4.6, count: 120, read: '30/12/2026' }); expect(shortName(null)).toBe('A customer')
   })
   it('nothing on file: nothing said, and no rating of 0', async () => {
     for (const t of ['business_hours', 'community_posts', 'google_reviews']) h.db.tables[t] = []; Object.assign(h.db.tables.businesses[0], { address: null, suburb: null, business_state: null, postcode: null })

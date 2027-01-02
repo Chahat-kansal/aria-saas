@@ -11,7 +11,7 @@ export type WebsiteAssistantContext = {
   } | null;
   // FIX-SAFETY-1 — track_stock + allergen/dietary fields added (additive) so the public chat guard can
   // render them from structured fields; none of them is ever put in a model prompt.
-  products: Array<{ name: string; category: string | null; price_cents: number | null; current_stock: number | null; is_active: boolean; track_stock?: boolean | null; sold_out?: boolean; allergens?: string[] | null; is_gluten_free?: boolean | null; is_vegan?: boolean | null; is_vegetarian?: boolean | null }>;
+  products: Array<{ id?: string; name: string; category: string | null; price_cents: number | null; current_stock: number | null; is_active: boolean; track_stock?: boolean | null; sold_out?: boolean; allergens?: string[] | null; is_gluten_free?: boolean | null; is_vegan?: boolean | null; is_vegetarian?: boolean | null }>;
   recipes: Array<{ name: string; description: string | null; category: string | null; sell_price_cents: number | null; ingredients_summary: string; allergens?: string[] | null }>;
   top_sellers: Array<{ name: string; sales_count: number }>;
   opening_hours: Record<string, string>;
@@ -31,7 +31,7 @@ export async function buildWebsiteAssistantContext(
 
   const [bizRes, productsRes, recipesRes, saleItemsRes] = await Promise.all([
     supabaseAdmin.from('businesses').select('name, industry, city, phone, email').eq('id', businessId).maybeSingle(),
-    supabaseAdmin.from('pos_products').select('name, category, price_cents, current_stock, is_active, track_stock, track_inventory, status, allergens, is_gluten_free, is_vegan, is_vegetarian').eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).limit(200),
+    supabaseAdmin.from('pos_products').select('id, name, category, price_cents, current_stock, is_active, track_stock, track_inventory, status, allergens, is_gluten_free, is_vegan, is_vegetarian').eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).limit(200),
     supabaseAdmin.from('recipes').select('name, description, category, sell_price_cents, allergens, recipe_ingredients(ingredient_name, quantity, unit)').eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).limit(50),
     supabaseAdmin.from('pos_sales').select('pos_sale_items(product_name, quantity)').eq('business_id', businessId).gte('created_at', since30).limit(300),
   ]);
@@ -39,8 +39,9 @@ export async function buildWebsiteAssistantContext(
   // RULE 7 — a failed read is logged, not silently treated as an empty catalogue.
   if (productsRes.error) console.error('[website-assistant-data] product read failed:', productsRes.error.message);
   if (recipesRes.error) console.error('[website-assistant-data] recipe read failed:', recipesRes.error.message);
-  const productRows = (productsRes.data ?? []) as Array<{ name: string; category: string | null; price_cents: number | null; current_stock: number | null; is_active: boolean; track_stock: boolean | null; track_inventory?: boolean | null; status?: string | null; allergens: string[] | null; is_gluten_free: boolean | null; is_vegan: boolean | null; is_vegetarian: boolean | null }>;
+  const productRows = (productsRes.data ?? []) as Array<{ id?: string; name: string; category: string | null; price_cents: number | null; current_stock: number | null; is_active: boolean; track_stock: boolean | null; track_inventory?: boolean | null; status?: string | null; allergens: string[] | null; is_gluten_free: boolean | null; is_vegan: boolean | null; is_vegetarian: boolean | null }>;
   const products = productRows.map(p => ({
+    id: p.id,
     name: p.name,
     category: p.category ?? null,
     price_cents: p.price_cents ?? null,
