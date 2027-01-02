@@ -24,6 +24,8 @@ export default function SharedCount({ outletId, onOpen, onFinished }: { outletId
   const ask = useRead<Answer>('/api/pos/stock-takes/open' + (outletId ? '?outlet_id=' + outletId : ''), { what: 'the open count', quiet: true, every: 10_000 })
   const [active, setActive] = useState<string | null>(null), [busy, setBusy] = useState(false), [said, setSaid] = useState('')
   const open = ask.data?.open ?? null, b = ask.data?.baseline
+  const { reload } = ask
+  useEffect(() => { void reload() }, [reload]) // back from finishing it on this page: the kept answer still says it is open
 
   async function start() {
     setBusy(true); setSaid('')

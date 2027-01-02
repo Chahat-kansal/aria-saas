@@ -1,7 +1,9 @@
 // MS-STOCKBOOK — one shared count, the report library, payment costs, the sale list, prices from a picture and the brand mark, in the real app on the
 // pretend database. node scripts/phone-pass/stockbook-flow.mjs --out /tmp/x --width 384|1280 (after INV_STAFF_SECRET=stub-inv-secret bash scripts/phone-pass/start.sh).
 import { createHmac } from 'node:crypto'
-import { p, c, BASE, FAKE, out, width, shot, step, tap, see, rows, until, is, finish } from './till-browser.mjs'
+import { p, c, BASE, FAKE, out, width, shot, step as run, tap, see, rows, until, is, finish } from './till-browser.mjs'
+// --only hour runs the steps with that word in them: the development server starts itself again when it is short of memory, in the middle of a long run.
+const at0 = process.argv.indexOf('--only'), only = at0 < 0 ? '' : process.argv[at0 + 1], step = (name, f) => (name.includes(only) ? run(name, f) : undefined)
 const db = (m, t, q, b) => fetch(`${FAKE}/rest/v1/${t}${q}`, { method: m, headers: { apikey: 'stub', 'content-type': 'application/json', prefer: 'return=representation' }, body: b && JSON.stringify(b) }).then(async r => { if (!r.ok) throw new Error(`${m} ${t}: ${await r.text()}`) })
 const fits = async what => is(what + ' fits', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true)
 const go = async (path, text) => { await p.goto(BASE + path, { waitUntil: 'domcontentloaded', timeout: 300000 }); await p.getByText(text).first().waitFor({ timeout: 180000 }); await p.waitForTimeout(1200) }
@@ -53,7 +55,7 @@ await step('sales per staffed hour, and waste against sales', async () => {
   await go('/dashboard/reports?open=sales_per_hour', 'By hour of the day'); await p.getByRole('button', { name: /This Month/ }).first().click(); await p.getByText('This Year', { exact: true }).first().click(); await p.waitForTimeout(1500); await shot('per-hour'); await fits('per hour')
   const csv = await p.evaluate(async h => (await fetch(h)).text(), await p.getByRole('link', { name: 'Spreadsheet' }).getAttribute('href')); is('spreadsheet', /Sales per staffed hour/.test(csv), true)
   await tap('All reports'); await p.locator('[data-report=waste_vs_sales]').click(); await p.getByText('Share thrown away').waitFor({ timeout: 60000 }); await shot('waste'); await fits('waste')
-  await tap('Send this by email'); await p.getByLabel('Email address').fill('kim@example.com'); await tap('Put it on the schedule'); await see(/Emailed to kim@example.com every Monday/); await shot('email')
+  await tap('Send this by email'); await p.getByLabel('Email address').fill('kim@example.com'); const no = p.getByText('Not today'); if (await no.count()) await no.first().click(); await p.getByRole('button', { name: 'Put it on the schedule' }).press('Enter'); await see(/Emailed to kim@example.com every Monday/); await shot('email')
 })
 await step('what taking payments costs', async () => {
   await go('/dashboard/finance/payment-fees', 'What taking payments costs'); await p.getByRole('button', { name: /Last Month/ }).first().click(); await p.getByText('This Year', { exact: true }).first().click(); await p.getByTestId('fee-rows').waitFor({ timeout: 60000 }); await see('Not known'); await shot('fees'); await fits('fees')
