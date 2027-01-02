@@ -6,24 +6,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { heldMembers } from '@/lib/loyalty/hold'
 import { paysFor, pointRewards, rewardItems, POINT_REWARD_TYPE, STAMP_REWARD_TYPE, type RewardRuleRow } from '@/lib/loyalty/point-rewards'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { getBid } from '@/lib/auth/get-bid'
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase
-    .from('user_active_business')
-    .select('business_id')
-    .eq('user_id', userId)
-    .maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase
-    .from('businesses')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('is_active', true)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle()
-  return data?.id ?? null
-}
 
 // GET /api/pos/loyalty/config
 // Returns { config: LoyaltyConfig | null } — shape the POS terminal reads.

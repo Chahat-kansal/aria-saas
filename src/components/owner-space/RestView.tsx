@@ -121,7 +121,7 @@ export default function RestView({ business }: { business: { id: string; slug: s
             {v!.kind !== 'clear' && <button type="button" className="sp-link" style={{ padding: '0 4px' }} onClick={() => void look2()}>Look again</button>}
             <h2 id="rs-until">Off for how long</h2><div className="rs-pick" role="radiogroup" aria-labelledby="rs-until">{UNTILS.map(([k, n]) => <button type="button" key={k} role="radio" aria-checked={until === k} onClick={() => { buzz(4); setUntil(k) }}>{n}</button>)}</div>
             <h2>Wake me only if</h2><div className="rs-wake">{WAKES.map(k => <label key={k}><span><b>{WAKE_WORDS[k][0]}</b><small>{WAKE_WORDS[k][1]}</small></span><input type="checkbox" role="switch" checked={wake[k]} onChange={e => { buzz(4); setWake({ ...wake, [k]: e.target.checked }) }} /></label>)}</div>
-            <p className="rs-note">Every other alert from Aria waits until you are back, except a new sign-in to your account. I also wake you if I can’t see the shop. {how}</p>
+            <p className="rs-note">Every other alert from Aria waits until you are back, except one about safety, fraud or your account. I also wake you if I can’t see the shop. {how}</p>
             {st?.alerts === 'off' && !app && !isNative() && <div style={{ paddingTop: 10 }}><PushOptIn businessId={business.id} /></div>}
           </>}
         </>}

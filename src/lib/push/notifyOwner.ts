@@ -2,6 +2,7 @@ import webpush from 'web-push'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { loadDoc } from '@/lib/inbox/store'
 import { normaliseRest, resting } from '@/lib/owner-phone/rest'
+import { weigh, withinAllowance, type Weight } from './allowance'
 
 // OWNER-APP PH-4 — the ONE owner-push emit path, mirroring how recordEvent (business_events)
 // centralises the moat spine. notifyOwner and recordEvent deliberately fire at the SAME moments
@@ -42,12 +43,12 @@ export interface NotifyOwnerParams {
   body: string
   /** Deep-link path within the owner app, e.g. /owner/<slug>/decisions?open=<id> */
   url: string
-  /** About the safety of the account: goes out even to an owner who clocked off. */
-  always?: boolean
+  /** V12 — how much it matters, so a busy day holds the small things. Left out: worked out from the reason. */
+  weight?: Weight
 }
 
 export interface NotifyResult {
-  status: 'sent' | 'deduped' | 'quiet_hours_held' | 'no_devices' | 'not_configured' | 'error'
+  status: 'sent' | 'deduped' | 'quiet_hours_held' | 'allowance_held' | 'no_devices' | 'not_configured' | 'error'
   delivered?: number
   pruned?: number
 }
@@ -174,15 +175,18 @@ export async function notifyOwner(params: NotifyOwnerParams): Promise<NotifyResu
       return { status: 'deduped' }
     }
 
-    if (isQuietHours(biz?.timezone as string | null)) {
+    // V12 — safety, fraud and food-safety alerts go whatever the hour and however many went before.
+    const weight = params.weight ?? weigh({ reason: params.reason })
+    if (weight !== 'always' && isQuietHours(biz?.timezone as string | null)) {
       return { status: 'quiet_hours_held' }
     }
+    if (!(await withinAllowance(params.business_id, (biz?.timezone as string | null) ?? null, weight))) return { status: 'allowance_held' }
 
     const { status, delivered, pruned } = await pushToDevices(params.business_id, {
       title: params.title,
       body: params.body,
       url: params.url,
-      always: params.always,
+      always: weight === 'always', // safety, fraud and food safety reach an owner who clocked off too
       // tag collapses any same-subject notification in the tray (belt-and-braces on top of the DB dedupe)
       tag: params.subject_type + ':' + params.subject_id,
     })
@@ -211,7 +215,7 @@ export async function notifyOwner(params: NotifyOwnerParams): Promise<NotifyResu
 export async function notifyOwnerBatch(
   business_id: string,
   subjects: Array<{ subject_id: string; title: string }>,
-  opts: { subject_type: NotifySubject; reason: NotifyReason; urlFor: (id: string) => string; groupedUrl: string },
+  opts: { subject_type: NotifySubject; reason: NotifyReason; urlFor: (id: string) => string; groupedUrl: string; weight?: Weight },
 ): Promise<NotifyResult> {
   if (subjects.length === 0) return { status: 'no_devices', delivered: 0 }
 
@@ -243,5 +247,6 @@ export async function notifyOwnerBatch(
     title: grouped ? subjects.length + ' decisions need you' : first.title,
     body: grouped ? 'Tap to review them in Decisions.' : first.title,
     url: grouped ? opts.groupedUrl : opts.urlFor(first.subject_id),
+    weight: opts.weight,
   })
 }

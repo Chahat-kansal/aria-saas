@@ -137,6 +137,9 @@ export function ownerPar(auto: ParMathRow, set: { reorder_point: number; target_
   return { ...auto, ...set, review: false, no_history: false, below_reorder: below, suggested_qty: below ? Math.max(set.target_stock - onHand, set.reorder_qty || settings.default_reorder_qty) : 0 }
 }
 
+/** Nothing on the shelf and no sales lately: it may have stopped selling BECAUSE it ran out, so its last level stands. Set to 0, it would never be ordered again. */
+export const ranOut = (tier: string, onHand: number, reorderPoint: number) => tier === 'dead' && onHand <= 0 && reorderPoint > 0
+
 export function computeParMath(input: ParMathInput): ParMathRow {
   const { settings, onHand, tier } = input
   const unitsPerDay = Number(input.unitsPerDay) || 0
@@ -224,6 +227,7 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
   const notCounted = new Set((prods ?? []).filter(p => !isStockTracked(p)).map(p => p.id as string))
 
   // STOCK-PROOF — a level the owner typed stays. This ran every night and wrote its own number over it.
+  const stored = new Map((prods ?? []).map(p => [p.id as string, p]))
   const own = new Map((prods ?? []).filter(p => p.reorder_notes === OWNER_PAR).map(p => [p.id as string, p]))
 
   // Canonical on-hand per outlet.
@@ -250,7 +254,8 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
     const onHand = onHandMap.get(pid) ?? 0
 
     const ev = historyMap.get(pid)
-    const auto = computeParMath({ unitsPerDay, tier, onHand, settings, historyState: ev?.state ?? null }), set = own.get(pid)
+    const auto = computeParMath({ unitsPerDay, tier, onHand, settings, historyState: ev?.state ?? null }), was = stored.get(pid)
+    const set = own.get(pid) ?? (was && !auto.no_history && ranOut(tier, onHand, Number(was.reorder_point) || 0) ? was : undefined)
     const math = set ? ownerPar(auto, { reorder_point: Number(set.reorder_point) || 0, target_stock: Number(set.target_stock) || 0, reorder_qty: Number(set.reorder_qty) || 0 }, onHand, settings) : auto
     const conf = coverConfidence({ noHistory: math.no_history, daysObserved: ev?.daysObserved ?? null, unitsInWindow: ev?.units28d ?? 0 })
 
@@ -343,7 +348,7 @@ export async function computeParReadonly(supabase: SupabaseClient, businessId: s
     }
     const conf = coverConfidence({ noHistory: false, daysObserved: ev?.daysObserved ?? null, unitsInWindow: ev?.units28d ?? 0 })
     const rp = Number(p.reorder_point) || 0, ts = Number(p.target_stock) || 0, rq = Number(p.reorder_qty) || 0
-    const review = String(p.reorder_notes ?? '').includes('review') || tier === 'dead'
+    const review = String(p.reorder_notes ?? '').includes('review') || (tier === 'dead' && p.reorder_notes !== OWNER_PAR && !ranOut(tier, onHand, rp))
     const belowReorder = !review && rp > 0 && onHand <= rp
     return {
       product_id: pid, name: (p.name as string) ?? 'Unknown', units_per_day: Math.round(upd * 100) / 100, abc_tier: tier,

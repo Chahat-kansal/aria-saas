@@ -537,7 +537,7 @@ export default function WebsiteChatPage() {
               <Field label="Stock visibility">
                 <select value={config.stock_visibility} onChange={e => setConfig(c => ({ ...c, stock_visibility: e.target.value }))}
                   className={inputCls}>
-                  <option value="exact" style={{ background: '#1a1a2e' }}>Exact stock numbers</option>
+                  <option value="exact" style={{ background: '#1a1a2e' }}>Low / Medium / High (exact numbers are not shown to the public)</option>
                   <option value="levels" style={{ background: '#1a1a2e' }}>Low / Medium / High</option>
                   <option value="in_out" style={{ background: '#1a1a2e' }}>In stock / Out of stock only</option>
                   <option value="hide" style={{ background: '#1a1a2e' }}>Hide stock info</option>

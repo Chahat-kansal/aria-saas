@@ -10,14 +10,15 @@ import type { createServerSupabaseClient } from '@/lib/supabase-server'
 // local getBid() was deleted by this sprint unless that specific route was already being edited.
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
-/** True only when the user owns the business, or is a POS user of it. Fails closed on any error. */
+/** True only when the user owns the business, or is a POS user of it who has not been switched off.
+ * SHOP-WALL (2 Jan 2027) — removing someone from the team sets is_active to false, and this never looked: a removed manager with a login still got in. Fails closed on any error. */
 export async function userCanUseBusiness(userId: string, businessId: string): Promise<boolean> {
   const { data: owned, error: ownErr } = await supabaseAdmin
     .from('businesses').select('id').eq('id', businessId).eq('user_id', userId).maybeSingle()
   if (ownErr) return false
   if (owned) return true
   const { data: pu, error: puErr } = await supabaseAdmin
-    .from('pos_users').select('id').eq('business_id', businessId)
+    .from('pos_users').select('id').eq('business_id', businessId).eq('is_active', true)
     .or(`user_id.eq.${userId},auth_user_id.eq.${userId}`).limit(1).maybeSingle()
   if (puErr) return false
   return !!pu

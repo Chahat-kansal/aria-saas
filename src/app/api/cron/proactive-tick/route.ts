@@ -13,6 +13,7 @@ import { todaysBrief, shortBrief, buildWeeklyRecap } from '@/lib/aria/proactive/
 import { venueClock } from '@/lib/aria/proactive/schedule'
 import { sendApproveLinks } from '@/lib/decisions/send-links'
 import { needsSignIn } from '@/lib/decisions/link-rule'
+import { heldSince, heldText, markTold, weigh, type Weight } from '@/lib/push/allowance'
 import { runKey } from '@/lib/aria/proactive/run-key'
 import { checkConditionAlerts } from '@/lib/aria/intelligence/alerts'
 import { runInboxFlowsTick } from '@/lib/inbox/flow-runner'
@@ -32,6 +33,7 @@ import { runInboxFlowsTick } from '@/lib/inbox/flow-runner'
  * a rule or approval exists. Quiet hours: a held message is NOT claimed, so the next tick after the window
  * delivers it — nothing is dropped and nothing goes at 2am.
  */
+const RANK: Record<Weight, number> = { always: 0, high: 1, normal: 2, low: 3 }
 
 async function _GET(req: Request) {
   const denied = verifyCronAuth(req)
@@ -90,7 +92,7 @@ async function _GET(req: Request) {
       if (prefs.nudges.on && !quiet) {
         const since = new Date(now.getTime() - 25 * 3_600_000).toISOString()
         const { data: waiting, error: wErr } = await supabaseAdmin.from('aria_autopilot_actions')
-          .select('id, title, description, domain, kind, action_type, action_data, amount_cents, requires_stepup').eq('business_id', bid).eq('status', 'pending').gte('created_at', since).limit(100)
+          .select('id, title, description, domain, kind, action_type, category, priority, created_at, action_data, amount_cents, requires_stepup').eq('business_id', bid).eq('status', 'pending').gte('created_at', since).limit(100)
         if (wErr) report.errors.push('waiting ' + bid + ': ' + wErr.message)
         const rows = ((waiting ?? []) as Array<Record<string, unknown>>).filter(r => !INFORMATIONAL_KINDS.has(String(r.kind ?? '')))
         if (rows.length) {
@@ -98,7 +100,8 @@ async function _GET(req: Request) {
             .eq('subject_type', 'decision').eq('reason', 'decision_waiting').in('subject_id', rows.map(r => r.id as string))
           if (sErr) report.errors.push('ledger ' + bid + ': ' + sErr.message)
           const done = new Set((sent ?? []).map(x => x.subject_id as string))
-          const fresh = sErr ? [] : rows.filter(r => !done.has(r.id as string) && !linked.has(r.id as string))
+          // V12 — most important first, so a grouped message opens with it and takes its weight.
+          const fresh = sErr ? [] : rows.filter(r => !done.has(r.id as string) && !linked.has(r.id as string)).map(r => ({ r, w: RANK[weigh(r)] })).sort((a, b) => a.w - b.w).map(x => x.r)
           if (fresh.length) {
             const first = fresh[0]
             const single = fresh.length === 1
@@ -107,7 +110,7 @@ async function _GET(req: Request) {
             const amount = typeof first.amount_cents === 'number' ? ' ($' + (Number(first.amount_cents) / 100).toFixed(2) + ')' : ''
             const title = single ? String(first.title ?? 'A decision needs you') : fresh.length + ' decisions need you'
             const r = await deliverToOwner({
-              businessId: bid, kind: 'nudge', subjectKey: first.id as string, subjectType: 'decision', reason: 'decision_waiting',
+              businessId: bid, kind: 'nudge', weight: weigh(first), subjectKey: first.id as string, subjectType: 'decision', reason: 'decision_waiting',
               title, body: single ? title + amount + '\nOpen Aria to look at it.' : fresh.map(x => '• ' + String(x.title ?? 'Decision')).join('\n'),
               short: 'Aria: ' + title + (single ? amount : '') + '.' + (approvable ? '' : ' Open Aria to review.'),
               url: '/owner/' + slug + '/decisions' + (single ? '?open=' + first.id : ''), approvableDecisionId: approvable ? first.id as string : null,
@@ -131,11 +134,14 @@ async function _GET(req: Request) {
       if (prefs.brief.on && Math.floor(clock.minutes / 60) >= prefs.brief.hour && prefs.last.brief_date !== clock.date) {
         const brief = await todaysBrief(bid, tz, now)
         if (brief) {
+          // V12 — what was held since yesterday, most important first.
+          const held = await heldSince(bid, now).catch((e: Error) => { report.errors.push('held ' + bid + ': ' + e.message); return [] }), also = heldText(held)
           const r = await deliverToOwner({
             businessId: bid, kind: 'brief', subjectKey: runKey('brief', bid, clock.date), subjectType: 'job', reason: 'job_done',
-            title: 'Your morning brief', body: brief.content, short: 'Aria: ' + shortBrief(brief.content), url: '/owner/' + slug,
+            title: 'Your morning brief', body: [also, brief.content].filter(Boolean).join('\n\n'), short: 'Aria: ' + shortBrief(brief.content) + (held.length ? ` ${held.length} more waiting in Decisions.` : ''), url: '/owner/' + slug,
           }, { now })
           if (!r.held_quiet) {
+            if (!r.deduped) await markTold(held.map(h => h.id))
             const latest = await loadPrefs(bid)
             latest.last.brief_date = clock.date
             await savePrefs(bid, latest)

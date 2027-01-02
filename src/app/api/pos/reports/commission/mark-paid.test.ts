@@ -11,6 +11,8 @@ const POS_COMMISSIONS_COLS = new Set(['id', 'business_id', 'sale_id', 'pos_user_
 const updates: Array<{ table: string; values: Record<string, unknown>; filters: Record<string, unknown> }> = []
 let forcedError: { message: string } | null = null
 
+// Which shop this is has its own tests (src/lib/auth/shop-wall.test.ts).
+vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => 'b1', userCanUseBusiness: async () => true }))
 vi.mock('@/lib/supabase-server', () => ({
   createServerSupabaseClient: () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },

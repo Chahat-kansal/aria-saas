@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { INK, SUBTEXT, BORDER } from '@/app/owner/theme'
+import { flushQueue, pendingActions } from '@/lib/owner-app/offline-queue'
 
 // PARITY-14+15 P1 (N1–N3) — makes the owner app installable and usable offline.
 //   · registers /owner-sw.js (scope /owner/) on every owner page, not only when push is enabled —
@@ -26,6 +27,8 @@ export function OwnerPwa() {
   const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [iosHint, setIosHint] = useState(false)
   const [offline, setOffline] = useState(false)
+  const [waiting, setWaiting] = useState(0)
+  const [told, setTold] = useState<string | null>(null)
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -36,12 +39,24 @@ export function OwnerPwa() {
     window.addEventListener('beforeinstallprompt', onPrompt)
     const ua = navigator.userAgent
     if (!dismissed && !isStandalone() && /iPhone|iPad|iPod/.test(ua) && /Safari/.test(ua) && !/CriOS|FxiOS/.test(ua)) setIosHint(true)
-    const on = () => setOffline(false)
-    const off = () => setOffline(true)
+    // M186 — answers given with no signal go as soon as there is one, and the owner is told what became of them.
+    const count = () => pendingActions().then(l => setWaiting(l.length)).catch(() => {})
+    const send = async () => {
+      if (!(await pendingActions().catch(() => [])).length) return
+      const r = await flushQueue(), n = (k: number) => `${k} ${k === 1 ? 'answer' : 'answers'}`
+      const said = [r.sent && `${n(r.sent)} sent.`, r.already_handled && `${n(r.already_handled)} had already been dealt with, so nothing changed.`, r.failed && `${n(r.failed)} did not go. Look in Decisions.`].filter(Boolean).join(' ')
+      if (said) setTold(said)
+      if (r.sent || r.already_handled || r.failed) window.dispatchEvent(new Event('aria-owner-sent'))
+      await count()
+    }
+    const on = () => { setOffline(false); void send() }
+    const off = () => { setOffline(true); void count() }
     setOffline(!navigator.onLine)
+    void (navigator.onLine ? send() : count())
+    window.addEventListener('aria-owner-kept', count)
     window.addEventListener('online', on)
     window.addEventListener('offline', off)
-    return () => { window.removeEventListener('beforeinstallprompt', onPrompt); window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+    return () => { window.removeEventListener('beforeinstallprompt', onPrompt); window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('aria-owner-kept', count) }
   }, [])
 
   function dismiss() {
@@ -61,7 +76,12 @@ export function OwnerPwa() {
     <>
       {offline && (
         <div role="status" style={{ background: '#fff4d6', color: INK, fontSize: 13, padding: '8px 16px', borderBottom: '1px solid ' + BORDER }}>
-          You&apos;re offline — showing the last figures this phone saw. Nothing you approve will send until you&apos;re back online.
+          You&apos;re offline — showing the last figures this phone saw. Nothing you approve will send until you&apos;re back online.{waiting > 0 ? ` ${waiting} ${waiting === 1 ? 'answer is' : 'answers are'} waiting on this phone.` : ''}
+        </div>
+      )}
+      {told && !offline && (
+        <div role="status" style={{ background: '#fff', color: INK, fontSize: 14, padding: '4px 8px 4px 16px', borderBottom: '1px solid ' + BORDER, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <span>{told}</span><button onClick={() => setTold(null)} aria-label="Close" style={{ minWidth: 44, minHeight: 44, border: 0, background: 'none', color: SUBTEXT, fontSize: 18 }}>×</button>
         </div>
       )}
       {(prompt || iosHint) && (

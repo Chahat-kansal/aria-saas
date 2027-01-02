@@ -60,6 +60,7 @@ test.describe('Invoices', () => {
     await expect(
       page.getByRole('button', { name: /send|email/i })
         .or(page.getByText(/send invoice|email invoice/i))
+        .first() // one without an address also offers 'Add their email'
     ).toBeVisible({ timeout: 10_000 })
   })
 })

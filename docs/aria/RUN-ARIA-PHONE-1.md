@@ -131,7 +131,7 @@ Chahat asked for something nobody would expect, then "do it and make sure you do
 
 - **Time machine** (`/owner/<slug>/space/replay`): any day with a sale in about the last year, played in about a minute in the owner's own 3D room. One figure is one sale: in at the door, at the counter when it was paid, out. Somebody sits only where the sale was kept with a table. Staff stand there while they were clocked in. Races a usual or the best same weekday. Stops at the first sale, busiest half hour, biggest sale, quietest spell, and what ran out. The next open day is a guess from at least three of the same weekday, or says there are too few. Also a list.
 - **Clock off** (`/owner/<slug>/rest`): reads eight things (sales, till, tables, team, online orders, tomorrow's roster, stock, answers) and says "You're fine" only when every one was read and none needs the owner. Then dark and quiet, for 3 hours, until 7 am, or until 7 am the day after. Wakes only for what was chosen, once each, and if the shop cannot be read for about 15 minutes. Comes back with what sold and what woke them, and a way into the Time machine.
-- While the owner is off, Aria's other phone alerts to them are held, except a new sign-in to the account. If that setting cannot be read, alerts go out as usual.
+- While the owner is off, Aria's other phone alerts to them are held, except what `allowance.ts` weighs as "always": safety, fraud, food safety, bank details and sign-ins. If that setting cannot be read, alerts go out as usual.
 - No database change: the rest is one `agent_settings` document (`owner_rest`). Waking runs in the existing five-minute `live-sales` job, and when the open page or the Android app asks. No new cron, no LLM call.
 - Android: the background check asks about a rest first, and wakes at any hour for it. Needs the new app file.
 - Also fixed: on a busy phone a hold could open an app instead of its menu; how long the thumb was really down now decides.
@@ -139,3 +139,7 @@ Chahat asked for something nobody would expect, then "do it and make sure you do
 Not done: a physical phone, a real login, a real push. Whether alert keys are set on the live site could not be read from here; the page says so itself when they are not. The five-minute job does not run on a preview. Sip Café's past sales have no tables kept with them, so nobody sits on those days.
 
 Gates: every file type-checked (in three parts, `scripts/tsc-in-parts.mjs`: one go needs more than this machine’s 6 GB), vitest green, lint 0 errors, touch test 177/177 at 390x800 and 360x640, `BUILD_EXIT=0` (type check, lint and compile one after another).
+
+## Going live (3 Jan 2027)
+
+Chahat said yes. Joined with main (batch nine, SHOP-WALL). Clock off now uses main's own "always" weight for what is never held. Checks on the joined version: every file type-checked, vitest 11,017 green, lint 0 errors, `check:walls` green, touch test 177/177, `BUILD_EXIT=0`. To go back: the production deployment of `6a499452`.

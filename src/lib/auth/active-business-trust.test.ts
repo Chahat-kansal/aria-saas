@@ -52,7 +52,7 @@ describe('the active-business row is never proof of access', () => {
   })
 
   it('getBid keeps an active row for a business the user is a POS user of', async () => {
-    rows.pos_users = [{ id: 'p1', business_id: 'victim-biz', auth_user_id: 'attacker' }]
+    rows.pos_users = [{ id: 'p1', business_id: 'victim-biz', auth_user_id: 'attacker', is_active: true }]
     const { getBid } = await import('./get-bid')
     expect(await getBid(fakeSession, 'attacker')).toBe('victim-biz')
   })

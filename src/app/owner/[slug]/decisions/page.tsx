@@ -40,6 +40,8 @@ export default function OwnerDecisionsPage() {
   }, [business.id, domain])
 
   useEffect(() => { load() }, [load])
+  // M186 — answers kept on the phone have just gone.
+  useEffect(() => { window.addEventListener('aria-owner-sent', load); return () => window.removeEventListener('aria-owner-sent', load) }, [load])
 
   // OWNER-APP PH-3 — deep-link from the Aria chat tab's "Open the decision" action
   // (/owner/[slug]/decisions?open=<id>). Opens the sheet once the list has loaded and the id

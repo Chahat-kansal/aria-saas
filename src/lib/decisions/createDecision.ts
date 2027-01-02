@@ -3,6 +3,8 @@ import { checkPromoDraft } from '@/lib/promotions/promo-check-load'
 import { isPromoKind } from '@/lib/promotions/promo-check'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { notifyOwner } from '@/lib/push/notifyOwner'
+import { weigh } from '@/lib/push/allowance'
+import { cutoffFor, isSupplierOrder } from '@/lib/suppliers/cutoff'
 import type { Domain } from '@/lib/owner-app/decisions'
 import { normalizeDecisionPriority } from '@/lib/decisions/priority'
 
@@ -146,6 +148,12 @@ export async function createDecision(params: CreateDecisionParams): Promise<stri
   if (aria_reason !== null) row.reasoning = aria_reason
   if (outlet_id !== null) row.outlet_id = outlet_id
   if (expires_at !== null) row.expires_at = expires_at
+  // C-D7 — an order to a supplier closes when their order day does, and the card says so. An earlier expiry the caller gave still stands.
+  const cutoff = status === 'pending' && (isSupplierOrder(kind) || isSupplierOrder(action_type)) ? await cutoffFor(business_id, payload) : null
+  if (cutoff) {
+    if (!expires_at || expires_at > cutoff.at) row.expires_at = cutoff.at
+    row.description = [row.description, cutoff.says].filter(Boolean).join('\n')
+  }
   // LIVE-REPAIR-1 — the priority CHECK accepts only urgent|important|routine. A caller passing
   // 'medium' had its whole decision rejected (measured in production 17 Dec 2026). Mapped here,
   // once, for every caller. See ./priority.ts.
@@ -210,9 +218,9 @@ export async function createDecision(params: CreateDecisionParams): Promise<stri
       subject_id: decisionId,
       reason: 'decision_waiting',
       title,
-      body: subtitle ?? 'Tap to review it in Decisions.',
+      body: subtitle?.split('\n')[0] || 'Tap to review it in Decisions.', // V2 — what goes is for the card, not a locked screen
       url: '/owner/' + slug + '/decisions?open=' + decisionId,
-      always: /^security_/.test(String(kind)), // never kept from an owner who clocked off
+      weight: weigh({ kind, action_type, category, priority: safePriority, reason: 'decision_waiting' }), // V12
     }).catch(() => {})
   }
 

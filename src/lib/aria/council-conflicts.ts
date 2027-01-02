@@ -25,6 +25,14 @@ const OPPOSITES: Array<{ topic: string; up: RegExp; down: RegExp }> = [
   { topic: 'spend', up: /\b(increase|invest|spend more)\b[^.]*\b(marketing|ads?|advertis)/i, down: /\b(cut|pause|reduce|stop)\b[^.]*\b(marketing|ads?|advertis)/i },
 ]
 
+/** Two pieces of advice that pull the same thing in opposite directions. Each must lean one way only: "raise it, or cut it" leans neither. */
+export function opposed(a: string, b: string): boolean {
+  return OPPOSITES.some(o => {
+    const aUp = o.up.test(a), aDown = o.down.test(a), bUp = o.up.test(b), bDown = o.down.test(b)
+    return aUp !== aDown && bUp !== bDown && aUp !== bUp
+  })
+}
+
 export function detectCouncilConflicts(brains: BrainLike[]): CouncilConflict[] {
   const ok = brains.filter(b => b.succeeded)
   const conflicts: CouncilConflict[] = []

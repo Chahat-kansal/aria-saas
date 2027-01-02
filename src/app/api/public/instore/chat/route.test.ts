@@ -29,6 +29,8 @@ function chain(table: string): unknown {
   return self
 }
 
+// M282 — when it was last counted is looked up by its own reader (lib/public/answers.test.ts); this file is about who states the figures.
+vi.mock('@/lib/public/answers-store', () => ({ proveStock: async () => {} }))
 vi.mock('next/headers', () => ({ cookies: () => ({ get: () => ({ value: 'kiosk' }) }) }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => chain(t) } }))
 vi.mock('@/lib/rate-limit', () => ({ limit: async () => ({ ok: true, retryAfter: 0 }) }))

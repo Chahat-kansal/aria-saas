@@ -178,7 +178,7 @@ export default function AutopilotPage() {
                             <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: pStyle.accent + '20', color: pStyle.accent }}>{action.category}</span>
                             <p style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{action.title}</p>
                           </div>
-                          <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.6, marginBottom: action.estimated_impact ? 6 : 0 }}>{action.description}</p>
+                          <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.6, whiteSpace: 'pre-wrap', marginBottom: action.estimated_impact ? 6 : 0 }}>{action.description}</p>
                           {action.estimated_impact && <p style={{ fontSize: 12, fontWeight: 600, color: pStyle.accent }}>💡 {action.estimated_impact}</p>}
                         </div>
                         <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>

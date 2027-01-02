@@ -7,6 +7,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { businessToday } from '@/lib/date-au'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 function generateCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -24,7 +25,7 @@ async function getBiz(supabase: any, userId: string) {
   const { data: active, error: activeErr } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
   // Not knowing which business this is must not become "the first one": the card would be issued there.
   if (activeErr) { console.error('[gift-cards] active business unread:', activeErr.message); return null }
-  if (active?.business_id) return { id: active.business_id as string }
+  if (active?.business_id && await userCanUseBusiness(userId, active.business_id as string)) return { id: active.business_id as string }
   const { data } = await supabase.from('businesses')
     .select('id').eq('user_id', userId).eq('is_active', true)
     .order('created_at', { ascending: true }).limit(1).maybeSingle()

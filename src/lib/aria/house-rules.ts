@@ -66,6 +66,8 @@ export async function createHouseRule(args: {
   content: string
   topic?: string | null
   sourceType?: string
+  /** S1-2 — the chat the owner said it in. */
+  conversationId?: string | null
 }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const content = String(args.content ?? '').trim()
   if (!content) return { ok: false, error: 'A house rule needs the owner’s own words — an empty rule is not a rule.' }
@@ -78,6 +80,7 @@ export async function createHouseRule(args: {
       content: content.slice(0, 500),
       topic: args.topic ?? null,
       source_type: args.sourceType ?? 'owner_stated',
+      ...(args.conversationId ? { source_conversation_id: args.conversationId } : {}),
       // The owner said it, so it is true for this business: full confidence, high importance —
       // a stated rule should outrank an inferred pattern in any recall ordering.
       confidence: 1,
@@ -106,7 +109,7 @@ export async function editHouseRule(args: {
 
   const { data: existing } = await supabaseAdmin
     .from('aria_business_memory')
-    .select('id, business_id, topic, kind')
+    .select('id, business_id, topic, kind, source_conversation_id')
     .eq('id', args.ruleId)
     .eq('business_id', args.businessId)
     .eq('kind', HOUSE_RULE_KIND)
@@ -123,6 +126,8 @@ export async function editHouseRule(args: {
     // every edit's insert was rejected and the owner's new wording never saved. The new version IS the
     // owner's own statement; that it replaced an older one is already recorded by superseded_by.
     sourceType: 'owner_stated',
+    // S1-2 — reworded later, it still came from that chat.
+    conversationId: (existing as { source_conversation_id?: string | null }).source_conversation_id ?? null,
   })
   if (!created.ok) return created
 

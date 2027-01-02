@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
 import { allRows } from '@/lib/pos/read-all'
+import { stoppedShops } from '@/lib/aria/stop-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { withCronRetry } from '@/lib/api/retry'
@@ -38,7 +39,10 @@ async function _GET(req: Request) {
     const { data: rewarded, error: cfgErr } = await supabaseAdmin.from('pos_loyalty_config').select('business_id').eq('birthday_enabled', true).neq('program_type', 'off')
     if (cfgErr) console.error('[marketing-automations] loyalty settings not read, no birthday drafts today:', cfgErr.message)
     const hasOwn = new Set((rewarded ?? []).map(r => r.business_id as string))
-    const birthdayCustomers = cfgErr ? [] : bornOn((withBirthday ?? []) as Array<Record<string, unknown>>, aestDateParts(today).mmdd).filter(c => !hasOwn.has(c.business_id as string))
+    const born = cfgErr ? [] : bornOn((withBirthday ?? []) as Array<Record<string, unknown>>, aestDateParts(today).mmdd).filter(c => !hasOwn.has(c.business_id as string))
+
+    const halted = await stoppedShops(born.map(c => c.business_id as string)) // M11P3
+    const birthdayCustomers = born.filter(c => !halted.has(c.business_id as string))
 
     const yearStart = `${today.getFullYear()}-01-01`
 

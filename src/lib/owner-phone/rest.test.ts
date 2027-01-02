@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { weigh } from '@/lib/push/allowance'
 import { ALL_ON, howLong, normaliseRest, resting, verdict, wakesIn, type Check, type Facts } from './rest'
 
 const c = (state: Check['state'], title = 'The till'): Check => ({ id: title, title, state, line: '' }), NOW = Date.parse('2027-01-02T10:00:00Z'), H = 3_600_000
@@ -26,9 +27,9 @@ describe('ARIA-PHONE-7 — Clock off never says fine on a guess', () => {
     const d = normaliseRest({ on: true, since: new Date(NOW).toISOString(), until: new Date(NOW + H).toISOString(), user_id: 'u' }); expect(resting(d, NOW)).toBe(true); expect(resting(d, NOW + 2 * H)).toBe(false); expect(d.wake).toEqual(ALL_ON)
     for (const bad of [null, {}, { on: true }, { on: true, since: 'x', until: 'y', user_id: 'u' }]) expect(normaliseRest(bad).on).toBe(false)
   })
-  it('a sign-in alert is never kept back, and if the rest cannot be read the alert goes out', () => {
-    expect(readFileSync('src/lib/decisions/createDecision.ts', 'utf8')).toContain("always: /^security_/")
-    const p = readFileSync('src/lib/push/notifyOwner.ts', 'utf8'); expect(p).toMatch(/always \|\| \/\^rest-\//); expect(p).toMatch(/clock off not read[^}]*return null/)
+  it('safety, fraud and sign-in alerts are never kept back, and if the rest cannot be read the alert goes out', () => {
+    for (const kind of ['security_new_sign_in', 'supplier_bank_details', 'food_safety_check', 'fraud_watch']) expect(weigh({ kind }), kind).toBe('always')
+    const p = readFileSync('src/lib/push/notifyOwner.ts', 'utf8'); expect(p).toContain("always: weight === 'always'"); expect(p).toMatch(/always \|\| \/\^rest-\//); expect(p).toMatch(/clock off not read[^}]*return null/)
   })
   it('says how long in words', () => { expect(howLong(20_000)).toBe('less than a minute'); expect(howLong(192 * 60_000)).toBe('3 h 12 min'); expect(howLong(2 * H)).toBe('2 h') })
 })

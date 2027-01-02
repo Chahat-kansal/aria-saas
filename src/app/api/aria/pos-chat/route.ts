@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 45
 
+import { tillFloorAnswer } from '@/lib/aria/till-floor-answer'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
@@ -20,6 +21,8 @@ import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { checkFlag, getPosUser, resolvePermissions } from '@/lib/pos/check-permission'
+import { supabaseAdmin } from '@/lib/supabase-admin'
 import { kindBrief } from '@/lib/aria/business-kind'
 
 // M21 — one chat message from the POS terminal. `message` is required because the handler reads it
@@ -27,6 +30,8 @@ import { kindBrief } from '@/lib/aria/business-kind'
 const PosChatBody = z.object({
   message: z.string(),
   business_id: z.string().nullish(),
+  // MB13 — who is signed in at the till. A cached till does not send it; then nothing changes.
+  pos_user_id: z.string().uuid().nullish().catch(null),
 }).passthrough()
 
 async function _POST(req: Request) {
@@ -56,6 +61,20 @@ async function _POST(req: Request) {
     actions: [{ label: 'Complete Setup', action: 'view_setup', data: {}, color: 'violet', icon: '⚙️' }],
     context_type: 'setup',
   })
+
+  // MB13 — the till runs on the owner's sign-in, so a cashier's question used to be answered as if the owner had
+  // asked it: takings, month on month, everything. What is read now follows the person's own till permission.
+  if (parsed.data.pos_user_id) {
+    const person = await getPosUser(supabaseAdmin, parsed.data.pos_user_id, biz.id)
+    if (!person || !checkFlag(resolvePermissions(person), 'can_view_reports')) {
+      // Somebody serving still needs "do we have oat milk?" answered: price and stock, by code. Takings stay closed.
+      const floor = person ? await tillFloorAnswer(biz.id, message) : null
+      return NextResponse.json({
+        message: floor ?? 'Takings and reports are not switched on for your till sign-in, so I have not looked them up. I can tell you the price and stock of an item, or what is running low. For the rest, ask the owner or a manager. They can turn this on under Staff, POS users.',
+        cards: [], data_tables: null, chart: null, actions: [], context_type: floor ? 'floor' : 'no_permission', action_results: [],
+      })
+    }
+  }
 
   trackUsage({ business_id: biz.id, event_type: 'pos_chat' })
 

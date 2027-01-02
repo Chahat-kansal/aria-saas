@@ -39,6 +39,8 @@ const h = vi.hoisted(() => {
   return { writes, rows, errors, fakeDb }
 })
 
+// Which shop this is has its own tests (src/lib/auth/shop-wall.test.ts).
+vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => 'b1', userCanUseBusiness: async () => true }))
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => h.fakeDb() }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: h.fakeDb() }))
 

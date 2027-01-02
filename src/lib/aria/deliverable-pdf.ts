@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 // OUTPUT-URGENT-1 ITEM 1 (19 Dec 2026) — deliverable PDFs are PRIVATE.
 //
@@ -40,7 +41,7 @@ export async function resolveDeliverableBusinessId(supabase: any, userId: string
   // RULE 7 — a failed lookup is an error, never "no business".
   const { data: active, error: activeErr } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
   if (activeErr) throw new Error('Could not resolve business: ' + activeErr.message)
-  if (active?.business_id) return active.business_id as string
+  if (active?.business_id && await userCanUseBusiness(userId, active.business_id as string)) return active.business_id as string
   const { data, error } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
   if (error) throw new Error('Could not resolve business: ' + error.message)
   return data?.id ?? null

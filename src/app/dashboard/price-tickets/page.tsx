@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { redirect } from 'next/navigation'
 import PriceTicketApp from '@/components/tickets/PriceTicketApp'
 import { ensureDefaultTemplate } from '@/lib/tickets/default-template'
+import { getBid } from '@/lib/auth/get-bid'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,8 +13,7 @@ export default async function PriceTicketsPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle()
-  const bizId = (active?.business_id as string | null) ?? (await supabase.from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()).data?.id as string | null
+  const bizId = await getBid(supabase, user.id)
   if (!bizId) redirect('/onboarding/industry')
 
   const { data: business } = await supabase.from('businesses').select('id,trading_name,name,logo_url,user_id').eq('id', bizId).maybeSingle()

@@ -164,7 +164,7 @@ export async function askerRole(businessId: string, userId: string): Promise<Ask
   if (error) throw new Error('businesses read failed: ' + error.message)
   if (owned) return 'owner'
   const { data: pu, error: puErr } = await supabaseAdmin.from('pos_users').select('role')
-    .eq('business_id', businessId).or(`user_id.eq.${userId},auth_user_id.eq.${userId}`).limit(1).maybeSingle()
+    .eq('business_id', businessId).eq('is_active', true).or(`user_id.eq.${userId},auth_user_id.eq.${userId}`).limit(1).maybeSingle()
   if (puErr) throw new Error('pos_users read failed: ' + puErr.message)
   return (pu as { role?: string } | null)?.role ?? null
 }

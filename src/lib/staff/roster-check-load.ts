@@ -14,7 +14,7 @@ import { mondayOf, venueToday } from './schedule-week'
 import { shiftsElsewhere } from './sites'
 import { currentDocs, loadStaffDocs } from './staff-docs'
 import { mustDo } from './must-do'
-import type { TeamRules } from './team-rules'
+import { loadTeamRules, type TeamRules } from './team-rules'
 import { partOf } from './time-off'
 import { keepsOff } from './work-papers'
 
@@ -50,3 +50,17 @@ export async function checkWeek(bid: string, weekStart: string, shifts: unknown[
 
 /** The breaches an owner has said must never go out. Empty when no stop is switched on. */
 export const stopped = (breaches: Breach[], r: Pick<TeamRules, 'block_lapsed' | 'block_rest' | 'block_over_38' | 'block_training'>): Breach[] => breaches.filter(b => (b.kind === 'certificate' && b.level === 'breach' && r.block_lapsed) || (b.kind === 'training' && r.block_training) || (b.kind === 'rest' && r.block_rest) || (b.kind === 'week_hours' && r.block_over_38))
+
+/** MB12 — what a roster Aria puts forward would break, in words, for the card or the answer it is put forward in. A check that could not run is said. */
+export async function proposalChecks(bid: string, weekStart: string, shifts: unknown[], site: string | null): Promise<{ found: string[]; line: string }> {
+  try {
+    const found = (await checkWeek(bid, weekStart, shifts, site)).breaches.filter(b => b.kind !== 'not_checked').map(b => b.text)
+    return { found, line: found.length ? `Checked against your award: ${found.length} ${found.length === 1 ? 'thing' : 'things'} to look at. ${found.join(' ')}` : 'Checked against your award: nothing found. It does not check under-18 hours, split shifts or anything you have agreed in writing.' }
+  } catch (e) { console.error('[roster-check] a proposal was not checked:', (e as Error).message); return { found: [], line: 'This could not be checked against your award just now. Check it on the Roster page before you publish.' } }
+}
+/** The owner's own stops ("never publish a short night"), for a stored week that is about to go out from a card instead of the Roster page. */
+export async function storedWeekStops(bid: string, weekStart: string, site: string | null, timezone: string): Promise<string[]> {
+  const rules = await loadTeamRules(bid)
+  if (!(rules.block_lapsed || rules.block_rest || rules.block_over_38 || rules.block_training)) return []
+  return stopped((await checkWeek(bid, weekStart, (await readWeek(supabaseAdmin, bid, mondayOf(weekStart), timezone, site)).shifts, site)).breaches, rules).map(b => b.text)
+}

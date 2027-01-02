@@ -118,6 +118,8 @@ function known(l) {
   // POS-2 — a venue that serves food also reads its open tables and tabs, and keeps a copy. (The floor plan's own read names the business.)
   // M62: the till gives an opening its id and a close its moment, so the server knows them again. The rest of both must be as it was.
   if (/^fetch (POST|PATCH) \/api\/pos\/sessions /.test(l) && /"(opened|closed)_at":/.test(l)) { setAside++; l = l.replace(/,"id":"[^"]+","opened_at":"[^"]+"|,"closed_at":"[^"]+"/, ''); }
+  // MB13: a question to Aria from the till says who asks, so a cashier is not answered as the owner. The rest of it must be as it was.
+  if (/^fetch POST \/api\/aria\/pos-chat /.test(l) && /,"pos_user_id":/.test(l)) { setAside++; l = l.replace(/,"pos_user_id":(null|"[^"]*")/, ''); }
   if (/^(un)?store aria_pos_register_op:/.test(l) || /^fetch GET \/api\/pos\/sessions\?back=1 /.test(l)) { setAside++; return null; }
   if (/^(un)?store aria_pos_(unsaved_sale|open_bills|bill_order):/.test(l) || /^fetch GET \/api\/pos\/((open-bills|tables) |keep-back\?till=1)/.test(l) || /^fetch POST \/api\/pos\/promotions\/applicable /.test(l) || /^fetch GET \/api\/pos\/basket-analysis /.test(l) || /^fetch GET \/api\/today\/strip\?/.test(l)) { /* M28: the one line at the top reads once, eight seconds in. */ /* the promotions question is asked in every shop now (POS-1) */ setAside++; return null; }
   let t = l.replace(/ data-(product-id|pos|tab)="[^"]*"/g, '');
