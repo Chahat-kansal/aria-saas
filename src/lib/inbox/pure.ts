@@ -23,6 +23,18 @@ export function parseThreadKey(visitorId: string): { channel: InboxChannel; addr
   return { channel: 'web', address: null }
 }
 
+/**
+ * MB13 — a visitor id that arrived from a BROWSER. Text, email, WhatsApp and phone threads are keyed by a
+ * name anyone can work out from a phone number or an address, so a browser presenting one of those would be
+ * handed that person's conversation (and could open a thread that replies to an address of its choosing).
+ * Such an id is treated as no id at all.
+ */
+export function browserVisitorId(raw: unknown): string | undefined {
+  const v = typeof raw === 'string' ? raw.trim().slice(0, 100) : ''
+  if (!v || v.toLowerCase().startsWith('phone:') || parseThreadKey(v.toLowerCase()).channel !== 'web') return undefined
+  return v
+}
+
 /** "Jess Smith <jess@x.com>" → { email, name }. */
 export function parseEmailAddress(raw: string): { email: string; name: string | null } {
   const m = String(raw ?? '').match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/)

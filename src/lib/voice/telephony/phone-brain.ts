@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { POST as widgetChat } from '@/app/api/public/widget/chat/route'
 import { speakableText } from '../speakable'
 import { PHONE_REPLY_MAX_CHARS } from './plivo'
+import { OWN_LINE_HEADER, ownLinePass } from './own-line'
 
 /**
  * VOICE-1 PHASE 4 — WHAT ARIA SAYS ON THE PHONE comes from the EXISTING customer-facing brain.
@@ -69,7 +70,7 @@ export async function phoneTurn(input: { businessId: string; speech: string; con
     if (Array.isArray(conv?.messages)) history = (conv.messages as typeof history).slice(-10)
   }
 
-  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  const headers: Record<string, string> = { 'content-type': 'application/json', [OWN_LINE_HEADER]: ownLinePass() }
   // The widget route enforces its allowed_domain against Origin for BROWSER callers. This call is
   // server-side, in-process, after the carrier's signature was verified, so it presents the
   // configured domain as its origin.

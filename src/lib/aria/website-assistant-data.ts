@@ -33,7 +33,7 @@ export async function buildWebsiteAssistantContext(
     supabaseAdmin.from('businesses').select('name, industry, city, phone, email').eq('id', businessId).maybeSingle(),
     supabaseAdmin.from('pos_products').select('name, category, price_cents, current_stock, is_active, track_stock, track_inventory, status, allergens, is_gluten_free, is_vegan, is_vegetarian').eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).limit(200),
     supabaseAdmin.from('recipes').select('name, description, category, sell_price_cents, allergens, recipe_ingredients(ingredient_name, quantity, unit)').eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).limit(50),
-    supabaseAdmin.from('pos_sales').select('pos_sale_items(product_name, quantity)').eq('business_id', businessId).gte('created_at', since30).limit(300),
+    supabaseAdmin.from('pos_sales').select('pos_sale_items(product_name, quantity)').eq('business_id', businessId).eq('status', 'completed').gte('created_at', since30).limit(300),
   ]);
 
   // RULE 7 — a failed read is logged, not silently treated as an empty catalogue.

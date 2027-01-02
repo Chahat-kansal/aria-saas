@@ -146,5 +146,5 @@ export const terminalActions = {
   loadPendingOnlineOrders: () => fetch('/api/pos/online-orders?status=pending&limit=10'),
   setOnlineOrderStatus: (id: Id, body: { status: 'confirmed' }) => send(`/api/pos/online-orders/${id}`, 'PATCH', body),
   suggestProducts: (body: { cart_item_ids: Id[] }) => send('/api/aria/pos-suggestions', 'POST', body),
-  askAria: (body: { message: string; business_id: Id }) => send('/api/aria/pos-chat', 'POST', body),
+  askAria: (body: { message: string; business_id: Id; pos_user_id?: Id | null }) => send('/api/aria/pos-chat', 'POST', body),
 };

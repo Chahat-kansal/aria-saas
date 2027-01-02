@@ -1788,7 +1788,7 @@ export default function TerminalPage() {
     setChatMessages(m => [...m, { role: 'user', content: msg, ts: Date.now() }]);
     setChatLoading(true);
     try {
-      const res = await terminalActions.askAria({ message: msg, business_id: businessId });
+      const res = await terminalActions.askAria({ message: msg, business_id: businessId, pos_user_id: posUserId });
       const data = await res.json();
       setChatMessages(m => [...m, { role: 'assistant', content: data.message || '', structured: data, ts: Date.now() }]);
     } catch {

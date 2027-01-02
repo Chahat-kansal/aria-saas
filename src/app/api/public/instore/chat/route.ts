@@ -5,7 +5,7 @@ export const maxDuration = 30
 import { isSoldOut, isStockTracked, isUnavailable } from '@/lib/products/availability'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
+import { hasValidKioskSession } from '@/lib/kiosk/cookie'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
@@ -68,7 +68,8 @@ export async function POST(req: Request) {
     }
 
     // Require a valid kiosk session (customer 7-min token cookie OR counter-tablet cookie).
-    if (!cookies().get(`ariakiosk_${business_id}`)) {
+    // MB13 — this looked only for the cookie's NAME, which anyone can type into a browser. Same check as its siblings now.
+    if (!hasValidKioskSession(business_id)) {
       return NextResponse.json({ error: 'session_expired' }, { status: 401 })
     }
 
@@ -484,10 +485,14 @@ export async function POST(req: Request) {
           ]
           let convId = conversation_id ?? null
           if (convId) {
-            await supabaseAdmin.from('instore_conversations').update({
+            // MB13 — only this shop's conversation. It was matched on the id alone, so one shop's screen could overwrite another's.
+            const { data: own, error: ownErr } = await supabaseAdmin.from('instore_conversations').update({
               messages: updatedMessages,
-            }).eq('id', convId)
-          } else {
+            }).eq('id', convId).eq('business_id', business_id).select('id').maybeSingle()
+            if (ownErr) console.error('[instore/chat] conversation save failed:', ownErr.message)
+            else if (!own) convId = null
+          }
+          if (!convId) {
             const { data: newConv } = await supabaseAdmin.from('instore_conversations').insert({
               business_id,
               messages: updatedMessages,
