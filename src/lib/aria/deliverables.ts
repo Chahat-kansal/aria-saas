@@ -1,3 +1,4 @@
+import { agentMaySpend } from '@/lib/aria/agents/job-scope'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { allRows } from '@/lib/pos/read-all'
 import Anthropic from '@anthropic-ai/sdk'
@@ -148,6 +149,7 @@ function addUsage(acc: DeliverableUsage | undefined, usage: { input_tokens?: num
 
 export async function extractDeliverableIntent(message: string, usage?: DeliverableUsage): Promise<DeliverableIntent | null> {
   try {
+    await agentMaySpend()
     const res = await client.messages.create({
       model: 'claude-haiku-4-5-20251001',
       max_tokens: 150,

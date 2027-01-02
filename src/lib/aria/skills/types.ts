@@ -35,6 +35,8 @@ export interface SkillRunContext {
   /** The venue's IANA zone (businesses.timezone, resolved server-side). */
   tz: string
   now: Date
+  /** M46 — a practice run: say what would be done. Writes are refused underneath (agents/job-scope.ts). */
+  practice?: boolean
   /** The owner's words — a runner may read a period or a name from it; never a tenant key. */
   message: string
 }

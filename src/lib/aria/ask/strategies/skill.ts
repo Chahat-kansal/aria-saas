@@ -31,7 +31,8 @@ export function skillFigureRecord(out: SkillRunOutput): Record<string, number | 
 export async function runJobSkill(skill: JobSkill, businessId: string, message: string, now = new Date()): Promise<SkillRunOutput> {
   const { resolveBusinessTimezone } = await import('@/lib/aria/business-timezone')
   const tz = await resolveBusinessTimezone(businessId)
-  return skill.run({ businessId, tz, now, message })
+  const { isPracticeRun } = await import('@/lib/aria/agents/job-scope')
+  return skill.run({ businessId, tz, now, message, ...(isPracticeRun() ? { practice: true } : {}) })
 }
 
 /** Persist the turn and return the lane's result — the shape every skill exit shares. */

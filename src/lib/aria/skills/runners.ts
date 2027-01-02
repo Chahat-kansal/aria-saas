@@ -124,7 +124,8 @@ export async function runSupplierOrder(ctx: SkillRunContext): Promise<SkillRunOu
     lines.push(`Subtotal: ${aud(g.total_cost_cents / 100)}${g.unpriced_line_count ? ` + ${g.unpriced_line_count} unpriced line(s)` : ''}`, '')
   }
   lines.push(`**Total: ${aud(r.total_proposed_cents / 100)}**${unpriced ? ` (plus ${unpriced} line(s) with no cost on file — not counted)` : ''} across ${r.items_below_cover} item(s).`)
-  lines.push('', 'Saved as draft purchase orders. **Nothing has been sent to any supplier** — approve or change them on the Reorder page.')
+  lines.push('', ctx.practice ? 'On a real run these would be saved as draft purchase orders for you to approve. Nothing has been saved or sent.'
+    : 'Saved as draft purchase orders. **Nothing has been sent to any supplier** — approve or change them on the Reorder page.')
   return {
     text: lines.join('\n'),
     figures: [
