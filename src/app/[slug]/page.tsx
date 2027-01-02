@@ -15,6 +15,9 @@ import { loadApp } from '@/lib/cx/app-settings'
 import { weekChallenges } from '@/lib/cx/shop-extras'
 import { loadCard } from '@/lib/cx/visit-card-store'
 import { isSoldOut } from '@/lib/products/availability'
+import { getBusinessAddress } from '@/lib/business-address'
+import { homeJsonLd, loadHomeFacts, type HomeBiz } from '@/lib/public/home-facts'
+import { shopWords } from '@/lib/public/shop-words'
 import type { SeasonSlide } from '@/components/cx/SeasonHero'
 import { HubClient, type HubBusiness, type CxCustomer } from './HubClient'
 
@@ -61,11 +64,11 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   if (!slug || RESERVED.has(slug)) notFound()
 
   let { data: biz } = await supabaseAdmin.from('businesses')
-    .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url, timezone')
+    .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url, timezone, phone, industry, industry_subtype, community_cover_url, google_average_rating, google_rating, google_total_reviews, google_review_count, google_reviews_last_synced')
     .eq('slug', slug).eq('is_active', true).maybeSingle()
   if (!biz) {
     const { data: byName } = await supabaseAdmin.from('businesses')
-      .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url, timezone')
+      .select('id, name, slug, city, suburb, community_bio, logo_url, community_verified, website, hub_visible_features, bookings_enabled, booking_link_slug, google_review_link, google_business_url, timezone, phone, industry, industry_subtype, community_cover_url, google_average_rating, google_rating, google_total_reviews, google_review_count, google_reviews_last_synced')
       .ilike('name', slug).eq('is_active', true).maybeSingle()
     biz = byName
   }
@@ -131,7 +134,8 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
 
   // Hero: first published post with media
   const heroPost = posts[0] ?? null
-  const heroImageUrl: string | null = (heroPost?.media_urls ?? [])[0] ?? null
+  const heroImageUrl: string | null = (heroPost?.media_urls ?? [])[0] ?? (biz.community_cover_url as string | null) ?? null
+  const facts = await loadHomeFacts(biz as unknown as HomeBiz)
 
   // "What's new" card: use same post (or second post if available)
   const newsPost = posts[0] ?? null
@@ -165,6 +169,7 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
     latestPost,
     season: slides.length ? { name: app.home.season, slides } : null,
     gifts: app.gifts.on,
+    facts: { status: facts.status, today: facts.today, hours: facts.hours, address: facts.address, mapsUrl: facts.mapsUrl, phone: facts.phone, photos: facts.photos, ...(features.includes('review') ? { reviews: facts.reviews, rating: facts.rating } : { reviews: [], rating: null }) },
   }
 
   // The visit is counted by HubClient (/api/hub/click). A second count here was written but never sent.
@@ -244,6 +249,8 @@ export default async function CustomerHubPage({ params }: { params: { slug: stri
   }
   if (business.logoUrl) { jsonLd.image = business.logoUrl; jsonLd.logo = business.logoUrl }
   if (business.city) jsonLd.address = { '@type': 'PostalAddress', addressLocality: business.city, addressCountry: 'AU' }
+  const at = await getBusinessAddress(biz.id as string), base = 'https://www.ariaos.site/'
+  Object.assign(jsonLd, homeJsonLd(facts, { food: shopWords(biz.industry as string | null, biz.industry_subtype as string | null).food, menuUrl: base + business.slug + '/menu', bookUrl: business.bookingSlug ? base + 'book/' + business.bookingSlug : null, address: at && { line1: at.address_line1, suburb: at.suburb, state: at.state, postcode: at.postcode, country: at.country, lat: at.lat, lng: at.lng } }))
   if (business.bio) jsonLd.description = business.bio
   const sameAs = [business.website, biz.google_business_url as string | null].filter(Boolean)
   if (sameAs.length > 0) jsonLd.sameAs = sameAs
