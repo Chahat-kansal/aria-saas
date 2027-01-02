@@ -1,8 +1,10 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { claimWrites, releaseWrites, writesOf } from '@/lib/decisions/write-claims'
 import { waitUntil } from '@vercel/functions'
 import { learnFromAnswer } from '@/lib/aria/feedback/settled-rules'
+import { CHANGED_SINCE, decisionPrint, readPrint } from '@/lib/decisions/exact'
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -76,7 +78,7 @@ async function _POST(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const body = await req.json().catch(() => ({})) as {
-    business_id?: string; id?: string; action?: 'approve' | 'decline'; stepup_token?: string
+    business_id?: string; id?: string; action?: 'approve' | 'decline'; stepup_token?: string; shown?: string; even?: string
   }
   const { business_id, id, action, stepup_token } = body
   if (!business_id || !id || (action !== 'approve' && action !== 'decline')) {
@@ -108,10 +110,22 @@ async function _POST(req: Request) {
   })
   if (outOfRole) return outOfRole
 
+  // S5-2 — a yes is to what was on the screen. A no is a no whatever it says now.
+  const shown = action === 'approve' ? readPrint(body.shown) : null
+  const changed = (now: Record<string, unknown>) => NextResponse.json({ error: CHANGED_SINCE, changed: true, decision: actingMembership ? maskDecisionForMember(toOwnerDecision(now), actingMembership) : toOwnerDecision(now) }, { status: 409 })
+  if (shown && shown !== decisionPrint(row)) return changed(row)
+
   if (row.requires_stepup && action === 'approve') {
     if (!stepup_token || !verifyStepupToken(stepup_token, user.id)) {
       return NextResponse.json({ error: 'step_up_required' }, { status: 428 })
     }
+  }
+
+  // M11P2 — a yes to a price, an order or a roster week another card already had a yes to since. Asked only of a page that can press again (it sends `shown`).
+  const writes = shown ? writesOf(row.action_data) : [], claimRef = 'decision:' + id
+  if (writes.length) {
+    const may = await claimWrites(business_id, { ref: claimRef, who: 'Decisions', made_at: (row.created_at as string | null) ?? null, writes }, body.even)
+    if (!may.ok) return NextResponse.json({ error: may.says, already: true, even: may.even }, { status: 409 })
   }
 
   // MS-MONEY (M93d) — a refund still owed. A yes sends the money, and the card closes only when it went; a no cannot make it not owed.
@@ -140,7 +154,16 @@ async function _POST(req: Request) {
     .select('*')
     .maybeSingle()
 
+  if ((updateErr || !updated) && writes.length) await releaseWrites(business_id, claimRef)
   if (updateErr || !updated) return NextResponse.json({ error: 'not_waiting', status: row.status }, { status: 409 })
+
+  // Changed between the two statements above: put it back to waiting, as it was found, and ask again. Nothing has been carried out yet.
+  if (shown && shown !== decisionPrint(updated)) {
+    const { error: backErr } = await supabaseAdmin.from('aria_autopilot_actions').update({ status: 'pending', resolved_by: null, resolved_at: null, approved_at: null }).eq('id', id).eq('business_id', business_id).eq('status', 'approved')
+    if (writes.length) await releaseWrites(business_id, claimRef)
+    if (backErr) console.error('[decisions] a changed decision was not put back to waiting:', backErr.message)
+    return changed({ ...updated, status: 'pending' })
+  }
 
   await auditDecisionAction({
     business_id, actor_user_id: user.id, decision_id: id,

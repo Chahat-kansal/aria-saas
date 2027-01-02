@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
+import { markFood, readGoalNotes, splitFood, withFood } from '@/lib/aria/goals/weekly-run'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
@@ -37,7 +38,9 @@ async function _GET(_req: Request, ctx: Ctx, { businessId: bid }: BusinessContex
     console.error('[aria/goals/id] contents read failed:', c.error?.message ?? f.error?.message)
     return NextResponse.json({ error: 'What is in this goal could not be read.' }, { status: 500 })
   }
-  return NextResponse.json({ goal, chats: c.data ?? [], files: f.data ?? [] })
+  let shown = goal as { id: string; target_metric: string | null }
+  if (goal.target_metric === 'custom') { try { shown = withFood(shown, await readGoalNotes(bid)) } catch (e) { console.error('[aria/goals/id] notes not read:', (e as Error).message) } }
+  return NextResponse.json({ goal: shown, chats: c.data ?? [], files: f.data ?? [] })
 }
 
 async function _PATCH(req: Request, ctx: Ctx, { businessId: bid }: BusinessContext) {
@@ -48,14 +51,16 @@ async function _PATCH(req: Request, ctx: Ctx, { businessId: bid }: BusinessConte
   const { data: current, error: rErr } = await supabaseAdmin.from('aria_goals').select(GOAL_COLUMNS).eq('id', id).eq('business_id', bid).maybeSingle()
   if (rErr) return NextResponse.json({ error: 'That goal could not be read, so nothing changed.' }, { status: 500 })
   if (!current) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  const v = validateGoal(body.data, current as Record<string, unknown>, new Date().toISOString())
+  const split = splitFood(body.data)
+  const v = validateGoal(split.body, current as Record<string, unknown>, new Date().toISOString())
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 })
+  if (split.food !== null) { try { await markFood(bid, id, split.food) } catch (e) { console.error('[aria/goals/id] not noted:', (e as Error).message); return NextResponse.json({ error: 'Your change was not saved. Try again.' }, { status: 500 }) } }
   const { data, error } = await supabaseAdmin.from('aria_goals').update(v.row).eq('id', id).eq('business_id', bid).select(GOAL_COLUMNS).maybeSingle()
   if (error || !data) {
     console.error('[aria/goals/id] save failed:', error?.message ?? 'no row')
     return NextResponse.json({ error: 'Your change was not saved. Try again.' }, { status: 500 })
   }
-  return NextResponse.json({ goal: data })
+  return NextResponse.json({ goal: split.food ? { ...data, target_metric: 'food_cost_pct' } : data })
 }
 
 export const GET = withBusinessContext('aria/goals/id', _GET)

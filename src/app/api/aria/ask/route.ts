@@ -47,6 +47,7 @@ import { incognitoPurgeAfter, MAX_INCOGNITO_DAYS } from '@/lib/aria/privacy/sett
 import { persistTurnLedger } from '@/lib/aria/evidence/ledger'
 import { waitUntil } from '@vercel/functions'
 import { z } from 'zod'
+import { splitConfirm } from '@/lib/decisions/exact'
 import { parseBody } from '@/lib/api/validate'
 import { parseTalkStyle, type TalkStyle } from '@/lib/aria/talk-style'
 import { parseAnswerDepth, type AnswerDepth } from '@/lib/aria/answer-depth'
@@ -177,7 +178,8 @@ async function parseTurnInput(req: Request, rawFiles?: File[], extras?: { goalId
   // route.ts:368 — see the note above.
   if (!message && attachments.length > 0) message = 'Please analyse the attached file(s).'
 
-  return { message, conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle, depth, ...(turnFiles.length ? { files: turnFiles } : {}), ...(webMode ? { webMode } : {}), ...(mentions.length ? { mentions } : {}), ...(pageRecord(extras?.page) ? { pageRecord: true } : {}) }
+  const said = splitConfirm(message)
+  return { message: said.message, ...(said.shown ? { shown: said.shown } : {}), conversationId, attachments, clientMessages, noticeRef, branchIntent, talkStyle, depth, ...(turnFiles.length ? { files: turnFiles } : {}), ...(webMode ? { webMode } : {}), ...(mentions.length ? { mentions } : {}), ...(pageRecord(extras?.page) ? { pageRecord: true } : {}) }
 }
 
 /**

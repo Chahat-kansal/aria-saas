@@ -13,7 +13,7 @@ interface Detail {
   versions: Array<{ v: number; at: string; by: string; what: string; when: string; cap_cents: number | null }>
 }
 const DAYS: Array<[string, string]> = [['daily', 'Every day'], ['weekdays', 'Weekdays'], ['mon', 'Mondays'], ['tue', 'Tuesdays'], ['wed', 'Wednesdays'], ['thu', 'Thursdays'], ['fri', 'Fridays'], ['sat', 'Saturdays'], ['sun', 'Sundays']]
-const EVENTS: Array<[string, string]> = [['on_low_stock', 'When something runs low'], ['on_new_review', 'When a new review comes in'], ['on_supplier_bill', 'When a supplier bill arrives']]
+const EVENTS: Array<[string, string]> = [['on_low_stock', 'When something runs low'], ['on_new_review', 'When a new review comes in'], ['on_missed_clock_in', 'When someone has not clocked in'], ['on_supplier_bill', 'When a supplier bill arrives']]
 /** "mon_07:00" is a day and a time; "on_new_review" and "quarterly" have no time. */
 const splitStart = (s: string | null) => { const m = (s ?? '').match(/^(.+)_(\d{2}:\d{2})$/); return m ? { on: m[1], time: m[2] } : { on: s ?? 'daily', time: '' } }
 const joinStart = (s: { on: string; time: string }) => (/^on_|^quarterly$/.test(s.on) ? s.on : s.on + '_' + (s.time || '07:00'))

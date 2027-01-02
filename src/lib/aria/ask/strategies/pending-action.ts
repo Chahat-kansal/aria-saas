@@ -23,6 +23,7 @@ import { SEND_NEEDS_TAP } from '@/lib/aria/ask/message-draft'
 import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 import { runAriaCouncil, type CouncilOutput } from '@/lib/aria/answer-council'
 import { getBusinessContext } from '@/lib/aria/get-business-context'
+import { actionPrint, CHANGED_SINCE } from '@/lib/decisions/exact'
 import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence'
 
 export const pendingActionStrategy: StrategyFn = async ({ input, understanding, grounding }) => {
@@ -63,6 +64,15 @@ export const pendingActionStrategy: StrategyFn = async ({ input, understanding, 
         const parsedPending: PlannedAction = typeof rawPending === 'string'
           ? JSON.parse(rawPending) as PlannedAction
           : rawPending as PlannedAction
+
+        // S5-2 — the press was on a card that is no longer what is waiting. Nothing runs; the one that is waiting comes back to be looked at.
+        if (input.shown && input.shown !== actionPrint(parsedPending)) {
+          const convId = await upsertConversation(bid, userId, conversationId, message, CHANGED_SINCE, 'action_request', ...provenanceTail(grounding, input.branchIntent)).catch(() => conversationId)
+          return makeTurnResult('pending_action', {
+            response: CHANGED_SINCE, conversation_id: convId ?? conversationId, intent: 'action_request',
+            action: { action: 'fork', planned: parsedPending, propose_only: isProposeOnly(parsedPending), changed: true }, cost_usd_cents: 0,
+          })
+        }
 
         // GAPS-1 (B3) — a drafted message is never sent by a typed or spoken "yes": the card comes back
         // with the exact words on it, and its Send tap (action route, intent 'send') is what sends.

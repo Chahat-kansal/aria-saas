@@ -80,6 +80,8 @@ import {
 
 /** Everything `_POST` has after parsing the request, and nothing it derives afterwards. */
 export interface TurnInput {
+  /** S5-2 — an Approve press: a print of the card it was pressed on. */
+  readonly shown?: string
   readonly req: Request
   readonly bid: string
   readonly userId: string
@@ -648,6 +650,7 @@ export function shouldPrefetchAnchors(message: string): boolean {
 
 /** What the route's parser hands back. Everything `_POST` used to read off the request inline. */
 export interface ParsedTurn {
+  readonly shown?: string // S5-2
   readonly message: string
   readonly conversationId: string | null
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

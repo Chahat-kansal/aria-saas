@@ -43,6 +43,14 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'disagreements'
   // MB12 — casual staff with regular weeks the owner has already looked at (lib/staff/casual-pattern.ts).
   | 'casual_checked'
+  // M11P2 — which price, order line or roster week an approved card has changed (lib/decisions/write-claims.ts).
+  | 'write_claims'
+  // V14 — each goal's weekly checks, and which goal is a food-cost goal (lib/aria/goals/weekly-run.ts).
+  | 'goal_checks'
+  // MB4 + G5 — the standing checks somebody has been offered, and their answer (lib/aria/proactive/standing-offer-load.ts).
+  | 'standing_offers'
+  // S3-2 — the house rules drafted from the till that the owner has answered (lib/aria/rule-drafts-load.ts).
+  | 'rule_drafts'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

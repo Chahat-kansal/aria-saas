@@ -17,7 +17,7 @@ export default function Disagreements({ onSettled }: { onSettled?: () => void })
   const pick = async (d: Disagreement, keep: string) => {
     setBusy(true)
     const r = await saveFetch('/api/aria/disagree', { method: 'POST', inline: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: d.key, keep }) }).catch(() => null), j = await r?.json().catch(() => null) as { items?: Disagreement[]; error?: string } | null
-    if (r?.ok && j) { setItems(j.items ?? []); setNote(d.measure === 'takings' ? 'Settled.' : d.measure === 'order' ? 'Settled. Both orders are still waiting: change the amount when you open the one you use.' : 'Settled. The other one is put away. Yours is still waiting for your yes.'); onSettled?.() }
+    if (r?.ok && j) { setItems(j.items ?? []); setNote(d.measure === 'takings' ? 'Settled.' : d.measure === 'order' ? 'Settled. That item has come off the other order. What is left of each order still waits for your yes.' : 'Settled. The other one is put away. Yours is still waiting for your yes.'); onSettled?.() }
     else { setNote(j?.error ?? 'No connection. Nothing was settled.'); if (r?.status === 409) await load() }
     setBusy(false)
   }

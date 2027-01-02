@@ -2,6 +2,7 @@ import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createDecision } from '@/lib/decisions/createDecision'
 import { recordEvent } from '@/lib/moat/recordEvent'
+import { stepPrint } from '@/lib/decisions/exact'
 import { CAPABILITIES } from './capabilities'
 import type { PlanResult, PlanStep, WorkPlan } from './plan'
 
@@ -213,6 +214,22 @@ export async function loadPlan(planId: string, businessId: string): Promise<Save
   }
 
   return { plan: plan as unknown as PlanRow, steps: (steps ?? []) as unknown as StepRow[] }
+}
+
+/** S5-2 — takes back a yes whose prints could not be kept. */
+async function askAgain(plan: PlanRow): Promise<void> {
+  const { error } = await supabaseAdmin.from('aria_plans').update({ status: 'proposed', approved_at: null, approved_by: null }).eq('id', plan.id).eq('business_id', plan.business_id).eq('status', 'approved')
+  if (error) console.error('[works/persist] the yes was not taken back:', error.message)
+}
+
+/** S5-2 — a print of each waiting step as it was when the owner said yes. The runner does only a step that still matches. It changes no gate and no status. */
+export async function keepPrints({ plan, steps }: SavedPlan): Promise<boolean> {
+  for (const s of steps) {
+    if (s.status !== 'pending') continue
+    const { error } = await supabaseAdmin.from('aria_autopilot_actions').update({ outcome_data: { shown: stepPrint(s) } }).eq('id', s.id).eq('business_id', plan.business_id).eq('status', 'pending')
+    if (error) { console.error('[works/persist] the print was not kept:', error.message); await askAgain(plan); return false }
+  }
+  return true
 }
 
 /** The most recent plans for a business, newest first. Optionally just one conversation's. */

@@ -1,9 +1,10 @@
 'use client'
 import { CANNOT_UNDO } from '@/lib/undo/can-undo'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRead } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { approvalRequest, type Approval, type Approvals } from '@/lib/aria/approvals-shared'
+import { CHANGED_SINCE, changesBetween } from '@/lib/decisions/exact'
 import { StepUpSheet } from '@/components/owner-app/StepUpSheet'
 
 /** GAPS-1 (K11) — everything waiting, with Approve and Not now. Used by /dashboard/approvals and Ask's "Awaiting you". */
@@ -20,6 +21,7 @@ export default function ApprovalsList({ light = false, onAsk, onChanged }: { lig
   const [about, setAbout] = useState<Record<string, string>>({})
   const [step, setStep] = useState<Approval | null>(null)
   const [shown, setShown] = useState(PAGE)
+  const evens = useRef<Record<string, string>>({})
 
   const act = async (a: Approval, yes: boolean, stepup?: string) => {
     if (!data || busy) return
@@ -30,13 +32,20 @@ export default function ApprovalsList({ light = false, onAsk, onChanged }: { lig
       // A yes answers the newest one only. "Not now" answers every repeat of it.
       const ids = yes ? a.ids.slice(0, 1) : a.ids
       for (const id of ids) {
-        const q = approvalRequest(a, id, data.business_id, yes, stepup)
+        const q = approvalRequest(a, id, data.business_id, yes, stepup); if (yes && evens.current[a.key]) q.body.even = evens.current[a.key]
         const r = await saveFetch(q.url, { inline: true, alone: id !== ids[ids.length - 1], method: q.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q.body) })
-        const j = await r.json().catch(() => ({})) as { error?: string; connector_result?: { status: string; message?: string } }
+        const j = await r.json().catch(() => ({})) as { error?: string; already?: boolean; even?: string; changed?: boolean; decision?: { title: string | null; subtitle: string | null; amount_cents: number | null }; connector_result?: { status: string; message?: string } }
         if (!r.ok && r.status !== 409) {
           if (id !== ids[0]) await load() // some of the repeats were answered
           say(r.status === 422 && j.error ? j.error : r.status === 503 ? 'No connection. Nothing was saved.' : r.status === 428 ? 'This one needs you to confirm it’s you. Tap Approve again.' : r.status === 403 ? 'You don’t have permission to approve this one.' : 'That wasn’t saved. Try again.')
           return
+        }
+        if (r.status === 409 && j.already && j.even) { evens.current[a.key] = j.even; say(j.error ?? ''); return } // M11P2
+        if (r.status === 409 && j.changed) {
+          // S5-2 — old beside new, then the list as it is now. It is still waiting.
+          const d = j.decision, now = { title: d?.title, detail: d?.subtitle, amount: d?.amount_cents == null ? null : money(d.amount_cents) }
+          const diff = changesBetween({ title: a.title, detail: a.detail, amount: a.amount_cents === null ? null : money(a.amount_cents) }, now)
+          say(CHANGED_SINCE + (diff.length ? '\n' + diff.map(c => `You saw: ${c.was}\nNow: ${c.now}`).join('\n') : '')); await load(); return
         }
         if (r.status === 409 && yes) { say('This one was already answered or has expired.'); await load(); return }
         if (j.connector_result && j.connector_result.status !== 'done') { say(j.connector_result.message ?? 'Approved, but it couldn’t be carried out.'); return }
@@ -61,7 +70,7 @@ export default function ApprovalsList({ light = false, onAsk, onChanged }: { lig
   return (
     <div style={{ color: ink }}>
       {error && <p role="status" style={{ margin: '0 0 10px', fontSize: 13.5, color: soft }}>{error} This is what was waiting when it was last read.</p>}
-      {gone.map(([key, t]) => <p key={key} role="status" style={{ margin: '0 0 10px', fontSize: 14, lineHeight: 1.5, color: light ? 'var(--ax-bad)' : '#F4A59B' }}><b>{about[key]}</b>: {t}</p>)}
+      {gone.map(([key, t]) => <p key={key} role="status" style={{ margin: '0 0 10px', fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: light ? 'var(--ax-bad)' : '#F4A59B' }}><b>{about[key]}</b>: {t}</p>)}
       <p style={{ margin: '0 0 12px', fontSize: 14, lineHeight: 1.5, color: soft }}>
         {data.total === 0 ? 'Nothing is waiting on you.' : <>
           <b style={{ color: ink }}>{data.total} waiting</b>
@@ -100,7 +109,7 @@ export default function ApprovalsList({ light = false, onAsk, onChanged }: { lig
               {a.sort === 'Card payment disputes' && <a href={'/owner?to=dispute&id=' + a.ids[0]} style={{ ...b, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>Get the evidence</a>}
               {onAsk && <button style={b} onClick={() => onAsk(a)}>Ask about it</button>}
             </div>
-            {notes[a.key] && <p role="status" style={{ margin: '8px 0 0', fontSize: 13.5, color: /^Approved\. /.test(notes[a.key]) ? ink : light ? 'var(--ax-bad)' : '#F4A59B' }}>{notes[a.key]}</p>}
+            {notes[a.key] && <p role="status" style={{ margin: '8px 0 0', fontSize: 13.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: /^Approved\. /.test(notes[a.key]) ? ink : light ? 'var(--ax-bad)' : '#F4A59B' }}>{notes[a.key]}</p>}
           </li>
         ))}
       </ul>

@@ -74,6 +74,7 @@ import AskSheet from './AskSheet'
 import VoiceSettings from '@/components/voice/VoiceSettings'
 import HandsBusyVoice, { type SettledTurn } from '@/components/voice/HandsBusyVoice'
 import { spokenToRequest } from '@/lib/voice/spoken-request'
+import { changesBetween, planPrint } from '@/lib/decisions/exact'
 import { proposalFrom, actionDecisionRequest, sendMessageRequest, type ActionProposal } from '@/lib/aria/action-approval'
 
 /**
@@ -616,7 +617,7 @@ export default function AskAriaTransition() {
       return
     }
     setProposal(i, 'approved')
-    const req = actionDecisionRequest('approve', conversationId)
+    const req = actionDecisionRequest('approve', conversationId, planned)
     void ask(String(req.body.message), undefined, undefined, 'Yes, go ahead.')
   }, [ask, conversationId, isBusy, setProposal, turns])
   const rejectProposal = useCallback(async (i: number) => {
@@ -791,15 +792,24 @@ export default function AskAriaTransition() {
   const approvePlan = useCallback(async (planId: string, turnIndex: number) => {
     if (approvingId) return
     setApprovingId(planId)
+    const seenPlan = turns[turnIndex]?.plan
     try {
       const res = await fetch('/api/aria/works/plan/' + encodeURIComponent(planId) + '/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ business_id: ctx?.businessId }),
+        body: JSON.stringify({ business_id: ctx?.businessId, ...(seenPlan?.result.ok ? { shown: planPrint(seenPlan.result.steps) } : {}) }),
       })
       const j = await res.json() as {
-        approved?: boolean; already?: boolean; note?: string; error?: string
-        stored?: { plan?: { status?: string } } | null
+        changed?: boolean; approved?: boolean; already?: boolean; note?: string; error?: string
+        stored?: { plan?: Partial<StoredPlanRow>; steps?: StoredStepRow[] } | null
+      }
+      // S5-2 — the steps are not the ones on this card. The card shows them as they are now, with what differs in words, and can be pressed again.
+      if (j.changed && j.stored?.plan && j.stored.steps) {
+        const now = rehydratePlan(j.stored.plan as StoredPlanRow, j.stored.steps)
+        const steps = (r: PlanResult | undefined) => (r?.ok ? Object.fromEntries(r.steps.map(s => ['step ' + s.index, { title: s.title, detail: s.detail, ...s.payload }])) : {})
+        const diff = changesBetween(steps(seenPlan?.result), steps(now.result))
+        setTurns(prev => [...prev.map((t, i) => (i === turnIndex && t.plan ? { ...t, plan: { ...t.plan, result: now.result, status: now.status } } : t)), { role: 'aria' as const, streaming: false, text: [j.note, ...diff.map(c => `${c.what}: you saw ${c.was}, now ${c.now}`)].join('\n\n') }])
+        return
       }
       if (!res.ok) {
         setTurns(prev => [...prev, { role: 'aria', streaming: false, text: j.error ?? 'That approval did not go through. Nothing has run.' }])
@@ -863,7 +873,7 @@ export default function AskAriaTransition() {
     } finally {
       setApprovingId(null)
     }
-  }, [approvingId, ctx, followCard])
+  }, [approvingId, ctx, followCard, turns])
 
   /**
    * Regenerate — migrated from the old surface (page.tsx:830). Drops the last Aria turn and re-asks

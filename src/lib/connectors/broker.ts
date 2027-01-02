@@ -1,3 +1,4 @@
+import { printOf } from '@/lib/decisions/exact'
 import { createHash } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createDecision } from '@/lib/decisions/createDecision'
@@ -168,7 +169,7 @@ export async function brokerCall(c: BrokerCall): Promise<BrokerResult> {
     const decisionId = (dupe?.id as string | undefined) ?? await createDecision({
       business_id: c.businessId, domain: r.tool.domain ?? 'growth', kind, title,
       subtitle: `${r.label} · ${r.tool.access === 'write' ? 'Nothing is sent or changed until you approve.' : 'Aria will only read this once you approve.'}\n${whatGoes(r.label, input)}`,
-      payload: { connector_tool: c.tool, integration_key: r.integrationKey, connector: r.def.key, input, via: c.via, fingerprint: fp },
+      payload: { connector_tool: c.tool, integration_key: r.integrationKey, connector: r.def.key, input, via: c.via, fingerprint: fp, print: printOf([c.tool, input]) },
       requires_stepup: false, priority: 'routine', category: 'connector', action_type: kind, agent_type: 'connector_broker',
       triggered_by: c.via === 'mcp' ? 'aria_mcp_server' : 'ask_aria', actor: 'aria',
     })
@@ -216,8 +217,15 @@ export async function executeApprovedConnectorCall(businessId: string, decisionI
     .select('id, business_id, kind, status, action_data').eq('id', decisionId).eq('business_id', businessId).limit(1).maybeSingle()
   if (error) throw new Error('could not read the decision: ' + error.message)
   if (!row || (row.kind !== 'connector_write' && row.kind !== 'connector_read') || row.status !== 'approved') return null
-  const p = (row.action_data ?? {}) as { connector_tool?: string; input?: Record<string, unknown> }
+  const p = (row.action_data ?? {}) as { connector_tool?: string; input?: Record<string, unknown>; print?: string }
   if (!p.connector_tool) return null
+  // S5-2 — the card was made from this tool and these words (`print`, whose key order does not matter: the database keeps its own). If what is stored no longer matches, it is not what was agreed to.
+  if (p.print && p.print !== printOf([p.connector_tool, p.input ?? {}])) {
+    const message = 'What was going to be sent changed after you were asked, so nothing was sent. Ask Aria for it again.', blocked: BrokerResult = { status: 'blocked', tool: p.connector_tool, connector: '', message }
+    const { error: noteErr } = await supabaseAdmin.from('aria_autopilot_actions').update({ outcome: 'failed', outcome_note: message }).eq('id', decisionId).eq('business_id', businessId)
+    if (noteErr) console.error('[connectors] could not record the outcome:', noteErr.message)
+    return blocked
+  }
   const result = await brokerCall({ businessId, tool: p.connector_tool, input: p.input ?? {}, via: 'owner_approved', userId, decisionId, fetchImpl })
   const now = new Date().toISOString()
   const update = result.status === 'ok'

@@ -11,6 +11,8 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/agents/now': 'Who is doing what',
   '/dashboard/audit-checks': 'Audit checks',
   '/dashboard/approvals': 'Waiting on you',
+  '/dashboard/approvals/after': 'After you said yes',
+  '/dashboard/aria/checklist': 'Use a checklist',
   '/dashboard/compare': 'You and shops like yours',
   '/dashboard/autopilot': 'Autopilot',
   '/dashboard/bas': 'Tax & BAS',

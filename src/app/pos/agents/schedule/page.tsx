@@ -98,14 +98,16 @@ export default function ScheduleAgentPage() {
     }
   }
 
+  const [even, setEven] = useState<string | null>(null);
   async function publish(decId: string) {
     setPublishing(true);
     const res = await fetch('/api/pos/agents/schedule', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'approve', decision_id: decId }),
+      body: JSON.stringify({ action: 'approve', decision_id: decId, ...(even ? { even } : {}) }),
     });
     const answer = await res.json().catch(() => ({}));
     if (!res.ok || answer.success === false) {
+      setEven(answer.already ? answer.even ?? null : null); // M11P2
       setToast({ message: answer.error ?? 'The roster was not published. Try again.', ok: false });
       setTimeout(() => setToast(null), 6000);
       setPublishing(false);

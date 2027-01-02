@@ -1,14 +1,18 @@
 export const dynamic = 'force-dynamic'
 import { waitUntil } from '@vercel/functions'
 import { learnFromAnswer } from '@/lib/aria/feedback/settled-rules'
+import { z } from 'zod'
+import { validateOptionalBody } from '@/lib/api/validate'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { executeApprovedDecision } from '@/lib/pos/agent-executor'
 
+/** M11P2 — what the owner was told was done first, sent back to go ahead. */
+const Even = z.object({ even: z.string().max(200).nullish() }).passthrough()
 type Params = { params: Promise<{ id: string }> }
 
-async function _POST(_req: Request, { params }: Params) {
+async function _POST(req: Request, { params }: Params) {
   const { id } = await params
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -41,7 +45,10 @@ async function _POST(_req: Request, { params }: Params) {
   // LIVE-REPAIR-5 — don't execute a decision whose review could not be recorded.
   if (reviewErr) return NextResponse.json({ error: reviewErr.message }, { status: 500 })
 
-  const result = await executeApprovedDecision(id, supabase)
+  const body = await validateOptionalBody(req, Even)
+  if ('error' in body) return body.error
+  const result = await executeApprovedDecision(id, supabase, body.data.even ?? null)
+  if (result.asks) return NextResponse.json({ ok: false, already: true, message: result.message, error: result.message, even: result.asks.even }, { status: 409 })
   waitUntil(learnFromAnswer(decision.business_id as string)) // M87
 
   return NextResponse.json({

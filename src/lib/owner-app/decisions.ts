@@ -1,6 +1,7 @@
 import { allRows } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { decisionPrint } from '@/lib/decisions/exact'
 import { signManagerToken, verifyManagerToken } from '@/lib/pos/manager-token'
 
 // OWNER-APP PH-1 — the five domains a phone decision can belong to. Matches
@@ -32,6 +33,8 @@ export interface OwnerDecision {
   resolved_by: string | null
   resolved_at: string | null
   created_at: string
+  /** S5-2 — a print of what is shown. The press sends it back. */
+  print?: string
 }
 
 // Maps a raw aria_autopilot_actions row (which carries a lot of columns other agents use that the
@@ -57,6 +60,7 @@ export function toOwnerDecision(row: Record<string, unknown>): OwnerDecision {
     resolved_by: (row.resolved_by as string) ?? null,
     resolved_at: (row.resolved_at as string) ?? null,
     created_at: row.created_at as string,
+    print: decisionPrint(row),
   }
 }
 

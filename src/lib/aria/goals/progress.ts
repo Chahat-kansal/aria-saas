@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getRevenueForRange } from '@/lib/aria/revenue-snapshot'
-import { todayAEST, toAESTStart, toAESTEnd } from '@/lib/date-au'
+import { addDaysYmd, todayAEST, toAESTStart, toAESTEnd } from '@/lib/date-au'
 import { METRIC_LABEL } from './goals-shared'
 
 /**
@@ -35,7 +35,7 @@ export interface GoalProgress {
   unknown_reason: string | null
 }
 
-const UNKNOWN: Record<string, string> = {
+export const UNKNOWN: Record<string, string> = {
   gross_profit_pct: 'gross profit needs real product costs, and most costs in Aria are still placeholders',
   waste_cost: 'waste cost needs real product costs, and most costs in Aria are still placeholders',
   labour_pct: 'labour % needs a labour-cost-for-a-period figure Aria doesn\u2019t compute yet',
@@ -71,6 +71,12 @@ export async function goalProgress(businessId: string, g: GoalLike, tz: string |
     const r = await getRevenueForRange(businessId, w.from, w.to, tz)
     if (metric === 'revenue') return shapeProgress(g, Math.round(r.revenue * 100) / 100, 'aud', w, null)
     return r.transaction_count ? shapeProgress(g, Math.round((r.revenue / r.transaction_count) * 100) / 100, 'aud', w, null) : shapeProgress(g, null, 'aud', w, 'no completed sales in the period yet')
+  }
+  if (metric === 'food_cost_pct') {
+    const { readFoodCost } = await import('./food-cost')
+    // Every line sold is read, so at most the last four weeks of the period.
+    const four = addDaysYmd(w.to, -27), from = w.from < four ? four : w.from, [r] = await readFoodCost(businessId, [[from, w.to]], tz)
+    return { ...shapeProgress(g, r.pct, 'pct', { ...w, from }, r.why), share_of_target: null, gap: null } // less is better: a bar filling up would say the opposite
   }
   if (metric === 'new_customers') {
     const { count, error } = await supabaseAdmin.from('pos_customers').select('id', { count: 'exact', head: true })

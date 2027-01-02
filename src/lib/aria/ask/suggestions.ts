@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildAskAriaContext } from './business-context'
 import { getOpenLoops } from '../open-loops'
 import { getBusinessLifecycle, type BusinessLifecycle } from '../business-lifecycle'
+import { costQuestion } from '../business-kind'
 import { shapeChips, stageChips, MAX_CHIP_CHARS } from './chip-text'
 
 /**
@@ -68,6 +69,20 @@ async function lifecycleOrNull(businessId: string): Promise<BusinessLifecycle | 
   }
 }
 
+/** C-D5 — the cost question for this kind of shop, right after anything still open. By code; unreadable or not picked = the list as it was. */
+async function costLead(businessId: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabaseAdmin.from('businesses').select('industry, industry_subtype').eq('id', businessId).maybeSingle()
+    if (error) { console.error('[suggestions] kind of shop not read:', error.message); return null }
+    return costQuestion(data as { industry?: string | null; industry_subtype?: string | null } | null)
+  } catch (e) { console.error('[suggestions] kind of shop not read:', (e as Error).message); return null }
+}
+export const withCost = (list: string[], cost: string | null, open: string | null): string[] => {
+  if (!cost) return list
+  const rest = list.filter(s => s.toLowerCase() !== cost.toLowerCase() && s !== open && s !== FALLBACK_SUGGESTIONS[0])
+  return [...(open && list[0] === open ? [open] : []), cost, ...rest].slice(0, 4)
+}
+
 export async function generateSuggestions(businessId: string): Promise<string[]> {
   // SPEED-1 — three independent reads (each already handles its own failure), started together.
   const cachedQ = Promise.resolve(supabaseAdmin
@@ -78,7 +93,7 @@ export async function generateSuggestions(businessId: string): Promise<string[]>
     .limit(1)
     .maybeSingle())
   cachedQ.catch(() => { /* awaited below, where a rejection still surfaces; a setup business never reaches it */ })
-  const [openLoopQ, lc] = await Promise.all([openLoopSuggestion(businessId), lifecycleOrNull(businessId)])
+  const [openLoopQ, lc, cost] = await Promise.all([openLoopSuggestion(businessId), lifecycleOrNull(businessId), costLead(businessId)])
 
   // BRAIN-QUALITY-3 P4 — a business in SETUP has no trading to ask about. Its chips are its next
   // setup steps, deterministic, no model call ($0), never cached (they change as steps complete).
@@ -91,7 +106,7 @@ export async function generateSuggestions(businessId: string): Promise<string[]>
   const { data: cached } = await cachedQ
 
   if (cached && new Date(String(cached.expires_at)).getTime() > Date.now()) {
-    return mergeOpenLoop((cached.suggestions as string[]).slice(0, 4), openLoopQ, stageFallback)
+    return withCost(mergeOpenLoop((cached.suggestions as string[]).slice(0, 4), openLoopQ, stageFallback), cost, openLoopQ)
   }
 
   try {
@@ -139,7 +154,7 @@ Generate 4 questions this owner would tap to ask their AI advisor right now, abo
     // waiting, and — critically — do NOT treat it as generated (see the cache guard below).
     if (result === TIMED_OUT) {
       console.error('[suggestions] generation exceeded ' + budgetMs + 'ms — serving the generic set')
-      return mergeOpenLoop(stageFallback, openLoopQ, stageFallback)
+      return withCost(mergeOpenLoop(stageFallback, openLoopQ, stageFallback), cost, openLoopQ)
     }
 
     const parsed = parseLLMJsonOr<{ suggestions?: string[] }>(result.raw, {}, 'suggestions/generate')
@@ -150,7 +165,7 @@ Generate 4 questions this owner would tap to ask their AI advisor right now, abo
     const generated = Array.isArray(parsed.suggestions) && parsed.suggestions.length > 0
     if (!generated) {
       console.error('[suggestions] model returned no parseable suggestions — serving the generic set, NOT caching it')
-      return mergeOpenLoop(stageFallback, openLoopQ, stageFallback)
+      return withCost(mergeOpenLoop(stageFallback, openLoopQ, stageFallback), cost, openLoopQ)
     }
     // BRAIN-QUALITY-3 P4 — cache only chips that pass the rule; topped up from the stage fallback.
     const suggestions = shapeChips(parsed.suggestions, stageFallback)
@@ -159,9 +174,9 @@ Generate 4 questions this owner would tap to ask their AI advisor right now, abo
     // just-executed action surfaces without waiting for the 4h cache to expire)
     void (async () => { try { await supabaseAdmin.from('aria_suggestions').insert({ business_id: businessId, suggestions, expires_at: new Date(Date.now() + 4 * 3600_000).toISOString() }) } catch (e) { console.error('[suggestions] cache write failed:', e) } })()
 
-    return mergeOpenLoop(suggestions, openLoopQ, stageFallback)
+    return withCost(mergeOpenLoop(suggestions, openLoopQ, stageFallback), cost, openLoopQ)
   } catch (e) {
     console.error('[suggestions] generation failed, using fallback:', e)
-    return mergeOpenLoop(stageFallback, openLoopQ, stageFallback)
+    return withCost(mergeOpenLoop(stageFallback, openLoopQ, stageFallback), cost, openLoopQ)
   }
 }
