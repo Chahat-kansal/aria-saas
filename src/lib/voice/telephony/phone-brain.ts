@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { POST as widgetChat } from '@/app/api/public/widget/chat/route'
+import { markPhoneCall } from '@/lib/widget/phone-call'
 import { speakableText } from '../speakable'
 import { PHONE_REPLY_MAX_CHARS } from './plivo'
 
@@ -74,7 +75,7 @@ export async function phoneTurn(input: { businessId: string; speech: string; con
   // server-side, in-process, after the carrier's signature was verified, so it presents the
   // configured domain as its origin.
   if (config.allowed_domain) headers.origin = 'https://' + String(config.allowed_domain)
-  const res = await widgetChat(new Request('http://internal.aria/api/public/widget/chat', {
+  const res = await widgetChat(markPhoneCall(new Request('http://internal.aria/api/public/widget/chat', {
     method: 'POST',
     headers,
     body: JSON.stringify({
@@ -84,7 +85,7 @@ export async function phoneTurn(input: { businessId: string; speech: string; con
       visitor_id: callerKey(input.from),
       messages: history,
     }),
-  }))
+  }), input.from))
   const j = await res.json().catch(() => ({})) as { reply?: string; conversation_id?: string | null; error?: string }
   if (!res.ok || typeof j.reply !== 'string') {
     console.error('[voice/phone] widget brain did not answer:', res.status, j.error ?? '')
