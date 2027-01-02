@@ -25,6 +25,9 @@ import {
 import { proveStock } from '@/lib/public/answers-store'
 import { storedThread, ownConversation, saveWidgetTurn, widgetMode, storedModelHistory, HUMAN_HOLDING_REPLY } from '@/lib/inbox/widget-bridge'
 
+import { browserVisitorId } from '@/lib/inbox/pure'
+import { isOwnPhoneLine } from '@/lib/voice/telephony/own-line'
+
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
 interface Message { role: 'user' | 'assistant'; content: string }
@@ -57,13 +60,16 @@ export async function POST(req: Request) {
 async function handle(req: Request, cors: Record<string, string>): Promise<NextResponse> {
   try {
     // ── Validate chat_token (replaces api_key — which is burned) ──────────
-    const { chat_token, message, conversation_id, visitor_id, messages: history = [] } = await req.json() as {
+    const { chat_token, message, conversation_id, visitor_id: sentVisitorId, messages: history = [] } = await req.json() as {
       chat_token: string
       message: string
       conversation_id?: string
       visitor_id?: string
       messages?: Message[]
     }
+
+    // MB13 — a browser may not name itself as a phone caller or a text thread; only our own phone line may.
+    const visitor_id = isOwnPhoneLine(req) ? sentVisitorId : browserVisitorId(sentVisitorId)
 
     if (!chat_token || !message) {
       return NextResponse.json({ error: 'chat_token and message required' }, { status: 400 })

@@ -4,6 +4,8 @@ import { useEffect, useState, useRef } from 'react'
 import MemoryTools from '@/components/aria/MemoryTools'
 import MemoryPrivacySwitches from '@/components/aria/MemoryPrivacySwitches'
 import RuleSuggestions from '@/components/aria/RuleSuggestions'
+import RuleOriginLine from '@/components/aria/RuleOriginLine'
+import type { RuleOrigin } from '@/lib/aria/rule-origin'
 import Link from 'next/link'
 
 interface Memory {
@@ -39,6 +41,7 @@ const VALID_KINDS = ['preference', 'fact', 'tried', 'decision', 'concern', 'goal
 const VALID_TOPICS = ['pricing', 'staff', 'inventory', 'marketing', 'customers', 'suppliers', 'hours', 'expansion', 'compliance', 'cashflow'] as const
 
 export default function AriaMemoryPage() {
+  const [origins, setOrigins] = useState<Record<string, RuleOrigin>>({})
   const [memories, setMemories] = useState<Memory[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('')
@@ -76,7 +79,7 @@ export default function AriaMemoryPage() {
     setLoading(true)
     fetch('/api/aria/memory')
       .then(r => r.json())
-      .then(d => { setMemories(d.memories ?? []); setCheck(d.check ?? []); setLinks(d.related ?? {}); setQuiet(d.quiet ?? []); setPaused(d.paused === null ? null : (d.paused ?? [])); setReadError(d.read_error === true); setLoading(false) })
+      .then(d => { setMemories(d.memories ?? []); setOrigins(d.origins ?? {}); setCheck(d.check ?? []); setLinks(d.related ?? {}); setQuiet(d.quiet ?? []); setPaused(d.paused === null ? null : (d.paused ?? [])); setReadError(d.read_error === true); setLoading(false) })
       .catch(() => { setReadError(true); setLoading(false) })
   }
 
@@ -269,8 +272,9 @@ export default function AriaMemoryPage() {
                     {m.owner_edited_at && <span>checked by you</span>}
                     {quiet.includes(m.id) && <span>old, used less</span>}
                     {m.embedding_model && <span>recalled by meaning</span>}
-                    {m.source_conversation_id && <Link href={'/dashboard/ask-aria?c=' + encodeURIComponent(m.source_conversation_id)} style={{ color: '#7FB897' }}>from a chat</Link>}
+                    {m.source_conversation_id && !origins[m.id] && <Link href={'/dashboard/ask-aria?c=' + encodeURIComponent(m.source_conversation_id)} style={{ color: '#7FB897' }}>from a chat</Link>}
                   </div>
+                  <RuleOriginLine o={origins[m.id]} color="var(--text-secondary, #A8B5A8)" />
                   {(links[m.id] ?? []).some(id => memories.some(x => x.id === id)) && (
                     <details className="mt-1 text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
                       <summary style={{ cursor: 'pointer', padding: '8px 0' }}>Goes with {links[m.id].length} other{links[m.id].length === 1 ? '' : 's'}</summary>

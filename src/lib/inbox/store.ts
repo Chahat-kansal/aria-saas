@@ -35,6 +35,14 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'live_sales'
   // M56 — the numbers pinned to Home, and the offers somebody said no to.
   | 'home_tiles'
+  // M146 — last night's checks of the shop's own records (lib/ops/invariants.ts).
+  | 'data_checks'
+  // M11P3 — the owner has stopped everything Aria does by herself (lib/aria/stop-all.ts).
+  | 'aria_stop'
+  // S8c — where two parts of Aria disagreed, and which one the owner went with (lib/aria/disagree.ts).
+  | 'disagreements'
+  // MB12 — casual staff with regular weeks the owner has already looked at (lib/staff/casual-pattern.ts).
+  | 'casual_checked'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

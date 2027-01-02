@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
 
 interface Look { count: number; left_out?: Partial<Record<'no_consent' | 'opted_out' | 'no_mobile' | 'same_number' | 'asked_lately' | 'no_balance', number>>; texts?: number; cost_cents?: number; rate_cents?: number; connected?: boolean; sample?: string | null; carry_on?: boolean; error?: string }
-interface Step { ok?: boolean; error?: string; sent?: number; failed?: number; left?: number; more?: boolean; stopped?: boolean; after?: string | null; campaign_id?: string; needs_count?: boolean }
+interface Step { ok?: boolean; error?: string; sent?: number; failed?: number; left?: number; more?: boolean; stopped?: boolean; stopped_by_you?: boolean; after?: string | null; campaign_id?: string; needs_count?: boolean }
 export interface TextJob { url: string; body?: Record<string, unknown>; title: string; carryOn?: boolean; /** 'Sat, 3 Jan, 9:00 am': say yes now, sent then. */ later?: string }
 
 const people = (n: number) => `${n.toLocaleString('en-AU')} ${n === 1 ? 'person' : 'people'}`
@@ -40,7 +40,7 @@ export function TextPeople({ job, onClose }: { job: TextJob; onClose: (sent: num
       }
       if (job.later && r.ok) { setSending(false); setPlanned(true); return }
       sent += r.sent ?? 0; failed += r.failed ?? 0; left = r.left ?? 0; setSo(sent + failed)
-      if (r.stopped) { setNote('It stopped because your SMS account refused to send. Check its credit and login, then carry on. Nobody is texted twice.'); break }
+      if (r.stopped) { setNote(r.stopped_by_you ? 'You pressed Stop everything, so it stopped here. Nobody else was texted. Carry on when you are ready. Nobody is texted twice.' : 'It stopped because your SMS account refused to send. Check its credit and login, then carry on. Nobody is texted twice.'); break }
       if (!r.more || stop.current) break
       if (!(r.sent || r.failed)) { setNote('It stopped making progress. Try again in a few minutes.'); break }
       next = { carry_on: true, confirm_count: left, after: r.after, campaign_id: r.campaign_id }

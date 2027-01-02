@@ -81,6 +81,8 @@ export interface Cluster {
   rule: string
   latestAt: string
   sensitive: boolean
+  /** S1-2 — the chat of the newest 👎 in it. */
+  conversationId?: string | null
 }
 
 /** The rule wording for a cluster. Pure, from a fixed set — never free text, never a figure. */
@@ -130,6 +132,7 @@ export function clusterDownvotes(rows: Downvote[]): Cluster[] {
       dominantReason: dominant,
       rule: ruleFor(topic, dominant, notes),
       latestAt: list.map(r => r.ratedAt).sort().at(-1)!,
+      conversationId: [...list].sort((a, b) => a.ratedAt.localeCompare(b.ratedAt)).at(-1)!.conversationId ?? null,
       sensitive: list.some(r => classifySensitivity((r.question ?? '') + ' ' + (r.reason ?? '')) === 'sensitive'),
     })
   }
@@ -195,6 +198,7 @@ export async function proposeRulesFromFeedback(businessId: string, now: Date = n
         content: c.rule,
         topic,
         source_type: 'signal',
+        source_conversation_id: c.conversationId ?? null,
         confidence: 0.5,
         importance: 7,
         is_active: false,             // PROPOSED — only the owner's confirm makes it a rule

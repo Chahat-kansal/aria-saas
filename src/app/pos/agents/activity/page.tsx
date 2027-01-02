@@ -82,6 +82,7 @@ export default function AgentActivityPage() {
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Agent Activity Log</h1>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>Audit trail of all reviewed agent decisions</p>
+          <a href="/dashboard/agents/now" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, fontSize: 14, color: 'var(--text-primary)' }}>See who is doing what now</a>
         </div>
       </div>
 

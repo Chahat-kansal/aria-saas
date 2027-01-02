@@ -20,6 +20,7 @@
 // There is no last-write-wins path.
 
 import { isNewer, QUEUE_VERSION } from '@/lib/offline-version'
+import { cannotUndoDecision } from '@/lib/undo/can-undo'
 
 export interface QueuedDecisionAction {
   /** M78 */
@@ -55,6 +56,12 @@ function openDb(): Promise<IDBDatabase | null> {
   })
 }
 
+/** M186 — may this yes or no wait on the phone? Money, a step-up, and anything that sends or cannot be taken back must be answered online. */
+export function needsConnection(d: { domain?: string | null; kind?: string | null; requires_stepup?: boolean | null; amount_cents?: number | null }, action: 'approve' | 'decline'): boolean {
+  if (d.requires_stepup || d.domain === 'money' || d.amount_cents != null) return true
+  return action === 'approve' && (d.kind === 'connector_write' || d.kind === 'connector_read' || cannotUndoDecision(d.kind))
+}
+
 /**
  * Queue an offline decision action. Returns false when it CANNOT be queued — the caller must then
  * block and tell the owner, never silently drop.
@@ -68,6 +75,8 @@ export async function enqueueDecisionAction(
   if (requiresConnection) return false // money/step-up: refused offline, by design
   const db = await openDb()
   if (!db) return false                // no IndexedDB → caller blocks; never a silent loss
+  // M186 — changed their mind before it went: the last answer is the one that goes. The first used to win, and the second came back "already handled".
+  for (const old of await pendingActions()) if (old.decision_id === entry.decision_id && old.business_id === entry.business_id && old.id != null) await remove(old.id)
   return new Promise(resolve => {
     const tx = db.transaction(STORE, 'readwrite')
     tx.objectStore(STORE).add({ ...entry, v: QUEUE_VERSION.decision, client_ts: Date.now() })
@@ -102,7 +111,12 @@ async function remove(id: number): Promise<void> {
  * reimplemented: the server's atomic `.eq('status','pending')` guard means a replayed approve for
  * an already-approved decision cannot double-apply — it returns 409 and we resolve the entry.
  */
-export async function flushQueue(): Promise<FlushResult> {
+export function flushQueue(): Promise<FlushResult> {
+  // M186 — coming back online and opening the page both ask for this. Two at once sent every answer twice and said half were "already handled".
+  return (going ??= flushOnce().finally(() => { going = null }))
+}
+let going: Promise<FlushResult> | null = null
+async function flushOnce(): Promise<FlushResult> {
   const result: FlushResult = { sent: 0, already_handled: 0, failed: 0 }
   for (const entry of await pendingActions()) {
     if (isNewer('decision', entry)) { result.failed++; continue } // M78 — stays queued for the page that knows it
@@ -121,8 +135,9 @@ export async function flushQueue(): Promise<FlushResult> {
         // The queued action LOSES — correct, and not an error worth retrying.
         result.already_handled++
         if (entry.id != null) await remove(entry.id)
-      } else if (res.status === 403) {
-        // Out of role (ACCESS-MODEL-1 capability gate). Never retry — it will never succeed.
+      } else if ([400, 403, 404, 422, 428].includes(res.status)) {
+        // Out of role (ACCESS-MODEL-1 capability gate), gone, refused, or it now needs them to confirm it's them (428): sending it again
+        // can never work, and it sat in the queue for good. It is still in Decisions, to answer there.
         result.failed++
         if (entry.id != null) await remove(entry.id)
       } else {

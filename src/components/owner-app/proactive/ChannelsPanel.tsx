@@ -13,7 +13,7 @@ interface Prefs {
   push: { on: boolean }; email: { on: boolean }
   sms: { on: boolean; phone: string | null; verified_at: string | null }
   whatsapp: { on: boolean; phone: string | null; verified_at: string | null }
-  quiet: { start: number; end: number }; brief: { on: boolean; hour: number }; nudges: { on: boolean }; approve_links: { on: boolean }
+  quiet: { start: number; end: number }; brief: { on: boolean; hour: number }; nudges: { on: boolean }; a_day?: number; approve_links: { on: boolean }
   recap: { on: boolean; weekday: number; hour: number }
   verifying: { channel: 'sms' | 'whatsapp'; phone_last3: string } | null
 }
@@ -109,6 +109,15 @@ export function ChannelsPanel() {
         </span>
       </div>
       <div style={row}><span style={{ fontSize: 15 }}>Nudges when a decision needs you</span><Toggle label="Nudges" on={p.nudges.on} onChange={v => save({ nudges: { on: v } })} /></div>
+      <div style={row}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 15, color: INK }}>At most this many a day</div>
+          <div style={{ fontSize: 13, color: SUBTEXT, lineHeight: 1.5 }}>The most important come first. The rest wait in Decisions and in your next brief. Safety, fraud and food-safety alerts always come through, day or night.</div>
+        </div>
+        <select aria-label="Interruptions a day" style={sel} value={p.a_day ?? 6} onChange={e => save({ a_day: Number(e.target.value) })}>
+          {[0, 2, 4, 6, 8, 10, 15, 20].map(n => <option key={n} value={n}>{n === 0 ? 'None' : n}</option>)}
+        </select>
+      </div>
       <div style={row}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 15, color: INK }}>Approve from a link</div>

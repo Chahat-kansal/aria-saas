@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 import { allRows } from '@/lib/pos/read-all'
+import { stoppedShops } from '@/lib/aria/stop-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { createClient } from '@/lib/supabase-fresh'
@@ -38,8 +39,10 @@ export async function GET(req: Request) {
 
   if (!configs?.length) return NextResponse.json({ ok: true, sent: 0, rewarded: 0 })
 
+  const halted = await stoppedShops(configs.map(c => c.business_id as string)) // M11P3
   let sent = 0, rewarded = 0
   for (const cfg of configs) {
+    if (halted.has(cfg.business_id as string)) continue
     const days = Number(cfg.winback_after_days ?? 30)
     const cutoff = new Date(Date.now() - days * 86400000).toISOString()
     const points = Math.max(0, Math.round(Number(cfg.winback_reward_points ?? 0)))

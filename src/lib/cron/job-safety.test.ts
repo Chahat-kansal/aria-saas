@@ -17,8 +17,8 @@ const LOUD = /sendSMS|sendPush|sendAlert|notifyOwner|deliverToOwner|resend\.com|
 const loud = (path: string) => LOUD.test(readFileSync(path.replace('@/', 'src/') + '.ts', 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ''))
 
 describe('M24 — every scheduled job is on the list', () => {
-  it('there are 72, and each one says whether it may be tried again, and why', () => {
-    expect(dispatched.size).toBe(72) // 71st: memory-consolidate, M138. 72nd: till-drafts, M204
+  it('there are 73, and each one says whether it may be tried again, and why', () => {
+    expect(dispatched.size).toBe(73) // 71st: memory-consolidate, M138. 72nd: till-drafts, M204. 73rd: data-checks, M146
     expect(Object.keys(JOB_SAFETY).sort()).toEqual([...dispatched.keys()].sort())
     for (const [name, s] of Object.entries(JOB_SAFETY)) expect(s.why.length, name).toBeGreaterThan(10)
   })

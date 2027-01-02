@@ -1,6 +1,8 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import { INK, SUBTEXT, BORDER, ACCENT, FONT_MONO, formatDollars } from '@/app/owner/theme'
+import RuleOriginLine from '@/components/aria/RuleOriginLine'
+import type { RuleOrigin } from '@/lib/aria/rule-origin'
 import { StepUpSheet } from '@/components/owner-app/StepUpSheet'
 
 /**
@@ -8,7 +10,7 @@ import { StepUpSheet } from '@/components/owner-app/StepUpSheet'
  * Type a sentence → Aria reads it back (preview, nothing saved) → Save. Rules can be paused or removed;
  * approvals can be ended at any time. A scoped approval always asks for a step-up first.
  */
-interface Rule { id: string; effect: string; status: string; sentence?: string | null; max_amount_cents: number | null; fire_count: number; last_fired_at: string | null; proposed_by: string }
+interface Rule { id: string; effect: string; status: string; sentence?: string | null; max_amount_cents: number | null; fire_count: number; last_fired_at: string | null; proposed_by: string; origin?: RuleOrigin | null }
 interface Grant { id: string; label: string; expires_at: string; per_action_cap_cents: number; used_cents?: number; used_count?: number }
 interface Preview { rule: { summary: string } | null; grant: { label: string } | null }
 
@@ -102,6 +104,7 @@ export function RulesPanel() {
               <span style={{ fontSize: 11, color: SUBTEXT }}>{r.fire_count > 0 ? 'Used ' + r.fire_count + '×' : 'Not used yet'}</span>
             </div>
             <div style={{ fontSize: 14, color: INK, marginTop: 6 }}>{r.sentence ?? (r.proposed_by === 'aria' ? 'Suggested by Aria' : 'Rule')}</div>
+            <RuleOriginLine o={r.origin} color={SUBTEXT} />
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               {r.status === 'active'
                 ? <button style={btn()} onClick={async () => { await post({ op: 'rule_status', id: r.id, status: 'paused' }); load() }}>Pause</button>
