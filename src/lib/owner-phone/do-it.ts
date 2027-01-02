@@ -29,6 +29,8 @@ export type Step =
   | { do: 'camera' }
   | { do: 'ask'; question: string }
   | { do: 'job'; ask: string }
+  /** Something done by hand in Aria's own pages, in front of him (ARIA-PHONE-8). */
+  | { do: 'show'; goal: string }
   | { do: 'errand'; kind: ErrandKind; title: string; ask: string; from: string; to: string; date: string; back: string; people: number; place: string }
 
 export interface Plan { say: string; question: string | null; steps: Step[] }
@@ -73,6 +75,7 @@ export function readStep(raw: unknown): Step | null {
     case 'level': { const v = int(r.value, 0, 100); return LEVELS.includes(r.what as Level) && v !== null ? { do: 'level', what: r.what as Level, value: v } : null }
     case 'camera': return { do: 'camera' }
     case 'ask': return long(r.question, 800) ? { do: 'ask', question: long(r.question, 800) } : null
+    case 'show': return long(r.goal, 800) ? { do: 'show', goal: long(r.goal, 800) } : null
     case 'job': return long(r.ask, 800) ? { do: 'job', ask: long(r.ask, 800) } : null
     case 'errand': return long(r.ask, 800) ? { do: 'errand', kind: ERRANDS.includes(r.kind as ErrandKind) ? r.kind as ErrandKind : 'other', title: str(r.title, 90) || str(r.ask, 90), ask: long(r.ask, 800), from: str(r.from, 80), to: str(r.to, 120), date: day(r.date), back: day(r.back), people: int(r.people, 1, 99) ?? 1, place: str(r.place, 120) } : null
     default: return null
@@ -166,6 +169,7 @@ export function describe(s: Step): { title: string; sub: string; button: string 
     case 'level': return { title: { bright: 'Brightness', volume: 'Volume', ring: 'Ringtone', alarm: 'Alarm volume' }[s.what] + ' at ' + s.value + '%', sub: '', button: 'Set' }
     case 'camera': return { title: 'Open the camera', sub: '', button: 'Open' }
     case 'ask': return { title: s.question, sub: 'From your shop’s own records', button: 'Ask' }
+    case 'show': return { title: s.goal, sub: 'Aria does it in front of you', button: 'Show me' }
     case 'job': return { title: s.ask, sub: 'Aria works on it in the background', button: 'Start' }
     case 'errand': return { title: s.title, sub: [s.from && s.to ? s.from + ' to ' + s.to : s.place || s.to, [date(s.date), date(s.back)].filter(Boolean).join(' to '), s.people > 1 ? s.people + ' people' : ''].filter(Boolean).join('. ') || s.ask, button: 'Start' }
   }
@@ -196,7 +200,8 @@ export function planPrompt(c: { shop: string; place: string; now: string; canErr
 The shop: ${c.shop}${c.place ? ', ' + c.place : ''}. The time there now: ${c.now}. Work out days and dates from that.
 
 Steps, in the order they should happen (at most 8). Use only these, with exactly these fields:
-{"do":"ask","question":""} anything about the shop: sales, stock, staff, roster, customers, bookings, bills, suppliers, or changing something in Aria. Pass the owner's words on.
+{"do":"ask","question":""} anything about the shop: sales, stock, staff, roster, customers, bookings, bills or suppliers. A question to answer. Pass the owner's words on.
+{"do":"show","goal":"everything needed to do it"} anything to be DONE in Aria itself: add, change, fill in, switch on, find a page, build a roster, count stock, make a promotion. Aria walks through the pages and presses the buttons in front of the owner.
 {"do":"job","ask":""} long work about the shop that can run in the background, such as a report or a plan
 {"do":"errand","kind":"flight|hotel|movie|restaurant|ride|event|supplies|tradie|courier|quote|form|other","title":"","ask":"everything needed to do it","from":"","to":"","date":"YYYY-MM-DD","back":"YYYY-MM-DD","people":1,"place":""} anything done on a website outside Aria: finding, comparing, booking, filling in a form
 {"do":"text","to":"name or number","message":"","via":"sms|whatsapp"}  {"do":"call","to":""}  {"do":"email","to":"","subject":"","body":""}
@@ -208,5 +213,6 @@ Steps, in the order they should happen (at most 8). Use only these, with exactly
 - Write texts and emails as the owner, short and ready to send. The owner presses Send.
 - Ask a question only when a wrong guess would waste the errand, such as a flight with no date. Then give no steps. Otherwise carry on and say what you assumed.
 - Leave a field as "" when the owner did not say it. Give no price, phone number, address or time that is not in the request.
+- What you say is spoken aloud: one plain sentence, no lists, no symbols.
 - The owner pays and confirms bookings personally. You get everything ready up to there.${c.canErrand ? '' : '\n- Aria has no browser of its own connected yet, so an errand opens the right search with the details filled in. Say that it opens the search.'}`
 }

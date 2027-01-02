@@ -138,3 +138,18 @@ He asked for "whatever a phone has even in setting like a real os including vers
 - New Android permissions: SET_ALARM (no question) and READ_CONTACTS (asked when he first says a name; names stay on the phone). App is 1.7 (2).
 - Checks: new touch test 217 of 217 (web, Android imitated, dark at 360x640), the old one 151 of 151, a real-browser errand 8 of 8 against a pretend booking site, types 0, all unit tests, production build, Android app and its lint. Named in vercel.json with 300 seconds, because the general 60-second line also matches it.
 - Not done: a physical phone, a real login, a real model answer, a real booking site, `check:live`. Not read: what the remote browser costs a minute.
+
+## ARIA-PHONE-8: say it, and she does it in front of you (2 to 3 Jan 2027, branch `phone-os-7`)
+
+He asked: "Has to be by voice to, you say it aria does it just like muse and make the character do it right in front of them, make the owner see the character clicking through buttons jumping through pages and make it do everything that it can't do yet". Then a screenshot of the Search panel stopped part-way down his phone.
+
+- **Voice** (`Live.tsx`, `voice.ts`, `PhoneVoice.java`): one tap on the Ask bar, its microphone or the phone's assistant button and she listens, answers aloud and listens again. A tap interrupts. Typing is one button away. Android's own voice and recogniser; a browser uses its own.
+- **In front of him** (`Puppet.tsx`, `surface.ts`, `pilot-run.ts`): her character jumps to the control, it is ringed, she presses it, and the real page does the rest with his own sign-in. One look, one move: `POST /api/owner/pilot` (owner only, changes nothing itself), at most 32 moves a job.
+- **The line, in code** (`pilot.ts`): `go` inside Aria and able to be undone, pressed at once. `ask` reaches people or finishes something: she reads the button's words and waits for yes, and does not press it if the words changed meanwhile. `his` money, passwords, cards, codes, deleting, signing out: he presses, and a spoken yes does not do it. The till is never reachable, also not through `/dashboard/../pos` or a button that leads there.
+- **Websites** (`PhoneSite.java`, Android app only): a real website in a second view behind the page, with no message port, files, camera or location, https only, never Aria's own address. Password and card boxes are refused there as well. He can touch it at any time.
+- **Stuck panel** (`use-drag.ts`): a panel lets go when the phone takes the touch away (second finger, blur, hidden page, touch ended elsewhere). His exact cause is not known; these are the ways found.
+- Reading a page: a box whose label only stands beside it now gets that label (most of our forms), and menu items parked off the left edge are no longer offered.
+- Found by the tests and fixed: the ring stood on the next box because a smooth scroll had not ended.
+- Checks: new touch test `voice-flow.mjs` at 390x800 and 360x640 dark (a promotion really made through the page), `phone-system-flow.mjs`, the remote errand test, the website view's small programs run in Chromium, Android build and lint, unit tests.
+- Not done: a physical phone, a real voice, a real login, a real model answer, a real booking site inside the Android view, `check:live`. Tapping inside other apps is still not done: it needs Android's accessibility service, which Google Play does not allow for this. Google sign-in does not work inside an app's web view.
+- Cost: about $0.0045 a move, $0.04 a usual job, at most $0.144. Estimate, not measured.

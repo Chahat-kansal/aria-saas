@@ -1,5 +1,6 @@
 /** ARIA-PHONE-7 — the remote browser as an errand sees it: read the page as numbered controls, and make one move. Nothing here decides anything. */
 import { FINAL_TEXT, webAddress, type Snapshot } from './guard'
+import { LOOK } from './look'
 
 export interface ErrandPage {
   read(): Promise<Snapshot>
@@ -12,35 +13,6 @@ export interface ErrandPage {
   wait(): Promise<void>
 }
 export interface ErrandBrowser { page: ErrandPage; leave(): Promise<void> }
-
-/** Runs inside the page. Everything that can be pressed or filled in, near where the page is now, with a number on it. */
-/** Kept as text and not as a function: whatever packs this file for the server may add helpers of its own, and those do not exist inside a web page. */
-const LOOK = String.raw`(function look() {
-    const clean = (t, n) => (t ?? '').replace(/\s+/g, ' ').trim().slice(0, n), H = window.innerHeight;
-    document.querySelectorAll('[data-aria-n]').forEach(e => e.removeAttribute('data-aria-n'));
-    const items = [];
-    for (const e of Array.from(document.querySelectorAll('a[href],button,input,select,textarea,[role=button],[role=link],[role=option],[role=combobox],[role=tab],[role=checkbox],[role=radio],[role=menuitem],[role=gridcell]'))) {
-        if (items.length >= 90)
-            break;
-        const r = e.getBoundingClientRect(), i = e;
-        if (r.width < 4 || r.height < 4 || r.bottom < -40 || r.top > H * 1.6 || i.type === 'hidden' || i.disabled || getComputedStyle(e).visibility === 'hidden')
-            continue;
-        const label = i.labels?.[0]?.textContent ?? (e.getAttribute('aria-labelledby') ? document.getElementById(e.getAttribute('aria-labelledby').split(' ')[0])?.textContent : ''), form = e.closest('form');
-        const name = clean([e.getAttribute('aria-label'), label, i.placeholder, i.name, e.id, e.getAttribute('autocomplete')].filter(Boolean).join(' '), 140);
-        const text = clean(e.innerText || (i.type === 'submit' || i.type === 'button' ? i.value : '') || e.getAttribute('aria-label') || e.getAttribute('title'), 160);
-        if (!text && !name)
-            continue;
-        // a link that opens a new window would leave the page being watched
-        if (e.tagName === 'A')
-            e.removeAttribute('target');
-        const n = items.length;
-        e.setAttribute('data-aria-n', String(n));
-        const field = /^(INPUT|TEXTAREA)$/.test(e.tagName) && !/^(submit|button|checkbox|radio|image|reset)$/.test(i.type);
-        items.push({ n, tag: e.tagName.toLowerCase(), type: e.tagName === 'BUTTON' ? e.type : i.type ?? '', text, href: e.tagName === 'A' ? e.href : '', name, value: field && i.type !== 'password' ? clean(i.value, 80) : '', form: form?.action && typeof form.action === 'string' ? form.action : '', search: field && !form?.querySelector('input[type=password],input[autocomplete^=cc-]') && (i.type === 'search' || form?.getAttribute('role') === 'search' || e.getAttribute('role') === 'combobox' || /search|\bq\b|query|destination|where to|suburb|location/i.test(name)) });
-    }
-    const from = Math.max(0, window.scrollY), all = document.body?.innerText ?? '', share = document.documentElement.scrollHeight > 0 ? from / document.documentElement.scrollHeight : 0;
-    return { title: clean(document.title, 160), text: all.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').slice(Math.floor(all.length * share * 0.92), Math.floor(all.length * share * 0.92) + 6500), items };
-})()`
 
 export async function connectErrand(connectUrl: string, allow: (u: string) => boolean = u => !!webAddress(u)): Promise<ErrandBrowser> {
   const puppeteer = (await import('puppeteer-core')).default

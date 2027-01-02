@@ -1,7 +1,8 @@
 /** ARIA-PHONE-7 — the phone's own facts: which Aria OS this is, what changed, and how the figures Android gives are said. Pure. */
-export const OS = { name: 'Aria OS', version: '1.7', date: '2027-01-02' } as const
+export const OS = { name: 'Aria OS', version: '1.8', date: '2027-01-03' } as const
 /** What each version brought. From the run log (docs/aria/RUN-ARIA-PHONE-1.md); add the new one at the top. */
 export const NOTES: { v: string; on: string; what: string[] }[] = [
+  { v: '1.8', on: '3 January 2027', what: ['Talk to Aria and she talks back', 'She does it in front of you: her character goes to the button, presses it, and moves through the pages', 'She can use websites on this phone, in the Android app'] },
   { v: '1.7', on: '2 January 2027', what: ['Do it for me: say it once and Aria sets the alarm, writes the text, adds the event or runs the errand', 'Settings, with everything about this phone in one place', 'Aria can be the assistant your phone opens when you hold the power button'] },
   { v: '1.6', on: '2 January 2027', what: ['My shop, Shelf and Sales in 3D', 'Aria herself on the home screen'] },
   { v: '1.5', on: '2 January 2027', what: ['Depth: the home screen tilts with the phone and pages turn in space'] },

@@ -87,7 +87,7 @@ export const AppWindows = forwardRef<Deck, { who: string; home: RefObject<HTMLEl
     }
     w.__apHold(!(modeNow.current === 'app' && top.current === id && !runs.current.has(id)))
     // the two round buttons float over the page and run off a phone's edge; Ask is on the page's own tab bar and on the home screen (Canopy folds them away too)
-    if (!d.getElementById('ap-in')) { const s = d.createElement('style'); s.id = 'ap-in'; s.textContent = '.aria-fab-talk,.aria-fab-brain,.ask-aria-fab{display:none!important}'; d.head.append(s) }
+    if (!d.getElementById('ap-in')) { const s = d.createElement('style'); s.id = 'ap-in'; s.textContent = '.aria-fab-talk,.aria-fab-brain,.ask-aria-fab,html[data-aria-live] .al-desk{display:none!important}'; d.head.append(s) }
     // the owner app's own "Phone" link means home, not a phone inside the phone
     d.addEventListener('click', e => { const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null; if (a && /^\/owner\/[^/]+\/phone\/?$/.test(a.pathname)) { e.preventDefault(); e.stopPropagation(); api.current!.home() } }, true)
   }

@@ -558,6 +558,17 @@
       "usdPerBusinessPerDayHigh": 0.45,
       "basis": "$0 while inert. When connected: up to 28 moves of ~4,500 input + ~120 output on Haiku 4.5 = at most $0.143 an errand, about $0.07 for a usual 14. High = 3 full errands a day. The remote browser's own price per minute is NOT included (not researched: unknown, not zero).",
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
+    },
+    {
+      "key": "phone_pilot",
+      "label": "ARIA-PHONE-8: a job she does on the phone in front of the owner, one model call a move",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.1,
+      "usdPerBusinessPerDayHigh": 1.1,
+      "basis": "One move = ~4,000 input + ~90 output on Haiku 4.5 = about $0.0045. A usual job is about 8 moves = $0.036; the most is 32 = $0.144. Mid = 3 usual jobs a day, high = 30. Not measured on a real shop yet.",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
     }
   ],
   "nonAiCosts": [

@@ -85,6 +85,8 @@ public class MainActivity extends Activity {
   private androidx.webkit.JavaScriptReplyProxy laterTo;
   private int laterId;
   private String laterName;
+  private PhoneVoice voice;
+  private PhoneSite site;
   private final ExecutorService work = Executors.newSingleThreadExecutor();
 
   @Override protected void onCreate(Bundle b) {
@@ -103,6 +105,8 @@ public class MainActivity extends Activity {
       fitBars();
       return WindowInsetsCompat.CONSUMED;
     });
+    voice = new PhoneVoice(this, words -> web.evaluateJavascript("window.dispatchEvent(new CustomEvent('aria-part',{detail:" + JSONObject.quote(words) + "}))", null));
+    site = new PhoneSite(this, root, web);
     setUpWeb();
     if (Aria.prefs(this).getBoolean("awake", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     assistWaiting = b == null && Intent.ACTION_ASSIST.equals(getIntent().getAction());
@@ -116,7 +120,7 @@ public class MainActivity extends Activity {
     s.setAllowFileAccess(false);
     s.setAllowContentAccess(false);
     s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-    s.setMediaPlaybackRequiresUserGesture(true);
+    s.setMediaPlaybackRequiresUserGesture(false); // her own voice answers without a tap. Only Aria's pages are ever in this view
     CookieManager.getInstance().setAcceptCookie(true);
     WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION))
@@ -135,7 +139,7 @@ public class MainActivity extends Activity {
         final int id = m.optInt("id");
         if ("apps".equals(m.optString("cmd"))) {
           work.execute(() -> { Object r = apps(); runOnUiThread(() -> answer(reply, id, r)); });
-        } else if (!later(m.optString("cmd"), m.optString("arg"), reply, id)) answer(reply, id, handle(m.optString("cmd"), m.opt("arg")));
+        } else if (!later(m.optString("cmd"), m.opt("arg"), reply, id)) answer(reply, id, handle(m.optString("cmd"), m.opt("arg")));
       });
     }
 
@@ -217,7 +221,7 @@ public class MainActivity extends Activity {
       case "link": return link(s);
       case "isHome": return isHome();
       case "setHome": askHome(); return true;
-      case "can": { JSONArray c = new JSONArray(); c.put("panel"); c.put("level"); c.put("system"); if (torchId() != null) c.put("torch"); return c; }
+      case "can": { JSONArray c = new JSONArray(); c.put("panel"); c.put("level"); c.put("system"); c.put("site"); if (voice.canHear()) c.put("voice"); if (torchId() != null) c.put("torch"); return c; }
       case "torchOn": return torch;
       case "torch": return setTorch(!torch);
       case "panel": return panel(s);
@@ -240,6 +244,8 @@ public class MainActivity extends Activity {
         if (Boolean.TRUE.equals(arg)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Aria.prefs(this).edit().putBoolean("awake", Boolean.TRUE.equals(arg)).apply();
         return true;
+      case "hush": voice.hush(); return true;
+      case "hearStop": voice.hearStop(); return true;
       case "clearCache": web.clearCache(true); return true;
       case "watch":
         if (arg instanceof JSONObject) {
@@ -318,7 +324,17 @@ public class MainActivity extends Activity {
   }
 
   /* ── what needs one of Android's own screens first ── */
-  private boolean later(String cmd, String arg, androidx.webkit.JavaScriptReplyProxy reply, int id) {
+  private boolean later(String cmd, Object raw, androidx.webkit.JavaScriptReplyProxy reply, int id) {
+    String arg = raw instanceof String ? (String) raw : "";
+    if (cmd.startsWith("site")) { site.handle(cmd, raw, r -> runOnUiThread(() -> answer(reply, id, r))); return true; }
+    if ("speak".equals(cmd)) { JSONObject o = raw instanceof JSONObject ? (JSONObject) raw : new JSONObject(); voice.speak(o.optString("text"), (float) o.optDouble("rate", 1), ok -> runOnUiThread(() -> answer(reply, id, ok))); return true; }
+    if ("hear".equals(cmd)) {
+      if (PhoneSystem.may(this, "mic")) { voice.hear(t -> answer(reply, id, t == null ? JSONObject.NULL : t)); return true; }
+      settle(JSONObject.NULL);
+      laterTo = reply; laterId = id; laterName = "#hear";
+      requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERM_LATER);
+      return true;
+    }
     if ("listen".equals(cmd)) {
       settle(JSONObject.NULL);
       Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "en-AU").putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, getString(R.string.say));
@@ -434,7 +450,7 @@ public class MainActivity extends Activity {
     boolean ok = results.length > 0;
     for (int r : results) ok &= r == PackageManager.PERMISSION_GRANTED;
     if (code == PERM_SHOOT) { if (ok) shoot(); else done(null); }
-    if (code == PERM_LATER) { if (laterName == null) settle(ok); else { final String who = laterName; final androidx.webkit.JavaScriptReplyProxy to = laterTo; final int id = laterId; laterTo = null; laterName = null; work.execute(() -> { Object r = PhoneSystem.contacts(this, who); runOnUiThread(() -> answer(to, id, r)); }); } }
+    if (code == PERM_LATER) { if (laterName == null) settle(ok); else if ("#hear".equals(laterName)) { final androidx.webkit.JavaScriptReplyProxy to = laterTo; final int id = laterId; laterTo = null; laterName = null; if (ok) voice.hear(t -> answer(to, id, t == null ? JSONObject.NULL : t)); else answer(to, id, JSONObject.NULL); } else { final String who = laterName; final androidx.webkit.JavaScriptReplyProxy to = laterTo; final int id = laterId; laterTo = null; laterName = null; work.execute(() -> { Object r = PhoneSystem.contacts(this, who); runOnUiThread(() -> answer(to, id, r)); }); } }
     if (code == PERM_PAGE && pageAsk != null) { if (ok) pageAsk.grant(pageAsk.getResources()); else pageAsk.deny(); pageAsk = null; }
   }
 
@@ -473,6 +489,7 @@ public class MainActivity extends Activity {
   }
 
   @Override @SuppressWarnings("deprecation") public void onBackPressed() {
+    if (site.back()) return; // one step back on the website first
     if (onPhoneScreen()) {
       // Back shuts whatever is open on the phone screen first. A home screen has nothing behind it.
       web.evaluateJavascript("!!(window.ariaBack&&window.ariaBack())", r -> { if (!"true".equals(r) && !isHome()) moveTaskToBack(true); });
@@ -482,6 +499,6 @@ public class MainActivity extends Activity {
 
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); web.saveState(b); }
   @Override protected void onResume() { super.onResume(); visible = true; web.onResume(); }
-  @Override protected void onPause() { visible = false; web.onPause(); CookieManager.getInstance().flush(); super.onPause(); }
-  @Override protected void onDestroy() { work.shutdownNow(); root.removeView(web); web.destroy(); super.onDestroy(); }
+  @Override protected void onPause() { visible = false; voice.hush(); voice.hearStop(); web.onPause(); CookieManager.getInstance().flush(); super.onPause(); }
+  @Override protected void onDestroy() { voice.end(); site.end(); work.shutdownNow(); root.removeView(web); web.destroy(); super.onDestroy(); }
 }

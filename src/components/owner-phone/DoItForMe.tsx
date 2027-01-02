@@ -5,7 +5,7 @@
  * The newest is at the top, under the box, so the keyboard never covers it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlarmClock, ArrowUp, CalendarPlus, Camera, Check, ExternalLink, Globe, ListChecks, Mail, MapPin, MessageCircle, MessageSquare, Mic, Music, Phone, Search, Settings, SlidersHorizontal, Smartphone, Square, Timer, X } from 'lucide-react'
+import { AlarmClock, ArrowUp, CalendarPlus, Camera, Check, ExternalLink, Globe, ListChecks, Mail, MapPin, MessageCircle, MessageSquare, Mic, Music, Phone, Search, Settings, SlidersHorizontal, Smartphone, Sparkles, Square, Timer, X } from 'lucide-react'
 import AnswerMarkdown from '@/components/ask-aria-ax/AnswerMarkdown'
 import StagedActionCard from '@/components/aria/StagedActionCard'
 import { proposalFrom, type ActionProposal } from '@/lib/aria/action-approval'
@@ -20,7 +20,7 @@ interface Doing { step: Step; state: 'idle' | 'busy' | 'ok' | 'bad'; ran?: Ran; 
 interface Turn { id: number; text: string; say: string; question: string | null; thinking: boolean; failed?: boolean; items: Doing[] }
 export interface Errands { connected: boolean; allowed: boolean; errands: ErrandView[] }
 const I = { size: 18, strokeWidth: 2.2, 'aria-hidden': true } as const
-const ICON: Record<Step['do'], JSX.Element> = { open: <Smartphone {...I} />, call: <Phone {...I} />, text: <MessageSquare {...I} />, email: <Mail {...I} />, alarm: <AlarmClock {...I} />, timer: <Timer {...I} />, event: <CalendarPlus {...I} />, navigate: <MapPin {...I} />, web: <Search {...I} />, play: <Music {...I} />, setting: <Settings {...I} />, switch: <SlidersHorizontal {...I} />, level: <SlidersHorizontal {...I} />, camera: <Camera {...I} />, ask: <MessageCircle {...I} />, job: <ListChecks {...I} />, errand: <Globe {...I} /> }
+const ICON: Record<Step['do'], JSX.Element> = { open: <Smartphone {...I} />, call: <Phone {...I} />, text: <MessageSquare {...I} />, email: <Mail {...I} />, alarm: <AlarmClock {...I} />, timer: <Timer {...I} />, event: <CalendarPlus {...I} />, navigate: <MapPin {...I} />, web: <Search {...I} />, play: <Music {...I} />, setting: <Settings {...I} />, switch: <SlidersHorizontal {...I} />, level: <SlidersHorizontal {...I} />, camera: <Camera {...I} />, ask: <MessageCircle {...I} />, job: <ListChecks {...I} />, show: <Sparkles {...I} />, errand: <Globe {...I} /> }
 /** What was said stays while the phone is open, so closing the panel to look at something does not lose it. Memory only, one shop at a time. */
 let kept: { who: string; turns: Turn[]; talk: string | null } | null = null
 let next = 1
@@ -42,6 +42,8 @@ export function DoItForMe({ businessId, hands, mic, errands, reload, allow, open
         if (!r.ok) { edit(id, k, { state: 'bad', ran: { ok: false, said: String(r.j.error ?? 'Aria could not answer just then.') } }); return }
         if (typeof r.j.conversation_id === 'string') talk.current = r.j.conversation_id
         edit(id, k, { state: 'ok', answer: { text: String(r.j.response || 'That is not in your records.'), conversation: talk.current, proposal: proposalFrom(r.j.action) } })
+      } else if (step.do === 'show' || (step.do === 'errand' && h.current.site)) {
+        h.current.perform(step); edit(id, k, { state: 'ok', ran: { ok: true, said: 'On it, in front of you' } })
       } else if (step.do === 'job') {
         const r = await post('/api/owner/jobs', { ask: step.ask })
         edit(id, k, r.ok ? { state: 'ok', ran: { ok: true, said: 'Aria is on it. You can close the phone' } } : { state: 'bad', ran: { ok: false, said: String(r.j.error ?? 'It did not start.') } })
@@ -75,6 +77,7 @@ export function DoItForMe({ businessId, hands, mic, errands, reload, allow, open
   }, [businessId, carry, put])
 
   const hear = useCallback(() => {
+    if (h.current.talk) { h.current.talk(); return }
     if (ear.current) { ear.current.stop(); return }
     buzz(12); setHearing(true); setText('')
     const e = listen(h.current.system, setText); ear.current = e
@@ -97,7 +100,7 @@ export function DoItForMe({ businessId, hands, mic, errands, reload, allow, open
     const w = words(d.step), e = view(d.errand), go = () => void carry(t.id, k, d.step)
     if (d.errand) return e ? errandCard(e) : <div key={k} className="as-er"><p className="as-now"><span className="ap-spin" />Starting</p></div>
     if (d.answer) return <div key={k} className="as-an"><AnswerMarkdown text={d.answer.text} idPrefix={'do' + t.id + '-' + k} openSrc={src} onToggleSrc={setSrc} />{d.answer.proposal && <StagedActionCard proposal={d.answer.proposal} conversationId={d.answer.conversation} active={t === turns.find(x => x.items.some(y => y.answer?.proposal))} sendTurn={m => void askMore(m)} prefill={setText} />}</div>
-    const er = d.step.do === 'errand' ? d.step : null, off = er && errands && (!errands.connected || !errands.allowed)
+    const er = d.step.do === 'errand' && !hands.site ? d.step : null, off = er && errands && (!errands.connected || !errands.allowed)
     return <div key={k} className="as-it" data-state={d.state}>
       <i className="ap-st">{d.state === 'busy' ? <span className="ap-spin" /> : d.state === 'ok' ? <Check {...I} /> : d.state === 'bad' ? <X {...I} /> : ICON[d.step.do]}</i>
       <span><b>{w.title}</b>{(d.ran?.said || w.sub) && <small role={d.ran ? 'status' : undefined}>{d.ran?.said ?? w.sub}</small>}</span>

@@ -29,9 +29,11 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { PHONE_KEY } from './PhoneHomeBar'
 import { useDrag, type Drag } from './use-drag'
 import { DoItForMe, type Errands } from './DoItForMe'
+import { Live } from './Live'
 import { PhoneSettings } from './PhoneSettings'
 import { findSetting, pageOf, type System } from '@/lib/owner-phone/about'
 import { match, type Hands } from '@/lib/owner-phone/phone-tools'
+import type { Step } from '@/lib/owner-phone/do-it'
 import { usePhoneData } from './use-phone-data'
 
 // An iPhone uses its own system font. Inter (SIL Open Font License 1.1) is for every other phone, and only then is it fetched.
@@ -84,7 +86,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
   const [torch, setTorch] = useState(false)
   const [net, setNet] = useState<{ wifi?: boolean; mobile?: boolean; bluetooth?: boolean }>({})
   const [level, setLevel] = useState({ bright: 50, volume: 50 })
-  const [sys7, setSys7] = useState<System | null>(null), [setPage7, setSetPage] = useState<string | null>(null), [mic, setMic] = useState(false), [errands, setErrands] = useState<Errands | null>(null)
+  const [sys7, setSys7] = useState<System | null>(null), [setPage7, setSetPage] = useState<string | null>(null), [talking7, setTalking] = useState<{ first: Step | null } | null>(null), [errands, setErrands] = useState<Errands | null>(null)
   const [nightOut, setNightOut] = useState(false)
   const dark = saved.theme === 'dark' || (saved.theme === 'auto' && nightOut)
   useEffect(() => { const m = matchMedia('(prefers-color-scheme: dark)'), f = () => setNightOut(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
@@ -206,7 +208,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
   const stepBack = useRef<() => boolean>(() => false)
   stepBack.current = () => {
     if (apps.mode !== 'home') return deck.current?.back() ?? false
-    if (open) setOpen(null); else if (menu) setMenu(null); else if (layer === 'settings' && setPage7) setSetPage(null); else if (layer) shut(); else if (editing) setEditing(false)
+    if (open) setOpen(null); else if (talking7 && !layer) setTalking(null); else if (menu) setMenu(null); else if (layer === 'settings' && setPage7) setSetPage(null); else if (layer) shut(); else if (editing) setEditing(false)
     else if (pages.current && (pages.current.scrollLeft > 4 || pages.current.scrollTop > 4)) pages.current.scrollTo({ left: 0, top: 0, behavior: 'smooth' })
     else return false
     return true
@@ -216,7 +218,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') stepBack.current() }
     w.ariaBack = () => stepBack.current()
     // the phone's own assistant button
-    const assist = () => { if (!isOwner) return; deck.current?.home(); setOpen(null); setMenu(null); setEditing(false); setGlance(false); setMic(true); openPanel7.current('do') }
+    const assist = () => { if (!isOwner) return; deck.current?.home(); setOpen(null); setMenu(null); setEditing(false); setGlance(false); if (layerNow.current) shut(); setTalking({ first: null }) }
     window.addEventListener('aria-home', goHome); window.addEventListener('keydown', k); window.addEventListener('aria-assist', assist)
     return () => { delete w.ariaBack; window.removeEventListener('aria-assist', assist); window.removeEventListener('aria-home', goHome); window.removeEventListener('keydown', k) }
   }, [shut, isOwner])
@@ -284,11 +286,11 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
   const money = (d: OwnerDecision) => (d.amount_cents != null ? dollars(d.amount_cents / 100) : null)
   const cardTile = (key: string, label: string, run: (el?: HTMLElement) => void): Tile => ({ key, label, tone: 'Home', run })
   const face = (n: string, i: number) => <i key={n + i} data-i={i % 4}>{n.trim().charAt(0).toUpperCase()}</i>
-  const talk7 = (listen: boolean) => { setMic(listen); openPanel('do') }
+  const talk7 = () => setTalking({ first: null })
   const toAria = (el: HTMLElement) => openApp({ href: '/owner/' + business.slug + '/aria' }, el)
   const cards: Record<string, { label: string; owner?: boolean; off?: boolean; still?: boolean; view: (wide: boolean) => JSX.Element }> = {
     'w:hello': { label: 'Greeting', still: true, view: () => <Hello hour={now?.getHours() ?? null} name={name} shop={business.name} /> },
-    'w:ask': { label: 'Ask Aria', still: true, view: () => <Ask bar={picture} say={isOwner ? () => talk7(false) : toAria} mic={isOwner ? () => talk7(true) : undefined} scan={isOwner ? el => openApp({ href: '/dashboard/receipt-scan', label: 'Scan a receipt' }, el) : undefined} /> },
+    'w:ask': { label: 'Ask Aria', still: true, view: () => <Ask bar={picture} say={isOwner ? talk7 : toAria} mic={isOwner ? talk7 : undefined} scan={isOwner ? el => openApp({ href: '/dashboard/receipt-scan', label: 'Scan a receipt' }, el) : undefined} /> },
     'w:date': { label: 'Date and weather', still: true, view: () => { const said = (month: 'long' | 'short') => now?.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month }).replace(',', '') ?? ' ', date = said('long').length > 19 ? said('short') : said('long'), h = now?.getHours() ?? null; return <DateRow title={design === 'aqua' && h !== null ? (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + name : '') : date} sub={design === 'aqua' ? date : undefined}><WeatherPill w={weather} place={!!where} open={seeWeather} /></DateRow> } },
     'w:weather': { label: 'Weather', off: !where, view: wide => <Card wide={wide} onHold={hold} t={cardTile('w:weather', 'Weather', seeWeather)}><WeatherFace w={weather} label={where?.label || business.name} /></Card> },
     'w:sales': { label: 'Today', owner: true, view: wide => (wide && picture ? <SalesCard onHold={hold} sales={today && { total: today.sales, count: today.covers }} tile={usual} failed={todayFailed} asOf={asOf} t={cardTile('w:sales', business.name, el => openApp({ href: '/owner/' + business.slug + '/tile', label: 'Today so far' }, el))} /> :
@@ -505,7 +507,8 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
     openAria: n => { const t = match([...dock, ...homeTiles, ...phoneTiles].filter(x => x.app), n) ?? null, l = t ? null : match(library, n); if (!t && !l) return false; then.current = () => { if (t) t.run(); else if (l) openApp({ href: l.href, label: l.label }) }; shut(); return true },
     setting: pg => { const to = pageOf(pg); if (to?.android && isNative() && system) { void native('page', to.android); return } setSetPage(to?.page ?? null); openPanel('settings') },
     dark: on => saveOs(s => ({ ...s, theme: on ? 'dark' : 'light' })), depth: on => { if (on) askForTilt(); saveOs(s => ({ ...s, depth: on })) },
-    camera: () => openApp({ href: CAMERA }), level: setLevelTo,
+    camera: () => openApp({ href: CAMERA }), level: setLevelTo, site: can.includes('site'),
+    perform: s => { then.current = () => setTalking({ first: s }); shut() }, talk: () => { then.current = () => setTalking({ first: null }); shut() },
   }
 
   const flat = look === 'grid' ? order : order.filter(k => k !== 'w:hello')
@@ -514,7 +517,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
   const offCards = CARDS.filter(c => !saved.cards.includes(c) && !cards[c].off && (isOwner || !cards[c].owner)), offApps = [...[...(isOwner ? spaces : []), ...HOME_APPS, ...(picture ? aria : [])].filter(a => allowed(a)).map(tile), ...phoneTiles, ...realTiles].filter(t => arr.hidden.includes(t.key))
 
   return (
-    <div ref={root} className={'ap ' + font.variable} data-design={design} data-theme={saved.theme} data-look={look} data-apps={apps.mode} data-layer={layer ?? undefined} data-locked={glance || undefined} data-editing={editing || undefined} data-depth={saved.depth || undefined} style={{ ['--gap' as string]: fit.gap + 'px' }}>
+    <div ref={root} className={'ap ' + font.variable} data-design={design} data-theme={saved.theme} data-look={look} data-apps={apps.mode} data-layer={layer ?? undefined} data-locked={glance || undefined} data-editing={editing || undefined} data-live={talking7 ? '' : undefined} data-depth={saved.depth || undefined} style={{ ['--gap' as string]: fit.gap + 'px' }}>
       <IconDefs />
       <div className="ap-wp" data-paper={lockPaper} aria-hidden="true">{homePaper && <div className="ap-wp soft" data-paper={homePaper} />}</div>
 
@@ -628,6 +631,12 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
         </section>
       )}
 
+      {talking7 && isOwner && <Live key={talking7.first ? 'job' : 'talk'} businessId={business.id} hands={hands} voice={can.includes('voice')} pages={library} first={talking7.first}
+        frame={() => root.current?.querySelector<HTMLIFrameElement>('.ap-wins:not([data-mode=home]) .ap-win[data-on] iframe') ?? null}
+        openPage={href => { const at = root.current?.querySelector<HTMLIFrameElement>('.ap-wins:not([data-mode=home]) .ap-win[data-on] iframe')?.contentWindow as (Window & { next?: { router?: { push: (h: string) => void } } }) | null | undefined; if (at?.next?.router && /^\/dashboard/.test(at.location.pathname) && /^\/dashboard/.test(href)) at.next.router.push(href); else openApp({ href }) }}
+        icon={n => { const t = match([...dock, ...homeTiles, ...own], n), e = t && apps.mode === 'home' ? root.current?.querySelector<HTMLElement>('[data-k="' + CSS.escape(t.key) + '"] .ap-ic') : null, r = e?.getBoundingClientRect(); return e && r && r.left >= 0 && r.right <= window.innerWidth && r.width > 0 ? e : null }}
+        type={() => { setTalking(null); openPanel('do') }} close={() => setTalking(null)} />}
+
       {layer === 'settings' && (
         <section className="ap-layer sheet" data-panel="settings" role="dialog" tabIndex={-1} aria-label="Settings">
           <PhoneSettings page={setPage7} go={setSetPage} close={shut} isOwner={isOwner} name={name} shop={business.name} build={build} sys={sys7} app={isNative()} system={system} call={native} reread={reread} installed={installed}
@@ -639,7 +648,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
 
       {layer === 'do' && isOwner && (
         <section className="ap-layer sheet" data-panel="do" role="dialog" tabIndex={-1} aria-label="Do it for me">
-          <DoItForMe businessId={business.id} hands={hands} mic={mic} errands={errands} reload={readErrands} allow={() => allowErrands(true)} openJobs={el => openApp({ href: '/owner/' + business.slug + '/jobs', label: 'Aria’s jobs' }, el)} close={shut} />
+          <DoItForMe businessId={business.id} hands={hands} mic={false} errands={errands} reload={readErrands} allow={() => allowErrands(true)} openJobs={el => openApp({ href: '/owner/' + business.slug + '/jobs', label: 'Aria’s jobs' }, el)} close={shut} />
         </section>
       )}
 
@@ -650,7 +659,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
         </section>
       )}
 
-      {herOn && <HomeAria root={home} resting={apps.mode !== 'home' || !!layer || editing || glance || !!open || !!menu} lines={lines} open={k => { const p = toAnswer.find(x => x.key === k); if (p) setOpen(p) }} />}
+      {herOn && <HomeAria root={home} resting={!!talking7 || apps.mode !== 'home' || !!layer || editing || glance || !!open || !!menu} lines={lines} open={k => { const p = toAnswer.find(x => x.key === k); if (p) setOpen(p) }} />}
       <AppWindows ref={deck} who={business.id + (isOwner ? ':owner' : ':member')} home={home} onMode={onMode} onTint={setTopLight} />
 
       {menu && (() => {

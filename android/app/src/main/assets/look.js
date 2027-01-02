@@ -1,0 +1,31 @@
+(function look() {
+    const clean = (t, n) => (t ?? '').replace(/\s+/g, ' ').trim().slice(0, n), H = window.innerHeight;
+    document.querySelectorAll('[data-aria-n]').forEach(e => e.removeAttribute('data-aria-n'));
+    const items = [];
+    for (const e of Array.from(document.querySelectorAll('a[href],button,input,select,textarea,[role=button],[role=link],[role=option],[role=combobox],[role=tab],[role=checkbox],[role=radio],[role=menuitem],[role=gridcell]'))) {
+        if (items.length >= 90)
+            break;
+        const r = e.getBoundingClientRect(), i = e;
+        if (r.width < 4 || r.height < 4 || r.bottom < -40 || r.top > H * 1.6 || r.right <= 1 || r.left > innerWidth * 2 || i.type === 'hidden' || i.disabled || getComputedStyle(e).visibility === 'hidden')
+            continue;
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        // what lies under an open sheet or a banner cannot be pressed, so it is not offered
+        if (cx > 0 && cy > 0 && cx < innerWidth && cy < H) { const over = document.elementFromPoint(cx, cy); if (over && !e.contains(over) && !over.contains(e) && !(i.labels && Array.from(i.labels).some(l => l.contains(over)))) continue; }
+        const label = i.labels?.[0]?.textContent ?? (e.getAttribute('aria-labelledby') ? document.getElementById(e.getAttribute('aria-labelledby').split(' ')[0])?.textContent : ''), form = e.closest('form');
+        // a box whose label only stands beside it: the words just before it are its name
+        let by = ''; if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !label && !e.getAttribute('aria-label')) for (let x = e, k = 0; x && k < 3 && !by; k++, x = x.parentElement) { const b = x.previousElementSibling, t = b && !b.querySelector('input,select,textarea,button') && !/^(INPUT|SELECT|TEXTAREA|BUTTON|SCRIPT|STYLE)$/.test(b.tagName) ? clean(b.textContent, 61) : ''; if (t.length <= 60) by = t; }
+        const name = clean([e.getAttribute('aria-label'), label || by, i.placeholder, i.name, e.id, e.getAttribute('autocomplete')].filter(Boolean).join(' '), 140);
+        const text = clean(e.innerText || (i.type === 'submit' || i.type === 'button' ? i.value : '') || e.getAttribute('aria-label') || e.getAttribute('title'), 160);
+        if (!text && !name)
+            continue;
+        // a link that opens a new window would leave the page being watched
+        if (e.tagName === 'A')
+            e.removeAttribute('target');
+        const n = items.length;
+        e.setAttribute('data-aria-n', String(n));
+        const field = /^(INPUT|TEXTAREA)$/.test(e.tagName) && !/^(submit|button|checkbox|radio|image|reset)$/.test(i.type);
+        items.push({ n, tag: e.tagName.toLowerCase(), type: e.tagName === 'BUTTON' ? e.type : i.type ?? '', text, href: e.tagName === 'A' ? e.href : '', name, value: field && i.type !== 'password' ? clean(i.value, 80) : '', form: form?.action && typeof form.action === 'string' ? form.action : '', search: field && !form?.querySelector('input[type=password],input[autocomplete^=cc-]') && (i.type === 'search' || form?.getAttribute('role') === 'search' || e.getAttribute('role') === 'combobox' || /search|\bq\b|query|destination|where to|suburb|location/i.test(name)) });
+    }
+    const from = Math.max(0, window.scrollY), all = document.body?.innerText ?? '', share = document.documentElement.scrollHeight > 0 ? from / document.documentElement.scrollHeight : 0;
+    return { title: clean(document.title, 160), text: all.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').slice(Math.floor(all.length * share * 0.92), Math.floor(all.length * share * 0.92) + 6500), items };
+})()

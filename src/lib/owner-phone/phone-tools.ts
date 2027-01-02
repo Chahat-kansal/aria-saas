@@ -18,6 +18,12 @@ export interface Hands {
   level: (which: string, v: number) => void
   /** This Android app knows the commands of ARIA-PHONE-7. */
   system: boolean
+  /** This Android app has a website view of its own (ARIA-PHONE-8). */
+  site?: boolean
+  /** She does it in front of him. */
+  perform: (s: Extract<Step, { do: 'show' | 'errand' }>) => void
+  /** Opens the live conversation. */
+  talk?: () => void
 }
 const OLD = { ok: false, said: 'This needs the newer Aria app for Android.', old: true }, WEB = { ok: false, said: 'Only the Aria app for Android can do this.' }
 const go = (u: string) => { if (/^https:/.test(u)) window.open(u, '_blank', 'noopener'); else window.location.href = u }
