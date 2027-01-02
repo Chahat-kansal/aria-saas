@@ -45,6 +45,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'casual_checked'
   // M11P2 — which price, order line or roster week an approved card has changed (lib/decisions/write-claims.ts).
   | 'write_claims'
+  // V14 — each goal's weekly checks, and which goal is a food-cost goal (lib/aria/goals/weekly-run.ts).
+  | 'goal_checks'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 
