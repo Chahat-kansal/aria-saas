@@ -4,6 +4,7 @@
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { allRows } from '@/lib/pos/read-all'
+import { meteoUrl } from '@/lib/weather-address'
 import { geocodeAddress } from '@/lib/aria/signals/geocode'
 import { getRevenueByDay } from '@/lib/aria/revenue-snapshot'
 import { addDaysYmd, businessToday } from '@/lib/date-au'
@@ -18,9 +19,9 @@ export interface Forecast { hours: Record<string, WetHour[]>; rain: Record<strin
 const DAYS_BACK = 91, DAYS_ON = 3
 /** Open-Meteo, as elsewhere in Aria. With OPEN_METEO_API_KEY set it uses their paid address. null = not known just now. */
 export async function readForecast(lat: number, lng: number, tz: string): Promise<Forecast | null> {
-  const key = process.env.OPEN_METEO_API_KEY, q = new URLSearchParams({ latitude: String(lat), longitude: String(lng), hourly: 'precipitation,precipitation_probability', daily: 'precipitation_sum', past_days: String(DAYS_BACK), forecast_days: String(DAYS_ON), timezone: tz, ...(key ? { apikey: key } : {}) })
+  const q = new URLSearchParams({ latitude: String(lat), longitude: String(lng), hourly: 'precipitation,precipitation_probability', daily: 'precipitation_sum', past_days: String(DAYS_BACK), forecast_days: String(DAYS_ON), timezone: tz })
   try {
-    const r = await fetch(`https://${key ? 'customer-' : ''}api.open-meteo.com/v1/forecast?${q}`, { signal: AbortSignal.timeout(6000) })
+    const r = await fetch(meteoUrl(`https://api.open-meteo.com/v1/forecast?${q}`), { signal: AbortSignal.timeout(6000) })
     if (!r.ok) { console.error('[rain] forecast refused:', r.status); return null }
     const j = await r.json() as { hourly?: { time?: string[]; precipitation?: Array<number | null>; precipitation_probability?: Array<number | null> }; daily?: { time?: string[]; precipitation_sum?: Array<number | null> } }
     if (!j.hourly?.time?.length || !j.daily?.time?.length) return null

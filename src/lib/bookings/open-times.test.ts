@@ -6,7 +6,7 @@ vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h
   const free = h.db.tables.pos_tables.filter(t => Number(t.seats) >= Number(p.p_party_size) && !h.db.tables.bookings.some(b => b.table_id === t.id && b.booking_date === p.p_booking_date && b.booking_time === p.p_booking_time))
   if (h.lost || !free.length) return { data: h.empty ? { id: null, booking_token: null } : null, error: null }
   const b = { id: 'new', booking_token: 't', business_id: p.p_business_id, customer_name: p.p_customer_name, party_size: p.p_party_size, booking_date: p.p_booking_date, booking_time: p.p_booking_time, duration_minutes: 60, status: 'confirmed', source: 'public_form', table_id: free[0].id }; h.db.tables.bookings.push(b); return { data: b, error: null } } } }))
-// What the database function does, once the founder has added it (ddl-pack/36).
+// What the database function does (20270102153430_move_bookings_atomic.sql).
 vi.mock('./move-in-one', () => ({ moveInOne: async (_b: string, ms: Array<{ booking_id: string; to: string }>, bk: Record<string, unknown> | null) => {
   if (!h.fn) return { state: 'no_function' }
   if (h.lost) return { state: 'changed' }

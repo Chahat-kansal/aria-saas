@@ -1,3 +1,4 @@
+import { meteoUrl } from '@/lib/weather-address'
 import { isOvernight, spanAt, type HoursRow } from '@/lib/trading-hours'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { addDaysYmd, formatLocalHour, toAESTStart } from '@/lib/date-au'
@@ -190,7 +191,7 @@ export class LabourOptimisationAgent extends BaseAgent {
       let hourlyWeatherCodes: Array<number | null> = [], weatherFrom = ''
       if (biz.latitude != null && biz.longitude != null) {
         try {
-          const weatherRes = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + biz.latitude + '&longitude=' + biz.longitude + '&hourly=weathercode&timezone=' + encodeURIComponent(tz) + '&forecast_days=16')
+          const weatherRes = await fetch(meteoUrl('https://api.open-meteo.com/v1/forecast?latitude=' + biz.latitude + '&longitude=' + biz.longitude + '&hourly=weathercode&timezone=' + encodeURIComponent(tz) + '&forecast_days=16'))
           if (weatherRes.ok) {
             const w = await weatherRes.json() as { hourly?: { weathercode?: Array<number | null>; time?: string[] } }
             hourlyWeatherCodes = w.hourly?.weathercode ?? []

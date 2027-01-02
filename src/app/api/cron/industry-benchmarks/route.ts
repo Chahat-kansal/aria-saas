@@ -6,10 +6,12 @@ import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { shopsSharing } from '@/lib/aria/similar/peers'
 
 // I10 BENCHMARK — weekly cross-business aggregation. Privacy-safe: a benchmark row is emitted ONLY
 // when >= 5 distinct businesses in an industry have sales in the period (the privacy floor). Stores
 // percentiles + mean only — never an individual business's raw figure or identity.
+// Only shops whose owner said yes to sharing (Dashboard > You and shops like yours) are in it: founder, 3 Jan 2027.
 const PRIVACY_FLOOR = 5
 
 // nearest-rank percentile over a sorted ascending numeric array
@@ -42,8 +44,10 @@ export async function GET(req: Request) {
     .select('id, industry')
     .not('industry', 'is', null)
 
+  const said = await shopsSharing()
   const byIndustry = new Map<string, string[]>()
   for (const b of (bizRows ?? []) as Array<{ id: string; industry: string }>) {
+    if (!said.has(b.id)) continue
     if (!byIndustry.has(b.industry)) byIndustry.set(b.industry, [])
     byIndustry.get(b.industry)!.push(b.id)
   }

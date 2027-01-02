@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { meteoUrl } from '@/lib/weather-address'
 import { allRows } from '@/lib/pos/read-all'
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
@@ -62,7 +63,7 @@ async function fetchAURssHeadlines(): Promise<string[]> {
 async function fetchWeatherSummary(lat: number, lng: number): Promise<string> {
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&daily=weathercode,temperature_2m_max,precipitation_sum&timezone=auto&forecast_days=2`
-    const res = await fetch(url, { signal: AbortSignal.timeout(4_000) })
+    const res = await fetch(meteoUrl(url), { signal: AbortSignal.timeout(4_000) })
     if (!res.ok) return ''
     const d = await res.json() as { daily?: { weathercode?: number[]; temperature_2m_max?: number[]; precipitation_sum?: number[] } }
     const code = d.daily?.weathercode?.[1]

@@ -67,3 +67,20 @@ Four groups at one time: with moving and booking as two steps, one table went ou
 **36 is NOT applied.** It needs the founder's yes. Until then "Make room by itself" refuses to switch on and says so, and a person's press works the older way (steps 1 to 5, 9, 10 and 13 passed without the function too).
 
 Went live without the call to 36: the schema rail refuses code for a function that is not in the live database, and it is right to. `src/lib/bookings/move-in-one.ts` says "not there" until then; the version that calls it is `ddl-pack/36_move-in-one.ts.txt`. To finish: apply 36, add it to `scripts/db-shape/functions.json`, swap that file in.
+
+# BEAT-THEM-3 (3 Jan 2027) — the founder: "yes fix everything build everything prove everything"
+
+| what | how |
+|---|---|
+| Making room by itself can be turned on | `move_bookings_atomic` applied to the live database (20270102153430), the founder's yes. Called from `src/lib/bookings/move-in-one.ts`. Still off in every shop until its owner turns it on. |
+| The rain plan changes orders made on the order page | `pos_purchase_order_lines`: by the item, or whole cases with one always left. A case of unknown size is left alone. |
+| Weekly group figures ask first | `cron/industry-benchmarks` holds only shops whose owner pressed "Share and compare". It held 0 rows before. |
+| A paid weather key | With `OPEN_METEO_API_KEY` every forecast uses the paid address (`src/lib/weather-address.ts`). Without it nothing changes. Address lookup is not changed: a paid address for it could not be confirmed. |
+| The staff app's Markdown tile | It opened the expiring list; the markdown screen was only behind Production. Found by the walk-through. |
+| The reports check on the live site | `tests/e2e/05-reports.spec.ts` matched two headings ("Reports", "All reports"). The page was right. |
+
+**Proven on the live database**, rolled back, nothing left behind: refused when full; a clash refused and nobody moved; the large table freed and booked from the booking page, website chat, phone and by staff; no table twice; an old plan refused; another shop refused. `anon` and signed-in users cannot call the function.
+
+The slowdown of 3 Jan, 1:55 to 2:16 am: the test suites on GitHub visit the live site on every push to `main`, and several overlapped. OWNER-ONLY made them take turns. The database has 224 MB of shared memory and 60 connections.
+
+Not done: joining two tables for one party (a booking holds one table: needs a database change and its own yes) · Canopy and phone screens · weather and events in the markdown.
