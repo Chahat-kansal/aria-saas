@@ -9,7 +9,7 @@ import { waitUntil } from '@vercel/functions'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { limit } from '@/lib/rate-limit'
 import { parseGoalJobs } from '@/lib/aria/goals/goal-jobs'
@@ -50,7 +50,9 @@ async function merged(bid: string, goalId: string, batch: string) {
 
 async function _GET(req: Request, ctx: Ctx, { businessId: bid }: BusinessContext) {
   const { id } = await ctx.params
-  const batch = new URL(req.url).searchParams.get('report')
+  const q = validateQuery(req, z.object({ report: z.string().max(60).optional() }).passthrough())
+  if ('error' in q) return q.error
+  const batch = q.params.get('report')
   if (batch) {
     try { const report = await merged(bid, id, batch); return report ? NextResponse.json({ report }) : NextResponse.json({ error: 'Not found' }, { status: 404 }) } catch (e) {
       console.error('[goal/jobs] report not put together:', (e as Error).message); return NextResponse.json({ error: 'This report could not be put together just now. Try again.' }, { status: 500 })

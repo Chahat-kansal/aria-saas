@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useRef, useState } from 'react'
+import { CatchInput } from '@/components/catch'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { readChecklist } from '@/lib/aria/skills/checklist-read'
 import { WHEN_WORDS, type ListWhen } from '@/lib/staff/job-lists'
@@ -19,7 +20,7 @@ export default function Page() {
     if (r?.ok && j) done(j); else setNote({ bad: true, says: typeof j?.error === 'string' ? j.error : 'No connection. Nothing was saved.' })
     setBusy(null)
   }
-  const read = (file: File | undefined) => { if (!file) return; const f = new FormData(); f.set('file', file); void send('photo', () => fetch('/api/aria/checklist', { method: 'POST', body: f }), j => show(j as never)) }
+  const read = (file: File | undefined) => { if (!file) return; const f = new FormData(); f.set('file', file); void send('photo', () => saveFetch('/api/aria/checklist', { method: 'POST', inline: true, body: f }), j => show(j as never)) }
   const save = (to: 'aria' | 'staff') => void send(to, () => saveFetch('/api/aria/checklist', { method: 'PUT', inline: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, steps: (steps ?? '').split('\n'), to, when: when || null }) }), j => setNote({ bad: false, says: to === 'aria' ? `Saved. Type /${String(j.slash)} in Ask Aria and she follows these steps.` : 'Saved. It shows on their next shift in the staff app.' }))
   const list = (steps ?? '').split('\n').filter(s => s.trim()).length
   return (
@@ -32,7 +33,7 @@ export default function Page() {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
           <button style={{ ...go, opacity: raw.trim() ? 1 : .5 }} disabled={!raw.trim() || !!busy} onClick={() => show(readChecklist(raw))}>Turn it into steps</button>
           <button style={btn} disabled={!!busy} onClick={() => photo.current?.click()}>{busy === 'photo' ? 'Reading the photo…' : 'Use a photo'}</button>
-          <input ref={photo} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Photo of a checklist" hidden onChange={e => { read(e.target.files?.[0]); e.target.value = '' }} />
+          <CatchInput ref={photo} label="Photo of a checklist" busy={busy === 'photo'} accept="image/jpeg,image/png,image/webp" aria-label="Photo of a checklist" hidden onChange={e => { read(e.target.files?.[0]); e.target.value = '' }} />
         </div>
         <p style={{ margin: '10px 0 0', fontSize: 14, lineHeight: 1.5, color: soft }}>Reading a photo uses a little of today’s AI limit. Pasting is free.</p>
       </> : <>

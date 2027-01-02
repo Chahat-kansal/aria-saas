@@ -84,7 +84,7 @@ describe('every stock alert honours it', () => {
     'src/lib/aria/evals/': 'test data',
     'src/app/api/pos/products/quick-create/route.ts': 'creates a product',
     'src/lib/aria/feature-schema.ts': 'column documentation', 'src/lib/aria/schema-registry.ts': 'column documentation',
-    'src/lib/aria/ask/strategies/main.ts': 'prompt text over an already filtered list', 'src/lib/aria/ask/action-planner.ts': 'names an action', 'src/lib/aria/ask/action-executor.ts': 'writes a threshold the owner asked for',
+    'src/lib/aria/ask/strategies/main.ts': 'prompt text over an already filtered list', 'src/lib/aria/ask/action-planner.ts': 'names an action', 'src/lib/aria/ledger/after-yes-load.ts': 'names an action that was done', 'src/lib/aria/ask/action-executor.ts': 'writes a threshold the owner asked for',
     'src/lib/aria/ask/files.ts': 'full stock export', 'src/lib/aria/business-data.ts': 'loads raw rows, decides nothing', 'src/lib/artifacts/mini-app/decision-facts.ts': 'figures for a tool the owner opened',
     'src/app/api/aria/grn-assist/route.ts': 'a delivery being received', 'src/app/api/pos/inventory/reorder/route.ts': 'writes a par the owner typed', 'src/app/api/pos/inventory/route.ts': 'lists outlet stock',
     'src/lib/inventory/uom.ts': 'unit conversion', 'src/lib/products/': 'types', 'src/lib/inventory/buying.ts': 'reads par rows, already filtered', 'src/lib/inventory/reports.ts': 'reads par rows, already filtered',

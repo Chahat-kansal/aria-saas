@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { noted } from '@/lib/db/saved'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { runPreparedDraft } from '@/app/api/cron/standing-jobs-scan/prepared-draft'
 import { runRoleSkill } from '@/app/api/cron/standing-jobs-scan/role-skill'
@@ -10,10 +11,10 @@ export async function startStanding(job: StandingJob, now: Date): Promise<void> 
   const nowIso = now.toISOString()
   // Reset to queued + bump last_run_at up front, so a scan re-run this same hour (Vercel
   // retries, dispatcher re-invocation) never double-fires the same job twice in one day.
-  await supabaseAdmin.from('aria_user_tasks').update({
+  noted(await supabaseAdmin.from('aria_user_tasks').update({
     status: 'queued', last_run_at: nowIso, updated_at: nowIso,
     steps: [{ label: 'Queued', state: 'pending' }], progress_step: 0,
-  }).eq('id', job.id)
+  }).eq('id', job.id), 'standing job marked as started')
   await recordEvent({ business_id: job.business_id as string, entity_type: 'job', entity_id: job.id as string, event_type: 'job_created', actor: 'cron' })
 
   // PARITY-12 P2 — a PREPARED-NOT-SENT draft ("every Monday draft the supplier order") runs the real

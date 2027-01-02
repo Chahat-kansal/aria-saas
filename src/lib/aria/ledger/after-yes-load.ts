@@ -46,7 +46,7 @@ export function yesesFrom(p: { decisions: Row[]; agents: Row[]; asks: Row[] }, d
 export async function readAfterYes(businessId: string, now = new Date()): Promise<{ lines: Line[]; more: number; today: string }> {
   const tz = await resolveBusinessTimezone(businessId), today = businessToday(tz, now), since = toAESTStart(addDaysYmd(today, -BACK), tz), dayOf = (iso: string) => toAESTWallClock(iso, tz).toISOString().slice(0, 10)
   const [d, a, k] = await Promise.all([
-    supabaseAdmin.from('aria_autopilot_actions').select('id, title, kind, action_type, category, status, action_data, created_at, approved_at, executed_at, resolved_at').eq('business_id', businessId).in('status', ['approved', 'executed']).gte('created_at', since).order('created_at', { ascending: false }).limit(200),
+    supabaseAdmin.from('aria_autopilot_actions').select('id, title, kind, action_type, category, status, action_data, created_at, approved_at, executed_at, resolved_at').eq('business_id', businessId).in('status', ['approved', 'executed']).gte('created_at', since).order('created_at', { ascending: false }).limit(100),
     supabaseAdmin.from('agent_decisions').select('id, agent_type, decision_data, created_at, reviewed_at, executed_at').eq('business_id', businessId).eq('status', 'approved').gte('created_at', since).order('created_at', { ascending: false }).limit(100),
     supabaseAdmin.from('aria_action_log').select('id, action_type, entity_type, entity_ids, before_state, after_state, executed_at, rolled_back_at').eq('business_id', businessId).eq('triggered_by', 'ask_aria').gte('executed_at', since).order('executed_at', { ascending: false }).limit(100),
   ])

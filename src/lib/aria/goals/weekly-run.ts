@@ -90,7 +90,7 @@ export async function checkGoals(businessId: string, now = new Date()): Promise<
 async function raiseOne(businessId: string, done: Array<{ g: WeekGoal; c: Check; food: FoodCost | null }>, today: string, tz: string, now: Date): Promise<string | null> {
   const behind = done.filter(d => d.c.behind)
   if (!behind.length) return null
-  const { data, error } = await supabaseAdmin.from('aria_autopilot_actions').select('status, action_data, created_at').eq('business_id', businessId).eq('kind', KIND).gte('created_at', new Date(now.getTime() - 365 * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(200)
+  const { data, error } = await supabaseAdmin.from('aria_autopilot_actions').select('status, action_data, created_at').eq('business_id', businessId).eq('kind', KIND).gte('created_at', new Date(now.getTime() - 365 * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(60)
   if (error) throw new Error('earlier suggestions not read: ' + error.message)
   const past = (data ?? []) as Array<{ status: string; action_data: { key?: string; goal_id?: string } | null; created_at: string }>, age = (r: { created_at: string }) => (now.getTime() - Date.parse(r.created_at)) / 86_400_000
   if (past.some(r => age(r) < 6.5)) return null

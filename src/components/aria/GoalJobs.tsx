@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useReader } from '@/lib/query/use-read'
 import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
 import type { Merged } from '@/lib/aria/works/merged-report'
 
@@ -25,14 +26,14 @@ export default function GoalJobs({ goalId }: { goalId: string }) {
     if (r?.ok) setJobs(j?.jobs ?? []); else setNote(j?.error ?? 'This goal’s jobs could not be read.')
   }, [url])
   useEffect(() => { void load() }, [load])
+  const read = useReader()
   const running = !!jobs?.some(live)
   const [report, setReport] = useState<(Merged & { batch: string }) | null>(null)
   const batches = [...new Set((jobs ?? []).flatMap(j => (j.batch ? [j.batch] : [])))].map(b => ({ b, jobs: jobs!.filter(j => j.batch === b) })).filter(x => x.jobs.length > 1 && !x.jobs.some(live))
   const open = async (b: string) => {
     if (report?.batch === b) { setReport(null); return }
     setNote(null)
-    const r = await fetch(url + '?report=' + encodeURIComponent(b)).catch(() => null), j = await r?.json().catch(() => null) as { report?: Merged; error?: string } | null
-    if (r?.ok && j?.report) setReport({ ...j.report, batch: b }); else setNote(j?.error ?? 'No connection. The report could not be opened.')
+    try { setReport({ ...(await read<{ report: Merged }>(url + '?report=' + encodeURIComponent(b), { fresh: true })).report, batch: b }) } catch (e) { setNote((e as Error).message || 'The report could not be opened. Try again.') }
   }
   useEffect(() => { if (!running) return; const t = setInterval(() => void load(), 5000); return () => clearInterval(t) }, [running, load])
   const start = async () => {
