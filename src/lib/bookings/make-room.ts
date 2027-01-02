@@ -64,6 +64,32 @@ export async function look(bid: string, date: string, want: RoomWant, now = new 
 }
 
 type Step = Pick<Move, 'booking_id' | 'from' | 'to'>
+/** What confirm_booking_atomic is given, for the booking the room is made for. */
+export type Booking = Record<string, string | number | null>
+export type Moved = { state: 'done'; booking: Record<string, unknown> | null } | { state: 'changed' } | { state: 'no_function' }
+/**
+ * Moves, and the booking they are for, in one database step: all or none, with the tables locked. 'no_function' = the founder has not added it yet
+ * (docs/aria/ddl-pack/36): a person's press then goes the older way below, and nothing moves by itself.
+ */
+export async function moveInOne(bid: string, moves: Step[], book: Booking | null = null): Promise<Moved> {
+  const { data, error } = await supabaseAdmin.rpc('move_bookings_atomic' as never, { p_business_id: bid, p_moves: moves.map(({ booking_id, from, to }) => ({ booking_id, from, to })), p_book: book } as never)
+  if (!error) return { state: 'done', booking: book ? data as unknown as Record<string, unknown> : null }
+  if (error.code === 'PGRST202' || error.code === '42883') return { state: 'no_function' }
+  if (error.code === 'P0001' || error.code === '40P01') return { state: 'changed' }
+  throw new Error('bookings not moved: ' + error.message)
+}
+export const canMoveInOne = async (bid: string): Promise<boolean> => (await moveInOne(bid, [])).state === 'done'
+const note = async (bid: string, date: string, today: string, steps: Step[], entry: Pick<MoveEntry, 'why' | 'label'>, now: Date): Promise<string> => {
+  const e: MoveEntry = { id: randomUUID(), at: now.toISOString(), ...entry, date, moves: steps.map(({ booking_id, from, to }) => ({ booking_id, from, to })), undone_at: null }
+  await changeMoves(bid, d => { const t = tidyMoves(d, today); return { doc: { ...t, log: [...t.log, e] } } }); return e.id
+}
+/** Makes the room and takes the booking together. Only where the database can do both at once. */
+export async function moveAndBook(bid: string, date: string, today: string, moves: Step[], book: Booking, label: string, now = new Date()): Promise<Moved> {
+  const r = await moveInOne(bid, moves, book)
+  // The booking is real from here: a note that is not written only means the move cannot be put back with one press.
+  if (r.state === 'done') await note(bid, date, today, moves, { why: 'room', label }, now).catch((e: Error) => console.error('[make-room] move not noted:', e.message))
+  return r
+}
 async function shift(bid: string, s: Step): Promise<boolean> {
   const { data, error } = await supabaseAdmin.from('bookings').update({ table_id: s.to, updated_at: new Date().toISOString() }).eq('id', s.booking_id).eq('business_id', bid).eq('table_id', s.from).neq('status', 'cancelled').select('id').maybeSingle()
   if (error) throw new Error('table not changed: ' + error.message)
@@ -79,12 +105,13 @@ const doubled = (f: Floor, ids: string[]) => f.bookings.some(a => ids.includes(a
 export async function carryOut(bid: string, date: string, steps: Step[], entry: Pick<MoveEntry, 'why' | 'label'>, now = new Date()): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const CHANGED = 'The bookings changed just now, so nothing was moved. Look again.', done: Step[] = []
   try {
+    const one = await moveInOne(bid, steps)
+    if (one.state === 'changed') return { ok: false, error: CHANGED }
+    if (one.state === 'done') return { ok: true, id: await note(bid, date, businessToday('Pacific/Honolulu', now), steps, entry, now) }
     for (const s of steps) { if (!(await shift(bid, s))) { await putBack(bid, done); return { ok: false, error: CHANGED } } done.push(s) }
     const after = await loadFloor(bid, date, now)
     if (!after || doubled(after, steps.map(s => s.booking_id))) { await putBack(bid, done); return { ok: false, error: CHANGED } }
-    const e: MoveEntry = { id: randomUUID(), at: now.toISOString(), ...entry, date, moves: steps.map(({ booking_id, from, to }) => ({ booking_id, from, to })), undone_at: null }
-    await changeMoves(bid, d => { const t = tidyMoves(d, after.today); return { doc: { ...t, log: [...t.log, e] } } })
-    return { ok: true, id: e.id }
+    return { ok: true, id: await note(bid, date, after.today, steps, entry, now) }
   } catch (e) { console.error('[make-room] stopped:', (e as Error).message); await putBack(bid, done); return { ok: false, error: 'The tables could not be changed just now. Nothing was moved.' } }
 }
 
@@ -105,8 +132,9 @@ export async function undoMoves(bid: string, id: string, now = new Date()): Prom
   const back = new Map(still.map(m => [m.booking_id, m.from])), then = f.bookings.map(b => ({ ...b, table_id: back.get(b.id) ?? b.table_id }))
   const taken = then.find(b => !ids.includes(b.id) && then.some(a => ids.includes(a.id) && a.table_id === b.table_id && clashes(a, b, f.buffer)))
   if (taken) return { ok: false, error: `${taken.name} now has one of those tables. Move or cancel that booking first.` }
-  const done: Step[] = []
-  for (const m of [...still].reverse()) { const s = { booking_id: m.booking_id, from: m.to, to: m.from }; if (!(await shift(bid, s))) { await putBack(bid, done); return { ok: false, error: 'The bookings changed just now, so nothing was put back.' } } done.push(s) }
+  const done: Step[] = [], one = await moveInOne(bid, [...still].reverse().map(m => ({ booking_id: m.booking_id, from: m.to, to: m.from })))
+  if (one.state === 'changed') return { ok: false, error: 'The bookings changed just now, so nothing was put back.' }
+  if (one.state === 'no_function') for (const m of [...still].reverse()) { const s = { booking_id: m.booking_id, from: m.to, to: m.from }; if (!(await shift(bid, s))) { await putBack(bid, done); return { ok: false, error: 'The bookings changed just now, so nothing was put back.' } } done.push(s) }
   await changeMoves(bid, d => ({ doc: { ...d, log: d.log.map(x => (x.id === id ? { ...x, undone_at: now.toISOString() } : x)) } }))
   return { ok: true }
 }

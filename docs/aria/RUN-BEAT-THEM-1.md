@@ -61,3 +61,7 @@ Found by it and fixed:
 - The rain card counted `staff_shifts` only, so a roster saved the usual way showed as nobody rostered.
 
 Still not proven: a real forecast (the address cannot be reached from here), row security (the test database had none; these routes check the shop themselves), the staff stock app's own button, and a real shop's trading.
+
+## The race, and the one database step
+Four groups at one time: with moving and booking as two steps, one table went out twice in 1 of 8 rounds. `ddl-pack/36_move_bookings_atomic.sql` does both in one step with the tables locked. With it: 30 rounds, 120 tries, 30 guests told "booked", 30 bookings saved, no table twice.
+**36 is NOT applied.** It needs the founder's yes. Until then "Make room by itself" refuses to switch on and says so, and a person's press works the older way (steps 1 to 5, 9, 10 and 13 passed without the function too).

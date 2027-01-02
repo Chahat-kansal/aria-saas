@@ -3,8 +3,8 @@
  * guests herself: a shop whose guests pick their own table or area never has its bookings moved for them. Server only.
  */
 import { dayAvailability, toMin, type DayAvailability } from '@/lib/booking/availability'
-import { loadFloor, makeRoom, look, type Floor } from './make-room'
-import { planRoom } from './make-room-rules'
+import { loadFloor, look, type Floor } from './make-room'
+import { planRoom, type Move } from './make-room-rules'
 import { loadMoves } from './table-moves'
 
 /** Nobody is moved by itself this close to their time: their table may already be laid. */
@@ -22,12 +22,9 @@ export async function openTimes(o: Ask): Promise<DayAvailability> {
     return { ...day, times: day.times.map(t => (t.available || !planRoom({ party: o.partySize, start: toMin(t.time)!, duration: day.duration }, f.tables, f.bookings, f.buffer) ? t : { ...t, available: true })) }
   } catch (e) { console.error('[open-times] only the free tables are offered:', (e as Error).message); return day }
 }
-/** Just before a booking is taken: frees a table if that is what it needs. The id undoes it if the booking then fails. */
-export async function roomFor(bid: string, date: string, time: string, party: number, duration: number, now = new Date()): Promise<{ ok: true; move_id: string | null } | { ok: false }> {
-  const want = { party, start: toMin(time)!, duration }, r = await look(bid, date, want, now, asAuto)
-  if (r.state === 'free') return { ok: true, move_id: null }
-  if (r.state !== 'moves') return { ok: false }
-  const m = await makeRoom(bid, date, want, r.plan.key, partyWords(party), now, asAuto)
-  return m.ok ? { ok: true, move_id: m.id } : { ok: false }
+/** Just before a booking is taken: the moves it needs, if it needs any. Null = a table is free as it is, or none can be made free. */
+export async function roomNeeded(bid: string, date: string, time: string, party: number, duration: number, now = new Date()): Promise<{ moves: Move[]; today: string } | null> {
+  const r = await look(bid, date, { party, start: toMin(time)!, duration }, now, asAuto)
+  return r.state === 'moves' ? { moves: r.plan.moves, today: r.floor.today } : null
 }
 export const partyWords = (n: number) => (n === 1 ? 'one guest' : `a party of ${n}`)

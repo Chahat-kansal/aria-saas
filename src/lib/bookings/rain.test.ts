@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { schemaDb, type SchemaDb } from '@/lib/testing/schema-db'
 const h = vi.hoisted(() => ({ db: null as unknown as SchemaDb, sold: [] as Array<{ date: string; revenue: number }> }))
-vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t) } }))
+vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t), rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'none' } }) } }))
 vi.mock('@/lib/aria/revenue-snapshot', () => ({ getRevenueByDay: async () => h.sold }))
 vi.mock('@/lib/aria/signals/geocode', () => ({ geocodeAddress: async () => null }))
 vi.mock('@/lib/staff/shift-requests-store', () => ({ loadPicture: async () => ({ days: { shifts: [{ staff_member_id: 'a', start_time: '2027-01-08T12:00:00', end_time: '2027-01-08T20:00:00', break_minutes: 30 }, { staff_member_id: 'b', start_time: '2027-01-08T18:00:00', end_time: '2027-01-09T01:00:00', break_minutes: 0 }, { staff_member_id: 'c', start_time: '2027-01-08T12:00:00', end_time: '2027-01-08T20:00:00', absent: {} }] } }), reprice: async () => null, totalsFor: () => () => ({}) }))

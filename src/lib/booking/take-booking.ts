@@ -7,8 +7,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendConfirmationEmail } from '@/lib/booking/guest-email'
 import { askFor, depositFor, type Asked } from '@/lib/bookings/deposit-pay'
 import { endHolds } from '@/lib/bookings/deposit-store'
-import { openTimes, roomFor } from '@/lib/bookings/open-times'
-import { undoMoves } from '@/lib/bookings/make-room'
+import { makesRoomByItself, openTimes, partyWords, roomNeeded } from '@/lib/bookings/open-times'
+import { moveAndBook, type Booking } from '@/lib/bookings/make-room'
 import { addExtraToBooking } from '@/lib/booking/booking-extra-store'
 import { rememberPlaced } from '@/lib/bookings/table-moves'
 
@@ -47,16 +47,16 @@ export async function takeBooking(w: Wanted, source: 'public_form' | 'website' |
   const deposit = await depositFor(w.business_id, party, (biz as { name: string }).name)
   if (deposit && Math.round(Number(w.deposit_cents)) !== deposit.cents) return no('This booking needs a deposit. Please read the terms below, then confirm again. If you do not see them, reload the page.', 409, deposit)
 
-  // BEAT-THEM-2 — a time that is open only because others can move: they move now, after everything else about the booking is right.
-  const room = day.hasTables && day.mode === 'auto' && !w.table_id && !w.seating_area ? await roomFor(w.business_id, String(w.booking_date), time, party, day.duration).catch((e: Error) => { console.error('[take-booking] no room made:', e.message); return { ok: false as const } }) : null
-  const moved = room?.ok ? room.move_id : null
-  const back = async () => { if (moved) await undoMoves(w.business_id, moved).then(r => { if (!r.ok) console.error('[take-booking] moved guests not put back:', moved, r.error) }, (e: Error) => console.error('[take-booking] moved guests not put back:', moved, e.message)) }
+  // BEAT-THEM-2 — a time that is open only because others can move: the moves and the booking are one database step, so nobody is moved for nothing
+  // and no table is given twice. Looked at after everything else about the booking is right.
+  const room = day.hasTables && day.mode === 'auto' && !w.table_id && !w.seating_area && await makesRoomByItself(w.business_id).catch(() => false)
+    ? await roomNeeded(w.business_id, String(w.booking_date), time, party, day.duration).catch((e: Error) => { console.error('[take-booking] no room looked for:', e.message); return null }) : null
 
   // FLOOR-1 — atomic table assignment + insert in one Postgres function (same discipline as the
   // sale-path atomics: row-locks candidate tables FOR UPDATE SKIP LOCKED so two concurrent
   // confirms for the last fitting table can't both win it). Businesses with zero pos_tables rows
   // configured get byte-identical behaviour to before this migration — see the function body.
-  const { data: rpcData, error: rpcError } = await supabaseAdmin.rpc('confirm_booking_atomic', {
+  const wanted = {
     p_business_id: w.business_id,
     p_service_id: w.service_id || null,
     p_customer_name: w.customer_name,
@@ -70,12 +70,13 @@ export async function takeBooking(w: Wanted, source: 'public_form' | 'website' |
     p_source: source,
     p_table_id: w.table_id || null,
     p_seating_area: w.seating_area || null,
-  } as never)
-  if (rpcError) { await back(); return no(rpcError.message, 500) }
+  }
+  const moved = room ? await moveAndBook(w.business_id, String(w.booking_date), room.today, room.moves, wanted as Booking, partyWords(party)).catch((e: Error) => { console.error('[take-booking] not moved and booked:', e.message); return { state: 'changed' as const } }) : null
+  const { data: rpcData, error: rpcError } = moved?.state === 'done' ? { data: moved.booking, error: null } : await supabaseAdmin.rpc('confirm_booking_atomic', wanted as never)
+  if (rpcError) return no(rpcError.message, 500)
   // BEAT-THEM-2 — "no table left" comes back from the database as a booking with every field empty, not as nothing. Read as a booking, it told the guest
   // they were confirmed when nothing was saved.
   const taken = !(rpcData as { id?: string | null } | null)?.id
-  if (taken) await back()
   if (taken) return no('That time was just taken — please choose another slot.', 409)
   const data = rpcData as unknown as Record<string, unknown>
 

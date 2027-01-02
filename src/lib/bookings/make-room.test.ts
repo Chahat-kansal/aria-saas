@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { schemaDb, type SchemaDb } from '@/lib/testing/schema-db'
 const h = vi.hoisted(() => ({ db: null as unknown as SchemaDb, rpc: null as unknown as (p: Record<string, unknown>) => unknown }))
-vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t), rpc: async (_f: string, p: Record<string, unknown>) => ({ data: h.rpc(p), error: null }) } }))
+vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t), rpc: async (f: string, p: Record<string, unknown>) => (f === "move_bookings_atomic" ? { data: null, error: { code: "PGRST202", message: "none" } } : { data: h.rpc(p), error: null }) } }))
 import { bookAfter, look, makeRoom, recentMoves, undoMoves } from './make-room'
 import { planRoom, type RoomBooking, type RoomTable } from './make-room-rules'
 

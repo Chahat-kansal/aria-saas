@@ -8,7 +8,7 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { toE164AU } from '@/lib/phone'
 import { toMin } from '@/lib/booking/availability'
-import { bookAfter, look, makeRoom, recentMoves, STAFF_MINUTES, undoMoves, type Looked } from '@/lib/bookings/make-room'
+import { bookAfter, canMoveInOne, look, makeRoom, moveAndBook, recentMoves, STAFF_MINUTES, undoMoves, type Looked } from '@/lib/bookings/make-room'
 import { loadWait, offer } from '@/lib/bookings/waitlist'
 import { inOrder, type Waiter } from '@/lib/bookings/waitlist-rules'
 import { partyWords } from '@/lib/bookings/open-times'
@@ -53,11 +53,18 @@ async function _POST(req: Request, _c: unknown, { businessId: bid, userId }: Bus
   if (b.action === 'auto') {
     // Guests moved without anybody pressing: the owner's choice.
     if (!(await resolveMembership(userId, bid))?.is_owner) return no('Only the owner can change this.', 403)
+    if (b.on && !(await canMoveInOne(bid))) return no('This is not switched on for Aria yet. Until then, press to make room.', 409)
     await changeMoves(bid, d => ({ doc: { ...d, auto: b.on } })); return NextResponse.json({ ok: true })
   }
   if (b.action === 'undo') { const r = await undoMoves(bid, b.id); return r.ok ? NextResponse.json({ ok: true }) : no(r.error) }
   if (b.action === 'book') {
     const phone = b.phone?.trim() ? toE164AU(b.phone) : null; if (b.phone?.trim() && !phone) return no('That phone number does not look right.', 400)
+    const seen = await look(bid, b.date, { party: b.party, start: toMin(b.time)!, duration: STAFF_MINUTES })
+    if (seen.state === 'moves' && seen.plan.key === b.key) {
+      const one = await moveAndBook(bid, b.date, seen.floor.today, seen.plan.moves, { p_service_id: null, p_customer_name: b.name, p_customer_email: null, p_customer_phone: phone, p_booking_date: b.date, p_booking_time: b.time, p_duration_minutes: STAFF_MINUTES, p_party_size: b.party, p_notes: null, p_source: 'manual' }, partyWords(b.party))
+      if (one.state === 'done') return NextResponse.json({ ok: true, table: seen.plan.table.name, booking_id: one.booking?.id ?? null })
+      if (one.state === 'changed') return no('The bookings changed just now, so nothing was moved. Look again.')
+    }
     const r = await makeRoom(bid, b.date, { party: b.party, start: toMin(b.time)!, duration: STAFF_MINUTES }, b.key, partyWords(b.party)); if (!r.ok) return no(r.error)
     const made = await bookAfter(bid, r.id, { date: b.date, time: b.time, party: b.party, name: b.name, phone }); return made.ok ? NextResponse.json({ ok: true, move_id: r.id, table: r.plan.table.name, booking_id: made.booking_id }) : no(made.error)
   }

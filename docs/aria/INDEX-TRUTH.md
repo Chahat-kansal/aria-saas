@@ -16,7 +16,7 @@ Read this before starting any row. The index itself says "not started" for many 
 
 **Claim (2 Jan 2027):** ROLE-WALL, M91, what an owner, manager and cashier may each open, being built on branch role-wall.
 
-**Claim (2 Jan 2027):** BEAT-THEM-1, table shuffle, rain plan, markdown that learns, opt-in shops like yours (MOAT-4, and the discount half of MB22), built on branch beat-them-1, NOT live. See RUN-BEAT-THEM-1.md.
+**Claim (2 Jan 2027):** BEAT-THEM-1, table shuffle, rain plan, markdown that learns, opt-in shops like yours (MOAT-4, and the discount half of MB22), Live 3 Jan 2027 with the founder's yes. Making room by itself waits for database draft 36. See RUN-BEAT-THEM-1.md.
 
 ## Phases A to E
 

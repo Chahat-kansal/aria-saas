@@ -2,7 +2,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { schemaDb, type SchemaDb } from '@/lib/testing/schema-db'
 const h = vi.hoisted(() => ({ db: null as unknown as SchemaDb, lost: false, empty: false, dep: null as unknown }))
-vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t), rpc: async (_f: string, p: Record<string, unknown>) => {
+vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t), rpc: async (f: string, p: Record<string, unknown>) => {
+  if (f === 'move_bookings_atomic') {
+    const ms = p.p_moves as Array<{ booking_id: string; to: string }>, bk = p.p_book as Record<string, unknown>; if (h.lost) return { data: null, error: { code: 'P0001', message: 'table_taken' } }
+    for (const m of ms) h.db.tables.bookings.find(b => b.id === m.booking_id)!.table_id = m.to
+    p = { ...bk, p_business_id: p.p_business_id }
+  }
   const free = h.db.tables.pos_tables.filter(t => Number(t.seats) >= Number(p.p_party_size) && !h.db.tables.bookings.some(b => b.table_id === t.id && b.booking_date === p.p_booking_date && b.booking_time === p.p_booking_time))
   if (h.lost || !free.length) return { data: h.empty ? { id: null, booking_token: null } : null, error: null }
   const b = { id: 'new', booking_token: 't', business_id: p.p_business_id, customer_name: p.p_customer_name, party_size: p.p_party_size, booking_date: p.p_booking_date, booking_time: p.p_booking_time, duration_minutes: 60, status: 'confirmed', source: 'public_form', table_id: free[0].id }; h.db.tables.bookings.push(b); return { data: b, error: null } } } }))
