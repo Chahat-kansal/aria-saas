@@ -80,3 +80,8 @@ Founder's eight points, from the design he approved (artifact GB6HyEZmvQuVRu1Ckm
 - Joined `preview-canopy` (CANOPY-MIRROR-2) and `main`. The Till and the feature pages were not touched in this change.
 - **Checked:** canopy-flow, mirror-flow (18 apps word for word), aria-finds-flow, aria-live-flow and till-flow all pass. Two test fixes: aria-finds clears the pretend roster (after 10:10 someone is late, which rightly comes first); mirror-flow waits up to 15 s for the picture to catch up. mirror-flow needs `ARIA_MASTER_ENCRYPTION_KEY` (any 64 hex) on the test server and `--width 1440`.
 - **Not checked:** a real phone, or signed in with the shop's real figures.
+
+## CANOPY-AIR-5 — 2 Jan 2027: every app can be read, and Aria's card covers nothing
+**Studio** went dark-on-black in the light looks: its colours wait for a web font, so they landed after Canopy had made the page light. `relight.ts` now reads the page again when a style sheet that is not ours lands late, or fails. New test `scripts/phone-pass/canopy-readable.mjs` opens every app and measures all writing against what is really on screen.
+**Aria's card** was lined up with the home screen behind an open window, so it sat on the page's buttons ("New booking", "Stocktake"). Over a window it is now small and in her corner; it opens when tapped.
+**Joined:** CANOPY-AIR-3 and 4, `main`, CANOPY-MIRROR-2 and CANOPY-FRAME-1.

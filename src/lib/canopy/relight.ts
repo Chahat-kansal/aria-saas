@@ -138,8 +138,13 @@ export function relight(doc: Document, i: Ink): () => void {
     const top = [...roots].filter(r => { for (let p = r.parentElement; p; p = p.parentElement) if (roots.has(p)) return false; return true })
     if (top.length) { run(top); watch.takeRecords() }
   })
+  // CANOPY-AIR-5 — a page's own colours can arrive after the page: Studio's wait for a web font. Read too early, its writing went dark and its black ground
+  // came after. So when a style sheet that is not ours lands (or gives up), the whole page is read again, once for a burst of them.
+  let soon: ReturnType<typeof setTimeout> | undefined
+  const landed = (e: Event) => { const t = e.target as Element | null; if (!t || !/^(STYLE|LINK)$/.test(t.tagName ?? '') || t === sheet || t.id === 'canopy-light' || (t.tagName === 'LINK' && !/stylesheet/.test((t as HTMLLinkElement).rel))) return; clearTimeout(soon); soon = setTimeout(() => { run([doc.body]); watch.takeRecords() }, 30) }
+  doc.addEventListener('load', landed, true); doc.addEventListener('error', landed, true)
   seen.set(doc.documentElement, looks(doc.documentElement)); seen.set(doc.body, looks(doc.body))
   run([doc.body])
   watch.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'data-theme', 'fill', 'stroke'] })
-  return () => { watch.disconnect(); sheet.remove(); doc.querySelectorAll(`[${DONE}]`).forEach(e => e.removeAttribute(DONE)) }
+  return () => { clearTimeout(soon); doc.removeEventListener('load', landed, true); doc.removeEventListener('error', landed, true); watch.disconnect(); sheet.remove(); doc.querySelectorAll(`[${DONE}]`).forEach(e => e.removeAttribute(DONE)) }
 }

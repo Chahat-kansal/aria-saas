@@ -170,12 +170,14 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
         if (inView) { m.style.cssText = `display:block;left:${l}px;top:${top}px;width:${w}px;height:${h}px`; const side = l + w + 18 + tw < W - 12, below = top + h + 12 + th < H - 12, y = side ? Math.max(10, Math.min(H - th - 12, top - 6)) : below ? top + h + 12 : Math.max(10, top - th - 96), x = side ? l + w + 18 : Math.max(10, l, Math.min(W - tw - 10, l + w - tw - 130)); t.style.cssText = `left:${x}px;top:${y}px;right:auto;bottom:auto` }
       }
       if (!inView) { // on Canopy's bare desktop it opens over the list it was picked from, never over the other buttons
-        m.style.display = 'none'; const l = where === 'canopy' && !k && W >= 720 ? document.querySelector('.os-needs')?.getBoundingClientRect() : undefined; t.style.cssText = l ? `left:${l.right - tw - 10}px;top:${Math.max(48, l.top + 10)}px;right:auto;bottom:auto` : ''
+        m.style.display = 'none'; const bare = where === 'canopy' && place().home, l = bare && !k && W >= 720 ? document.querySelector('.os-needs')?.getBoundingClientRect() : undefined, g = where === 'canopy' && !bare && t.classList.contains('small') ? ground.current?.getBoundingClientRect() : undefined
+        // Over an open window she holds it like a sign, in her own corner beside the dock: nothing on the page is covered.
+        t.style.cssText = l ? `left:${l.right - tw - 10}px;top:${Math.max(48, l.top + 10)}px;right:auto;bottom:auto` : g && W >= 720 && g.left > W / 2 && g.width + 24 >= tw ? 'left:auto;top:auto;right:12px;bottom:12px' : ''
       }
       setSpot(s => { const n = !k ? 'none' : inView ? 'seen' : 'off'; return s === n ? s : n })
     }
     draw(); return () => cancelAnimationFrame(id)
-  }, [cur, where])
+  }, [cur, where, place])
   const putOff = () => { if (!cur) return; asked_.current = null; setLater(addLater(cur.id)); row.current = null; setCur(null); play(async a => { a.hold(rest()); a.pose({}, 'open'); a.say('Okay, not today.', 1400); await a.jump(rests(), .7) }) }
   const settled = (ok: boolean, words: string) => {
     if (!ok) { play(async a => { if (words) { a.hold('box'); a.pose({ lean: .1 }, 'sad'); await a.wait(2600) } a.hold('clipboard'); a.pose({}, 'open') }); return }
@@ -300,7 +302,7 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
         {here ? <button className="link" onClick={() => { setOpen(false); const go = () => setCompanion(false); if (aria.current) { window.setTimeout(go, 1700); play(async a => { a.pose({ aR: 2.4, mouth: 1 }, 'happy'); a.say('Call me if you need me.', 1500); await a.wait(1500) }) } else go() }}>Step off my screen</button> : !away && <button className="link" onClick={() => setCompanion(true)}>Come out on my screen</button>}</footer>
     </section>}
     {cur && !open && <div ref={mark} className={'al-mark' + (fixed ? ' ok' : '')} data-p="mark" aria-hidden="true" />}
-    {cur && !open && !away && <div ref={tagAt} className={fixed || busyTalk ? 'al-hush' : ''}><FindTag find={cur} small={spot === 'none' && grown !== cur.id && (place().home ? window.innerWidth < 768 : true) && !cur.pages.some(x => place().path.startsWith(x) && window.innerWidth >= 768)} onGrow={() => { setGrown(cur.id); play(async a => { a.hold('clipboard'); a.pose({ aR: 1.3 }, 'keen'); await a.jump(rests(), .7, { h: 40 }); a.pose({}, 'keen') }) }} left={Math.max(0, found - 1)} away={spot === 'off'} onShow={() => row.current?.el.scrollIntoView({ block: 'center', behavior: 'smooth' })} onWork={() => play(async a => { a.hold('lens'); a.pose({ lean: .08 }, 'keen'); await a.wait(6000) })} onDone={settled} onLater={putOff}
+    {cur && !open && !away && <div ref={tagAt} className={fixed || busyTalk ? 'al-hush' : ''}><FindTag find={cur} small={spot === 'none' && grown !== cur.id && (place().home ? window.innerWidth < 768 : true) && ((where === 'canopy' && !place().home) || !cur.pages.some(x => place().path.startsWith(x) && window.innerWidth >= 768))} onGrow={() => { setGrown(cur.id); play(async a => { a.hold('clipboard'); a.pose({ aR: 1.3 }, 'keen'); await a.jump(rests(), .7, { h: 40 }); a.pose({}, 'keen') }) }} left={Math.max(0, found - 1)} away={spot === 'off'} onShow={() => row.current?.el.scrollIntoView({ block: 'center', behavior: 'smooth' })} onWork={() => play(async a => { a.hold('lens'); a.pose({ lean: .08 }, 'keen'); await a.wait(6000) })} onDone={settled} onLater={putOff}
       onScene={(job, id) => { asked_.current = null; begin.current = { job, id }; setTab('day'); setOpen(true); window.setTimeout(() => { begin.current = null }, 1500) }} onOpen={(h, n) => { gone.current.add(cur.id); asked_.current = null; setCur(null); onOpen(h, n) }} /></div>}
     <div ref={ground} className="al-ground" data-p="floor-line" aria-hidden="true" />
     {here && !drawn && !day && (seat?.isConnected ? createPortal(still, seat) : still)}
