@@ -536,7 +536,18 @@
       "basis": "~700 input + ~250 output on the cheap 'haiku' tier at the Haiku 4.5 fallback $1/$5 per M = $0.002 a press. Mid = about 3 presses a month; high = 5 in a day. Every sum on the screen is code.",
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
     },
-    {"key": "email_bill_read", "label": "MS-MONEY V6: a supplier bill that came by email, read once (gemini-2.5-flash, the receipt scan's own call)", "source": "estimate", "includeInProjection": true, "usdPerBusinessPerDayLow": 0.0, "usdPerBusinessPerDayMid": 0.0006, "usdPerBusinessPerDayHigh": 0.012, "basis": "~2,000 input (a one or two page PDF and the prompt) + ~1,000 output on gemini-2.5-flash = $0.0006 a bill. Mid = one a day; high = the cap of 20 a day. The same file is never read twice. An unreadable photo also tries the Claude fallback the receipt scan already had.", "rateCaveat": "gemini-2.5-flash at this file's pricing table ($0.10/$0.40 per M); check it against Google's current price."}
+    {"key": "email_bill_read", "label": "MS-MONEY V6: a supplier bill that came by email, read once (gemini-2.5-flash, the receipt scan's own call)", "source": "estimate", "includeInProjection": true, "usdPerBusinessPerDayLow": 0.0, "usdPerBusinessPerDayMid": 0.0006, "usdPerBusinessPerDayHigh": 0.012, "basis": "~2,000 input (a one or two page PDF and the prompt) + ~1,000 output on gemini-2.5-flash = $0.0006 a bill. Mid = one a day; high = the cap of 20 a day. The same file is never read twice. An unreadable photo also tries the Claude fallback the receipt scan already had.", "rateCaveat": "gemini-2.5-flash at this file's pricing table ($0.10/$0.40 per M); check it against Google's current price."},
+    {
+      "key": "checklist_photo",
+      "label": "S2-2: a photo of a checklist, read once on the owner's press (gemini-2.5-flash, the docket reader's own path)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 1e-05,
+      "usdPerBusinessPerDayHigh": 0.0017,
+      "basis": "~900 input (one photo and a short instruction) + ~200 output on gemini-2.5-flash = $0.00017 a photo. A shop photographs a handful of lists once. Mid = two a month; high = 10 in a day, the hourly limit reached once. Pasted lists are split by code and cost nothing.",
+      "rateCaveat": "gemini-2.5-flash at this file's pricing table ($0.10/$0.40 per M); check it against Google's current price."
+    }
   ],
   "nonAiCosts": [
     {

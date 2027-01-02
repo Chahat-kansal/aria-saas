@@ -3,6 +3,7 @@ import { saveFetch } from '@/lib/api/save-fetch'
 import { useEffect, useState, useRef } from 'react'
 import MemoryTools from '@/components/aria/MemoryTools'
 import MemoryPrivacySwitches from '@/components/aria/MemoryPrivacySwitches'
+import RuleDrafts from '@/components/aria/RuleDrafts'
 import RuleSuggestions from '@/components/aria/RuleSuggestions'
 import RuleOriginLine from '@/components/aria/RuleOriginLine'
 import type { RuleOrigin } from '@/lib/aria/rule-origin'
@@ -130,6 +131,9 @@ export default function AriaMemoryPage() {
 
       {/* FEEDBACK-LEARN-1 P2 — house rules Aria suggests from repeated 👎s; nothing applies until confirmed. */}
       <RuleSuggestions onDecided={load} />
+
+      {/* S3-2 — what the till already shows, drafted as rules for the owner to say yes or no to. */}
+      <RuleDrafts onSaved={load} />
 
       {/* M35 — "Still true?": three at most. Yes starts its age again; only the owner's own Forget removes one. */}
       {check.some(id => memories.some(m => m.id === id)) && (
@@ -259,6 +263,8 @@ export default function AriaMemoryPage() {
                       <div className="flex gap-2 justify-end">
                         <button type="button" onClick={() => setEditId(null)} className="text-xs px-3 py-1.5 rounded-lg" style={{ color: 'var(--text-secondary)', border: '1px solid var(--divider)' }}>Cancel</button>
                         <button type="submit" disabled={editText.trim().length < 5} className="text-xs px-3 py-1.5 rounded-lg font-medium disabled:opacity-50" style={{ background: '#2D5240', color: '#9AD0B2', border: '1px solid rgba(127,184,151,0.3)' }}>Save</button>
+                        {/* S8a — the correction becomes the rule: the old words are kept in its history and no longer used. */}
+                        {m.kind !== 'house_rule' && <button type="button" disabled={editText.trim().length < 5} onClick={async () => { if (await patchMemory(m.id, { content: editText, as_rule: true }, 'Saved as a house rule. Aria follows it from now on, and no longer uses the old words.')) setEditId(null) }} className="text-xs px-3 py-1.5 rounded-lg font-medium disabled:opacity-50" style={{ minHeight: 44, color: 'var(--text-primary, #E8EDE7)', border: '1px solid var(--divider)' }}>Make it a rule</button>}
                       </div>
                     </form>
                   ) : (

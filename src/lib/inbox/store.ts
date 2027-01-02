@@ -49,6 +49,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'goal_checks'
   // MB4 + G5 — the standing checks somebody has been offered, and their answer (lib/aria/proactive/standing-offer-load.ts).
   | 'standing_offers'
+  // S3-2 — the house rules drafted from the till that the owner has answered (lib/aria/rule-drafts-load.ts).
+  | 'rule_drafts'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 
