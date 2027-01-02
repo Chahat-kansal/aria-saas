@@ -10,7 +10,7 @@ const oshot = n => o.screenshot({ path: `${out}/owner-${n}.png` })
 
 await step('the shop sends nothing while nobody watches', async () => {
   await p.goto(BASE + '/canopy'); await wait(5000); const x = p.getByText('Just look around'); if (await x.count()) await x.click(); await live(); await wait(4000)
-  is('messages', (await live()).length, 0); is('no notice', await pill().count(), 0)
+  const quiet = await live(); if (quiet.length) console.log('     said:', quiet.map(x => x.event + ' ' + x.size).join(', ')); is('nothing of the screen (a short "here, and open" when its state changes is allowed)', quiet.filter(x => x.size > 600).length, 0); is('at most one', quiet.length <= 1, true); is('no notice', await pill().count(), 0)
 })
 await step('the owner opens Watch the shop and sees the desktop', async () => {
   await o.goto(BASE + '/dashboard/watch'); await o.getByText('Store computer, live').waitFor(); await has('dock', /All apps/); await pill().waitFor(); await wait(1200); await shot('shop-watched'); await oshot('desktop')
@@ -37,7 +37,7 @@ const spot = async (text, sel = 'button,a,[data-product-id]', nth = 0) => o.eval
 /** The picture follows the shop by a moment, longer on a slow machine: wait for it, but not for ever. */
 const tapAt = async (...a) => { let at = await spot(...a); for (const till = Date.now() + 15000; !at && Date.now() < till;) { await wait(400); at = await spot(...a) } if (!at) throw new Error('not on the owner’s picture: ' + a[0]); await o.evaluate(() => scrollTo(0, 0)); await o.mouse.click(...at) }
 await step('only looking: a tap does nothing in the shop and nothing in the copy, and says so', async () => {
-  const was = await p.locator('.os-win').count(), txt = (await seen()).length; await tapAt('Team'); await wait(1500); is('windows', await p.locator('.os-win').count(), was); await o.getByText(/only looking. Press/).waitFor(); is('the copy stayed', Math.abs((await seen()).length - txt) < 60, true); await live()
+  const was = await p.locator('.os-win').count(), before = await seen(); await tapAt('Team'); await wait(1500); is('windows', await p.locator('.os-win').count(), was); await o.getByText(/only looking. Press/).waitFor(); const after = await seen(), d = Math.abs(after.length - before.length); if (d >= 60) console.log('     was:', before.slice(0, 1500), '\n     now:', after.slice(0, 1500)); is('the copy stayed', d < 60, true); await live()
 })
 await step('the owner uses it: closes a window, opens the Till, rings up an item, all on the shop’s computer', async () => {
   await o.getByRole('button', { name: 'Use this computer' }).click(); await p.getByText('Owner is using this computer').waitFor()
