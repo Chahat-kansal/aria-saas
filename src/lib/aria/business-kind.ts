@@ -85,6 +85,27 @@ export const HOW_IT_RUNS: Record<BusinessType, HowItRuns> = {
   },
 }
 
+/**
+ * C-D5 — the cost to open with, for each kind of shop: the one that is usually the owner's to move and that the shop's own records can show. `ask` is the
+ * question on the first chip, `start` the same thing as a fact for Aria. No figure is in here, for the reason at the top of this file.
+ */
+export const COST_FIRST: Record<BusinessType, { ask: string; start: string }> = {
+  cafe: { ask: 'Are my wages right for my quiet hours?', start: 'wages in the quiet hours, then milk and baked goods thrown out' },
+  restaurant: { ask: 'Which dishes cost me the most to make?', start: 'food cost by dish, then kitchen hours on quiet services' },
+  bakery: { ask: 'What do I bake that ends up thrown out?', start: 'what is baked and not sold, by item and day' },
+  liquor: { ask: 'How much cash is sitting in slow stock?', start: 'cash tied up in lines that hardly move, then buying by the case against what sells' },
+  convenience: { ask: 'What is going out of date or missing?', start: 'stock that expires or goes missing, then long quiet hours with someone on' },
+  grocery: { ask: 'How much fresh food am I throwing out?', start: 'fresh food thrown out, then supplier price rises not passed on' },
+  clothing: { ask: 'Which sizes and styles are stuck on my shelf?', start: 'money in styles and sizes that stopped selling before the season ends' },
+  gift: { ask: 'What is left over from the last season?', start: 'stock left from the last occasion, then how much is bought for the next' },
+  pharmacy: { ask: 'Which front-of-shop stock expires soon?', start: 'front-of-shop stock close to its use-by date, then slow lines' },
+  electronics: { ask: 'How much cash is tied up in dear items?', start: 'cash in dear items that are not moving, then returns' },
+  beauty: { ask: 'How many booked hours went empty this week?', start: 'paid hours with no client booked, then product used for each service' },
+  retail: { ask: 'How much cash is sitting in slow stock?', start: 'cash tied up in slow stock, then wages in the quiet hours' },
+}
+/** The opening cost question, or null when the owner has not said what kind of shop it is: a guess would open with somebody else's problem. */
+export const costQuestion = (biz: Biz): string | null => (isTypeMissing(biz?.industry) ? null : COST_FIRST[businessType(biz?.industry, biz?.industry_subtype)].ask)
+
 export interface KindOfBusiness {
   type: BusinessType
   /** "a bottle shop" */
@@ -131,6 +152,7 @@ export function kindBrief(biz: Biz, opts: { tillSwitches?: boolean } = {}): stri
     `- How it trades: ${k.how_it_trades}`,
     `- Look at first: ${k.look_at_first}.`,
     `- Its words: ${k.its_words}.`,
+    ...(k.type_not_picked ? [] : [`- When costs come up, the place to start is ${COST_FIRST[k.type].start}. Say what this shop's own records show about it, and if they do not show it, say so.`]),
   ]
   if (opts.tillSwitches === false) return lines.join('\n')
   lines.push(`- In use at the till: ${k.switched_on.length ? k.switched_on.join(', ') : 'none of the optional features'}.`)
