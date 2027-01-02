@@ -49,7 +49,7 @@ export async function loadFilm(businessId: string, date: string, now = new Date(
   const last = Math.max(...sales.map(s => s.at), ...shifts.map(s => s.in), 0)
   const same = before.filter(d => d.transaction_count > 0 && dow(d.date) === dow(date)), four = same.slice(-4), by: Record<string, number> = {}
   for (const d of four) for (const [h, v] of Object.entries(d.by_hour)) by[h] = (by[h] ?? 0) + Number(v) / four.length
-  const top = same.length ? same.reduce((a, b) => (b.revenue > a.revenue ? b : a)) : null, name = dayName(date)
+  const top = [...same].sort((a, b) => b.revenue - a.revenue)[0] ?? null, name = dayName(date)
   const marks = [...sales.map(s => s.at), ...shifts.map(s => s.in), ...shifts.map(s => s.out ?? NaN).filter(v => v < 30 * 60)]
   return {
     date, kind: isToday ? 'today' : 'past', now: nowAt, ...frame(marks, nowAt && sales.length ? nowAt : null), sales, total: Math.round(sales.reduce((a, s) => a + s.total, 0) * 100) / 100,
