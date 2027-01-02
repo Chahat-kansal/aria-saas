@@ -71,5 +71,6 @@ async function loadNext(businessId: string, date: string, tz: string): Promise<F
   ])
   const used = days.filter(d => d.length).slice(0, 4), sales = forecast(used) ?? []
   const shifts = roster.map(r => ({ name: r.name.split(' ')[0], in: (Date.parse(toAESTWallClock(r.start_time, tz).toISOString()) - Date.parse(date + 'T00:00:00Z')) / 60_000, out: null }))
-  return { date, kind: 'next', now: null, ...frame([...sales.map(s => s.at), ...shifts.map(s => s.in)], null), sales, total: Math.round(takenBy({ sales }, Infinity).sum), refunds: 0, shifts, out: [], usual: null, best: null, basis: used.length, booked: { count: booked.length, guests: booked.reduce((a, b) => a + (Number(b.party_size) || 0), 0) }, tables_known: 0 }
+  let guests = 0; for (const b of booked) guests += Number(b.party_size) || 0
+  return { date, kind: 'next', now: null, ...frame([...sales.map(s => s.at), ...shifts.map(s => s.in)], null), sales, total: Math.round(takenBy({ sales }, Infinity).sum), refunds: 0, shifts, out: [], usual: null, best: null, basis: used.length, booked: { count: booked.length, guests }, tables_known: 0 }
 }
