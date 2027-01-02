@@ -10,6 +10,10 @@ Read this before starting any row. The index itself says "not started" for many 
 
 **Claim (2 Jan 2027):** RECIPE-COST, what a recipe costs (M123, M124), Live 2 Jan 2027. See RUN-RECIPE-COST.md.
 
+**Claim (2 Jan 2027):** SALES-SPEED, how fast things sell now (M115), Live 2 Jan 2027. See RUN-SALES-SPEED.md.
+
+**Claim (2 Jan 2027):** SHOP-WALL, M81, every route refuses another shop, being built on branch shop-wall.
+
 ## Phases A to E
 
 | id | name | verdict | proof | missing | size | db change |

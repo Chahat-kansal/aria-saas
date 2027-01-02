@@ -1,6 +1,6 @@
 # RUN — SALES-SPEED (M115), 2 Jan 2027
 
-**Waiting for Chahat: one new read-only database function, then the push to `main`. Nothing is live.**
+**Live 2 Jan 2027 with the founder's yes. `sales_speed` was applied first (migration 20270102104445).**
 
 Sales speed was averaged over every sale there has ever been. A product that stopped selling in June still looked active in January, and one that never
 sold was not listed. Reorder levels are worked out from the same number.
@@ -16,7 +16,7 @@ sold was not listed. Reorder levels are worked out from the same number.
 
 ## The database
 `docs/aria/ddl-pack/35_sales_speed.sql` adds `sales_speed(business, days)`. Read-only, server only. No table, row or existing function is touched; `velocity_aggregate` stays.
-Order: apply it, commit the same SQL to `supabase/migrations/`, take the line out of `scripts/db-shape/known.json`, add it to `functions.json`, then push.
+Applied and checked live: Sip gives 74 products, 8 sold, 66 not, and only the server can run it.
 
 ## Checked
 - The function ran on a throwaway Postgres: window, returns, voids, another shop's sales, hidden and deleted products, an empty shop, and who may run it.
@@ -24,7 +24,7 @@ Order: apply it, commit the same SQL to `supabase/migrations/`, take the line ou
 - 4 new tests. Against the old code 3 fail; the fourth checks that what sits unsold on the shelf is still dead.
 
 ## Timing
-Go live AFTER the 5 pm stock job on 2 Jan. Mango and Avocado Smoothie have none on the shelf and a level of 0, left by the fault STOCK-PROOF fixed. That job gives them a level back, and this change then keeps it. Live before it, they stay at 0.
+It waited for the 5 pm stock job on 2 Jan. That gave Avocado Smoothie a level of 6 and Mango Smoothie 5, both none on the shelf; this change keeps them. It first runs at 5 pm on 3 Jan.
 
 ## Not done
 - `/api/pos/dead-stock` keeps its own rule (60 days, on hand above 0). `velocity_aggregate` is now unused and left in place.
