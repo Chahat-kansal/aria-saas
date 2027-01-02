@@ -97,3 +97,13 @@ His approved design (artifact "Canopy", `Main.dc.html` and `Decisions.dc.html`),
 
 ### Made ready for main (2 Jan 2027)
 He said "I like it". `main` was merged into `aria-phone` with no conflicts. Files changed on both sides, read by eye: proactive-tick, dashboard layout, owner-entry. One change after reading main: one-tap Yes now follows main's own rule for what may be answered without the app (`needsSignIn`, M188), so anything Aria carries out on a yes shows Open. Checks on the merged code: types 0, 10,434 tests, touch test 119 of 119, production build. Not pushed to main: that waits for his yes. Going live also means the installed owner app opens on the phone home screen and the owner pages get a Phone link.
+
+## ARIA-PHONE-5: depth (2 Jan 2027)
+He asked for "some 3d effect in there".
+- Tilt (`depth.ts`, the phone's own motion sensor, no new app needed): wallpaper, icons, dock, cards and the lock screen clock move by different amounts; cards turn up to 5 degrees. However the phone is held becomes level within a few seconds, so text is sharp at rest. A card leans towards the thumb on it. Under a panel, in an app or while arranging, everything lies flat.
+- Pages turn in space with the swipe (a CSS view timeline, no script). Browsers without it turn pages as before.
+- Thickness and light, painted once: card and icon edges, a shadow under each picture, round sales bars, a light across the sales card, a rounder orb. Lilac and Green; Canopy gets tilt and page turn.
+- Control panel, "3D depth" turns all of it off; the choice is kept on this phone. Reduced motion: no tilt, lean or turn.
+- Found by measuring: page-turn layers slowed the tilt to 47 frames a second while no page was turning. They now exist only during a swipe: tilt 58. Page turn 51 to 56, panels 56 to 60, on a processor slowed four times.
+- Also fixed: "Good afternoon, ..." cut off the name.
+- Checks: touch test 127 of 127 on a production build. The sensor was imitated: not felt on a physical phone. An iPhone only gives the sensor after a tap, so there tilt starts once "3D depth" is switched off and on.

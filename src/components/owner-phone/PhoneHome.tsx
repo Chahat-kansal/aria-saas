@@ -2,7 +2,7 @@
 import './phone.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import localFont from 'next/font/local'
-import { AppWindow, Bell, Camera, Bluetooth, Flashlight, Grip, Images, LayoutGrid, Lock, MessageSquare, Moon, Pencil, Phone, Plus, ScanLine, Search, Settings, Settings2, SlidersHorizontal, Signal, Sun, Undo2, Volume2, Wifi, X } from 'lucide-react'
+import { AppWindow, Bell, Camera, Bluetooth, Flashlight, Grip, Images, LayoutGrid, Layers, Lock, MessageSquare, Moon, Pencil, Phone, Plus, ScanLine, Search, Settings, Settings2, SlidersHorizontal, Signal, Sun, Undo2, Volume2, Wifi, X } from 'lucide-react'
 import { useOwnerBusiness } from '@/app/owner/[slug]/OwnerBusinessContext'
 import { DecisionSheet } from '@/components/owner-app/DecisionSheet'
 import { PushOptIn } from '@/components/owner-app/PushOptIn'
@@ -19,6 +19,7 @@ import { AMark, Ask, Bars, Hello, Orb, Ring, WeatherFace, type Weather } from '.
 import { IconDefs, PhoneIcon, toneColor, type Tone } from './icons'
 import { AppTile, Done, GridHome, LibraryRow, ListHome, LookPicture, TilesHome, tileSize, useHold, type OnHold, type Tile } from './looks'
 import { Chev, SwipeRow } from './panels'
+import { askForTilt, useDepth } from './depth'
 import { DateRow, HoldToClear, SalesCard, useDock, WaitingCard, WeatherFull, WeatherPill, type FullWeather } from './polish'
 import { PHONE_KEY } from './PhoneHomeBar'
 import { useDrag, type Drag } from './use-drag'
@@ -330,6 +331,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     return () => ro.disconnect()
   }, [look])
   const { name: dockName, on: dockOn } = useDock()
+  useDepth(root, saved.depth, saved.look + saved.design)
   const turnTimer = useRef(0)
   const onTurn = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget
@@ -458,7 +460,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const offCards = CARDS.filter(c => !saved.cards.includes(c) && !cards[c].off && (isOwner || !cards[c].owner)), offApps = [...[...HOME_APPS, ...(picture ? aria : [])].filter(a => allowed(a)).map(tile), ...phoneTiles, ...realTiles].filter(t => arr.hidden.includes(t.key))
 
   return (
-    <div ref={root} className={'ap ' + font.variable} data-design={design} data-theme={saved.theme} data-look={look} data-apps={apps.mode} data-layer={layer ?? undefined} data-locked={glance || undefined} data-editing={editing || undefined} style={{ ['--gap' as string]: fit.gap + 'px' }}>
+    <div ref={root} className={'ap ' + font.variable} data-design={design} data-theme={saved.theme} data-look={look} data-apps={apps.mode} data-layer={layer ?? undefined} data-locked={glance || undefined} data-editing={editing || undefined} data-depth={saved.depth || undefined} style={{ ['--gap' as string]: fit.gap + 'px' }}>
       <IconDefs />
       <div className="ap-wp" data-paper={lockPaper} aria-hidden="true">{homePaper && <div className="ap-wp soft" data-paper={homePaper} />}</div>
 
@@ -520,6 +522,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
           </div>
           <div className="ap-cts">
             {ctl(dark ? 'Light' : 'Dark', dark ? <Sun {...I} /> : <Moon {...I} />, () => saveOs(s => ({ ...s, theme: dark ? 'light' : 'dark' })), dark)}
+            {ctl('3D depth', <Layers {...I} />, () => { if (!saved.depth) askForTilt(); saveOs(s => ({ ...s, depth: !s.depth })) }, saved.depth)}
             {ctl('For you', <Bell {...I} />, () => { layerNow.current = 'shade'; setLayer('shade') })}
             {ctl('Lock', <Lock {...I} />, () => { then.current = () => lockNow(true); shut() })}
             {can.includes('torch') ? ctl('Torch', <Flashlight {...I} />, () => void native<boolean>('torch').then(v => { if (v !== null) setTorch(v) }), torch) : ctl('Photos', <Images {...I} />, () => openApp({ href: PHOTOS }))}
@@ -542,7 +545,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
           <div className="ap-ls gap">
             {can.includes('panel') && row('phone', <PhoneIcon id="settings" tone="Phone" size={30} />, 'Phone settings', null, null, () => void native('panel', 'settings'))}
             {isNative() && isHome === false && row('home', <PhoneIcon id="aria" tone="Home" size={30} />, 'Make this my home screen', 'You can switch back in Android settings', null, () => void native('setHome'))}
-            {row('reset', <PhoneIcon id="settings" tone="Settings" size={30} />, 'Put everything back as it was', 'Icons, cards, sizes and their order', null, () => { saveArr(EMPTY); saveOs(s => ({ ...FRESH, design: s.design, ...START[s.design], kept: s.kept, look: s.look, theme: s.theme, later: s.later, hidden: s.hidden, habits: s.habits })) })}
+            {row('reset', <PhoneIcon id="settings" tone="Settings" size={30} />, 'Put everything back as it was', 'Icons, cards, sizes and their order', null, () => { saveArr(EMPTY); saveOs(s => ({ ...FRESH, design: s.design, ...START[s.design], kept: s.kept, look: s.look, theme: s.theme, later: s.later, hidden: s.hidden, depth: s.depth, habits: s.habits })) })}
           </div>
           {grab}
         </section>

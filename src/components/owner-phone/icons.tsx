@@ -66,9 +66,10 @@ export function PhoneIcon({ id, tone, size }: { id?: string; tone: Tone; size?: 
   const draw = G[id ?? ''] ?? G[tone === 'Phone' ? 'sys-web' : OF_AREA[tone]], plain = tone === 'Phone'
   return (
     <svg className={'ap-i' + (plain ? ' plain' : '') + (id ? ' i-' + id.replace(/[^a-z-]/gi, '') : '')} viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+      <use className="ap-side" href="#ap-sq" y="4" fill={plain ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')'} /><use className="ap-side k" href="#ap-sq" y="4" />
       <use href="#ap-sq" fill={plain ? 'var(--tile)' : 'url(#ap-t-' + tone + ')'} />
       <use href="#ap-sq" fill="none" stroke="url(#ap-edge)" strokeWidth="1.5" transform="translate(.75 .75) scale(.985)" />
-      <g className="ap-pic"><g transform="translate(20 20) scale(2.5)" fill="currentColor" color={plain ? 'var(--glyph)' : 'var(--g-' + tone + ',#fff)'}>{draw(plain ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')')}</g></g>
+      <g className="ap-pic"><g className="ap-sh3" transform="translate(20 23.2) scale(2.5)" fill="currentColor" color="#000">{draw('#000')}</g><g transform="translate(20 20) scale(2.5)" fill="currentColor" color={plain ? 'var(--glyph)' : 'var(--g-' + tone + ',#fff)'}>{draw(plain ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')')}</g></g>
       <g className="ap-frost"><use href="#ap-band" /><path d="M1 69H99" /></g>
     </svg>
   )

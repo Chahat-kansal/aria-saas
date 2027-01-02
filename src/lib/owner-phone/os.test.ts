@@ -108,6 +108,7 @@ describe('ARIA-PHONE-4 — sales first', () => {
     // and only once: what he changes afterwards is his
     const again = readSaved(JSON.stringify({ ...r, cards: ['w:weather'], order: ['team'] })); expect(again.cards).toEqual(['w:weather']); expect(again.order).toEqual(['team'])
   })
+  it('depth is on until he turns it off, and stays off', () => { expect(readSaved('{}').depth).toBe(true); expect(readSaved(JSON.stringify({ depth: false })).depth).toBe(false) })
   it('a card he had taken away stays away', () => { expect(readSaved(JSON.stringify({ cards: ['w:ask'] })).cards).toEqual(['w:date', 'w:ask']) })
   it('on the shortest phone one row of icons still fits under the cards', () => { for (const k of ['pearl', 'aqua'] as const) expect(FIRST.reduce((t, c) => t + cardHeight(c, k, true, 5), 0)).toBeLessThanOrEqual(8) })
 

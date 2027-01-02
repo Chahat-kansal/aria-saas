@@ -16,7 +16,7 @@ export function WeatherPill({ w, place, open }: { w: Weather | null; place: bool
   const say = !place ? 'Weather. No address saved' : t === undefined ? (w ? 'The weather did not load' : 'Weather') : 'Weather. ' + Math.round(t) + ' degrees, ' + (s?.[0].toLowerCase() ?? '') + (hi !== undefined ? ', high of ' + Math.round(hi) : '')
   return <button type="button" className="ap-wx" aria-label={say} onClick={open}>{(t !== undefined || !place || w) && <I size={20} strokeWidth={1.9} aria-hidden="true" />}{t === undefined ? <b>{!place || w ? 'No weather' : '…'}</b> : <><b>{Math.round(t)}°</b>{hi !== undefined && <span>high {Math.round(hi)}°</span>}</>}</button>
 }
-export const DateRow = ({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) => <div className="ap-date"><h1 data-long={title.length > 19 || undefined}><span>{title}</span>{sub && <small>{sub}</small>}</h1>{children}</div>
+export const DateRow = ({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) => <div className="ap-date"><h1 data-long={title.length > 20 ? 2 : title.length > 18 ? 1 : undefined}><span>{title}</span>{sub && <small>{sub}</small>}</h1>{children}</div>
 
 export interface FullWeather extends Omit<Weather, 'daily'> {
   current?: { time?: string; temperature_2m?: number; weather_code?: number; is_day?: number }
@@ -46,7 +46,7 @@ export function SalesCard({ t, onHold, sales, tile, failed, asOf }: { t: Tile; o
   const total = seven ? (wk ? dollars(wk.total) : null) : sales ? dollars(sales.total) : null
   const line = seven ? wk?.line ?? 'The last 7 days did not load' : sales ? (ahead(tile) ?? sales.count + (sales.count === 1 ? ' sale' : ' sales') + ' so far') + (asOf ? '. ' + asOf : '') : failed ? 'Could not read sales' : 'Reading the till'
   return (
-    <div className="ap-sales">
+    <div className="ap-sales"><i className="ap-glare" aria-hidden="true" />
       <button type="button" className="ap-hit" aria-label={(seven ? 'Last 7 days' : 'Sales today') + ', ' + (total ?? 'missing') + '. ' + line} {...useHold(t, onHold)} />
       <div className="ap-tabs" role="group" aria-label="Sales for">{[['Today', false], ['Week', true]].map(([n, v]) => <button type="button" key={n as string} aria-pressed={seven === v} onClick={() => { buzz(4); setSeven(v as boolean) }}><span>{n}</span></button>)}<em>{tile?.open !== undefined ? tile.open ?? 'No opening hours saved' : ''}</em></div>
       <div className="ap-total"><p><strong>{total ?? (failed ? 'No signal' : '…')}</strong><span>{line}</span></p>

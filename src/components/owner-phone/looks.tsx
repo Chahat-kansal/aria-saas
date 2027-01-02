@@ -65,11 +65,11 @@ const inDom = <T extends { key: string }>(l: T[], dom: string[]) => { const at =
 export function GridHome({ rows, sheets, ...p }: HomeProps & { rows: number; sheets: ReturnType<typeof pack> }) {
   useSlide(p.scroller, p.order.join() + p.saved.wide.join() + rows, p.editing)
   return (
-    <div ref={p.scroller} className="ap-pages" onScroll={p.onScroll}>
-      {sheets.map((_, i) => <div className="ap-page" key={i} data-page={i} />)}
+    <div ref={p.scroller} className="ap-pages" onScroll={p.onScroll} style={{ ['timelineScope' as string]: sheets.map((_, i) => '--pg' + i).join(',') || undefined }}>
+      {sheets.map((_, i) => <div className="ap-page" key={i} data-page={i} style={{ ['viewTimelineName' as string]: '--pg' + i }} />)}
       <div className="ap-board">
         {inDom(sheets.flatMap((g, i) => g.map(c => ({ ...c, page: i }))), p.dom).map(c => { const t = p.tiles.get(c.key), w = p.cards[c.key]; return (
-          <div key={c.key} data-k={c.key} data-p={c.page} className={w ? 'ap-slot card' : 'ap-slot'} style={{ ['--p' as string]: c.page, ['--x' as string]: c.col, ['--y' as string]: c.row, ['--w' as string]: c.w, ['--h' as string]: c.h }}>
+          <div key={c.key} data-k={c.key} data-p={c.page} className={w ? 'ap-slot card' : 'ap-slot'} style={{ ['--p' as string]: c.page, ['--x' as string]: c.col, ['--y' as string]: c.row, ['--w' as string]: c.w, ['--h' as string]: c.h, ['animationTimeline' as string]: '--pg' + c.page }}>
             {w ? w.view(c.w > 2) : t && <AppTile t={t} onHold={p.onHold} onTouch={p.onTouch} />}
             {p.editing && <Edit k={c.key} p={p} still={w?.still} name={w?.label ?? t?.label ?? ''} />}
           </div>

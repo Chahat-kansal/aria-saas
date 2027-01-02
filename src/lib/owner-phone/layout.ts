@@ -58,7 +58,7 @@ export function suggest(h: Habits, part: number, n = 4): string[] {
 
 /** What can be arranged. Each design keeps its own, so changing to the other and back loses nothing. */
 export interface Arranged { order: string[]; cards: string[]; wide: string[] }
-export interface Saved extends Arranged { /** 2 = the home screen with sales first (2 Jan 2027). */ v: 2; /** News this phone has put out of sight. The items themselves are untouched. */ hidden: string[]; design: Design; kept: Partial<Record<Design, Arranged>>; look: Look; theme: Theme; small: string[]; tile: Record<string, [number, number]>; later: Record<string, number>; habits: Habits }
+export interface Saved extends Arranged { /** 2 = the home screen with sales first (2 Jan 2027). */ v: 2; /** News this phone has put out of sight. The items themselves are untouched. */ hidden: string[]; /** Depth: tilt, lean and pages that turn in space. */ depth: boolean; design: Design; kept: Partial<Record<Design, Arranged>>; look: Look; theme: Theme; small: string[]; tile: Record<string, [number, number]>; later: Record<string, number>; habits: Habits }
 export const CARDS = ['w:date', 'w:hello', 'w:weather', 'w:ask', 'w:sales', 'w:waiting', 'w:shift', 'w:next', 'w:jobs'] as const
 export const START: Record<Design, Arranged> = {
   pearl: { order: [], cards: ['w:date', 'w:sales', 'w:waiting', 'w:ask', 'w:shift', 'w:next'], wide: ['w:date', 'w:ask', 'w:sales', 'w:waiting'] },
@@ -78,7 +78,7 @@ const upgrade = (a: Arranged, d: Design): Arranged => {
   const shown = FIRST.filter(k => k === 'w:date' || a.cards.includes(k))
   return { cards: [...shown, ...a.cards.filter(k => !shown.includes(k) && k !== 'w:weather' && k !== 'w:hello')], wide: [...new Set([...a.wide, ...FIRST])], order: a.order.length ? [...shown, ...a.order.filter(k => !shown.includes(k))] : [] }
 }
-export const FRESH: Saved = { v: 2, hidden: [], design: 'pearl', kept: {}, look: 'grid', theme: 'auto', ...START.pearl, small: [], tile: {}, later: {}, habits: {} }
+export const FRESH: Saved = { v: 2, hidden: [], depth: true, design: 'pearl', kept: {}, look: 'grid', theme: 'auto', ...START.pearl, small: [], tile: {}, later: {}, habits: {} }
 const strs = (v: unknown, d: string[]) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 400) : d)
 /** What this phone remembers. It is editable by anyone holding the phone, so every field is checked and a bad one falls back alone. */
 export function readSaved(raw: string | null): Saved {
@@ -90,7 +90,7 @@ export function readSaved(raw: string | null): Saved {
   const old = v.v !== 2, now = (x: unknown, d: Design) => { const a = arranged(x, d); return old ? upgrade(a, d) : a }
   const design = DESIGNS.find(d => d === v.design) ?? 'pearl', kept = (v.kept && typeof v.kept === 'object' ? v.kept : {}) as Record<string, unknown>
   return {
-    v: 2, hidden: strs(v.hidden, []),
+    v: 2, hidden: strs(v.hidden, []), depth: v.depth !== false,
     design, kept: Object.fromEntries(DESIGNS.filter(d => d !== design && kept[d]).map(d => [d, now(kept[d], d)])), ...now(v, design),
     look: v.look === 'list' || v.look === 'tiles' ? v.look : 'grid', theme: v.theme === 'light' || v.theme === 'dark' ? v.theme : 'auto',
     small: strs(v.small, []),
