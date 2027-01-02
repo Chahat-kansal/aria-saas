@@ -72,8 +72,11 @@ export async function takeBooking(w: Wanted, source: 'public_form' | 'website' |
     p_seating_area: w.seating_area || null,
   } as never)
   if (rpcError) { await back(); return no(rpcError.message, 500) }
-  if (!rpcData) await back()
-  if (!rpcData) return no('That time was just taken — please choose another slot.', 409)
+  // BEAT-THEM-2 — "no table left" comes back from the database as a booking with every field empty, not as nothing. Read as a booking, it told the guest
+  // they were confirmed when nothing was saved.
+  const taken = !(rpcData as { id?: string | null } | null)?.id
+  if (taken) await back()
+  if (taken) return no('That time was just taken — please choose another slot.', 409)
   const data = rpcData as unknown as Record<string, unknown>
 
   // BEAT-THEM-1 — nobody chose this table, so staff may later move it to fit somebody else in. Never holds the guest up, and when it is not written the booking simply never moves.

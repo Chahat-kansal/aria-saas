@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({ db: null as unknown as SchemaDb, sold: [] as Array
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: (t: string) => h.db.from(t) } }))
 vi.mock('@/lib/aria/revenue-snapshot', () => ({ getRevenueByDay: async () => h.sold }))
 vi.mock('@/lib/aria/signals/geocode', () => ({ geocodeAddress: async () => null }))
+vi.mock('@/lib/staff/shift-requests-store', () => ({ loadPicture: async () => ({ days: { shifts: [{ staff_member_id: 'a', start_time: '2027-01-08T12:00:00', end_time: '2027-01-08T20:00:00', break_minutes: 30 }, { staff_member_id: 'b', start_time: '2027-01-08T18:00:00', end_time: '2027-01-09T01:00:00', break_minutes: 0 }, { staff_member_id: 'c', start_time: '2027-01-08T12:00:00', end_time: '2027-01-08T20:00:00', absent: {} }] } }), reprice: async () => null, totalsFor: () => () => ({}) }))
 import { bringIn, rainPlan, readForecast } from './rain'
 import { planRain, wetHours, wetTrade } from './rain-rules'
 import { undoMoves } from './make-room'
@@ -26,7 +27,7 @@ beforeEach(() => {
   })
 })
 it('the biggest group comes in, a small one makes way, the rest are for staff to ask; lunch in the dry is left alone', async () => {
-  const r = await rainPlan(B, NOW); expect(r.days).toHaveLength(1); const d = r.days[0]; expect([d.from, d.to, d.outside]).toEqual([1080, 1200, 2])
+  const r = await rainPlan(B, NOW); expect(r.days).toHaveLength(1); const d = r.days[0]; expect([d.from, d.to, d.outside]).toEqual([1080, 1200, 2]); expect(d.rostered).toEqual({ people: 2, hours: 14.5 })
   expect(d.moves.map(m => [m.booking_id, m.to])).toEqual([['c', 'in2'], ['a', 'in4']]); expect(d.stay).toMatchObject([{ id: 'b', why: 'no_room', message: expect.stringContaining('7:00 pm booking today') }])
   const m = await bringIn(B, D, d.key, NOW); expect(m).toMatchObject({ ok: true, moved: 2 }); expect(where()).toEqual({ a: 'in4', b: 'p2', c: 'in2', lunch: 'p2' }); if (m.ok) expect(await undoMoves(B, m.id, NOW)).toEqual({ ok: true }); expect(where()).toEqual({ a: 'p4', b: 'p2', c: 'in4', lunch: 'p2' })
 })

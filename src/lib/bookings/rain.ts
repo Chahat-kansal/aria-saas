@@ -7,6 +7,8 @@ import { allRows } from '@/lib/pos/read-all'
 import { geocodeAddress } from '@/lib/aria/signals/geocode'
 import { getRevenueByDay } from '@/lib/aria/revenue-snapshot'
 import { addDaysYmd, businessToday } from '@/lib/date-au'
+import { loadPicture } from '@/lib/staff/shift-requests-store'
+import { shiftInstant } from '@/lib/staff/roster-shape'
 import { carryOut, loadFloor, type Floor, type ShownMove } from './make-room'
 import { changeOrder, changeShift, orderPlan, shiftPlan, type ShiftPlan } from './rain-changes'
 import { hoursOnly, planRain, rainKey, wetHours, wetTrade, type OrderChange, type WetHour, type WetTrade } from './rain-rules'
@@ -56,24 +58,24 @@ export interface RainAnswer { state: 'ok' | 'no_address' | 'no_forecast'; days: 
 const hhmm = (m: number) => clock(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`)
 const words = (shop: string, name: string, time: string, when: string) => `Hi ${name}, it's ${shop}. Rain is forecast for your ${time} booking ${when}, and your table is outside. Would you like to keep it, or shall we look at another table or time?`
 
-async function dayPlan(bid: string, date: string, today: string, shop: string, f: Forecast, now: Date): Promise<RainDay | null> {
+async function dayPlan(bid: string, date: string, today: string, shop: string, tz: string, f: Forecast, now: Date): Promise<RainDay | null> {
   const wet = wetHours(f.hours[date] ?? []); if (!wet.length) return null
   const floor = await loadFloor(bid, date, now), minute = date === today && floor ? floor.minute : -1, ahead = wet.filter(h => (h.hour + 1) * 60 > minute); if (!ahead.length) return null
   const [shifts, due] = await Promise.all([
-    allRows(supabaseAdmin.from('staff_shifts').select('staff_member_id, staff_name, start_time, end_time, break_minutes, status').eq('business_id', bid).eq('shift_date', date).order('id')),
+    // The saved roster and the shifts kept on their own, as the team pages count them.
+    loadPicture(bid, date, date).then(p => ({ on: p.days.shifts.filter(s => s.start_time.slice(0, 10) === date && !s.absent), error: null }), (e: Error) => ({ on: [], error: e })),
     allRows(supabaseAdmin.from('pos_purchase_orders').select('id, status').eq('business_id', bid).eq('expected_date', date).order('id')),
   ])
   if (shifts.error) console.error('[rain] roster:', shifts.error.message)
   if (due.error) console.error('[rain] orders:', due.error.message)
   const p = floor ? planRain(floor.tables, floor.bookings, ahead, floor.buffer) : { moves: [], stay: [], outside: 0 }, name = new Map((floor?.tables ?? []).map(t => [t.id, t.name]))
-  const on = ((shifts.data ?? []) as Array<{ staff_member_id: string | null; staff_name: string | null; start_time: string; end_time: string | null; break_minutes: number | null; status: string | null }>).filter(s => !['cancelled', 'open', 'declined'].includes(s.status ?? ''))
-  const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)), hours = on.reduce((n, s) => { if (!s.end_time || !/^\d\d:\d\d/.test(s.start_time)) return n; const a = mins(s.start_time), z = mins(s.end_time); return n + ((z > a ? z : z + 1440) - a - (s.break_minutes ?? 0)) / 60 }, 0)
+  const on = shifts.on, hours = on.reduce((n, s) => n + (shiftInstant(s.end_time, tz).getTime() - shiftInstant(s.start_time, tz).getTime()) / 3_600_000 - (Number(s.break_minutes) || 0) / 60, 0)
   const peak = ahead.reduce((a, b) => (b.mm > a.mm ? b : a))
   return {
     date, from: ahead[0].hour * 60, to: (ahead[ahead.length - 1].hour + 1) * 60, mm: Math.round(ahead.reduce((n, h) => n + h.mm, 0) * 10) / 10, chance: peak.chance, outside: p.outside, key: rainKey(p.moves), floor: p.moves.length ? floor : null,
     moves: p.moves.map(m => ({ ...m, from_name: name.get(m.from) ?? 'Table', to_name: name.get(m.to) ?? 'Table' })),
     stay: p.stay.map(({ booking: b, why }) => ({ id: b.id, name: b.name, party: b.party, time: hhmm(b.start), table: name.get(b.table_id) ?? 'Table', why, message: words(shop, b.name.split(' ')[0], hhmm(b.start), date === today ? 'today' : 'on ' + new Date(date + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', timeZone: 'UTC' })) })),
-    rostered: shifts.error ? null : { people: new Set(on.map(s => s.staff_member_id ?? s.staff_name)).size, hours: Math.round(hours * 10) / 10 }, deliveries: due.error ? 0 : ((due.data ?? []) as Array<{ status: string | null }>).filter(o => !['received', 'cancelled'].includes(o.status ?? '')).length, orders: [], shift: null, quiet: null,
+    rostered: shifts.error ? null : { people: new Set(on.map(s => s.staff_member_id)).size, hours: Math.round(hours * 10) / 10 }, deliveries: due.error ? 0 : ((due.data ?? []) as Array<{ status: string | null }>).filter(o => !['received', 'cancelled'].includes(o.status ?? '')).length, orders: [], shift: null, quiet: null,
   }
 }
 
@@ -82,7 +84,7 @@ export async function rainPlan(bid: string, now = new Date()): Promise<RainAnswe
   const place = await placeOf(bid); if (!place.at) return { state: 'no_address', days: [], trade: null }
   const f = await readForecast(place.at.lat, place.at.lng, place.tz); if (!f) return { state: 'no_forecast', days: [], trade: null }
   const today = businessToday(place.tz, now), days: RainDay[] = []
-  for (let i = 0; i < DAYS_ON; i++) { const d = await dayPlan(bid, addDaysYmd(today, i), today, place.name, f, now); if (d) days.push(d) }
+  for (let i = 0; i < DAYS_ON; i++) { const d = await dayPlan(bid, addDaysYmd(today, i), today, place.name, place.tz, f, now); if (d) days.push(d) }
   if (!days.length) return { state: 'ok', days, trade: null }
   const sold = await getRevenueByDay(bid, addDaysYmd(today, -DAYS_BACK), addDaysYmd(today, -1), place.tz).catch((e: Error) => { console.error('[rain] takings:', e.message); return null })
   if (sold?.length) for (const d of days) {

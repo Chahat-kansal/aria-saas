@@ -48,3 +48,16 @@ Gates: tsc 0 · build 0 (`BENCH_BUILD=1`, types and lint apart) · canon rail pa
 
 Not done: joining two tables for one party (a booking holds one table: DDL) · Canopy and phone screens · the order changes read `pos_purchase_order_items` only, so a draft built on the order page (`pos_purchase_order_lines`) is not in them · weather and local events in the markdown · three hours as the shortest shift is our own guard, not award advice.
 Not checked: signed-in browser, real forecast, `check:live`, a real shop's figures. The live data has 1 discounted sale line, so markdown timing has almost nothing to learn from yet.
+
+# PROOF (3 Jan 2027) — the real app, clicked through
+
+A production build ran on this machine against a real Postgres with the live table structure and functions (516 tables, no live data), real PostgREST, and Chrome signed in as an owner. Stand-ins: sign-in, the weather answer (in the documented shape) and the text provider (caught, nothing sent). Clock set to a Sunday afternoon.
+
+18 steps passed: refused when full · asked-first stays refused · staff make room and book · undo refused while in use · undo · by itself on the booking page · booked online and others moved · waitlist held and texted · rain card with the real roster · brought inside · draft order · draft roster · all undone · markdown starts small, waits, goes lower · no price changed · sharing on and off.
+Four groups booking one time at once, eight rounds: no table given twice.
+
+Found by it and fixed:
+- **Already live before this branch:** when the last table went to somebody else in the same moment, the guest was told "confirmed" and nothing was saved. The database answers with an empty booking, which was read as a booking.
+- The rain card counted `staff_shifts` only, so a roster saved the usual way showed as nobody rostered.
+
+Still not proven: a real forecast (the address cannot be reached from here), row security (the test database had none; these routes check the shop themselves), the staff stock app's own button, and a real shop's trading.
