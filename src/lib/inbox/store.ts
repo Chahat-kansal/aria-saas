@@ -37,6 +37,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'data_checks'
   // M11P3 — the owner has stopped everything Aria does by herself (lib/aria/stop-all.ts).
   | 'aria_stop'
+  // S8c — where two parts of Aria disagreed, and which one the owner went with (lib/aria/disagree.ts).
+  | 'disagreements'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

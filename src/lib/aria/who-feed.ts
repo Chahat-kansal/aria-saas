@@ -4,6 +4,7 @@ import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { loadTeamDays } from '@/lib/staff/rostered'
 import { readTeamSettings } from '@/lib/staff/team-settings'
 import { dayProgress, type ListDay } from '@/lib/staff/job-lists'
+import { agentWord } from '@/lib/aria/agent-words'
 import { readStop, type StopReport } from '@/lib/aria/stop-all'
 
 /**
@@ -14,13 +15,6 @@ import { readStop, type StopReport } from '@/lib/aria/stop-all'
 export type State = 'working' | 'you' | 'team' | 'next' | 'done' | 'stopped'
 export interface Item { id: string; who: string; by: 'aria' | 'agent' | 'team'; what: string; now: string; state: State; at: string | null; /** Who had it before. */ from: string | null; href: string | null }
 export interface Feed { items: Item[]; counts: Record<State, number>; not_read: string[]; stopped: { at: string; report: StopReport | null } | null; read_at: string }
-
-export const AGENT_WORDS: Record<string, string> = {
-  reorder: 'Reorder agent', pricing: 'Pricing agent', schedule: 'Roster agent', menu_engineering: 'Menu agent', flash_revenue: 'Quiet times agent', clv: 'Regulars agent', labour_optimisation: 'Labour agent',
-  waste_elimination: 'Waste agent', supplier_negotiation: 'Supplier agent', social_posts: 'Scheduled posts', bas_compliance: 'BAS agent', reputation_defence: 'Reviews agent', reconciliation: 'Bank match agent',
-  customer_acquisition: 'New customers agent', inventory_financing: 'Stock finance agent', council: 'Council', connector_broker: 'Aria', aria_mcp_server: 'Your own AI',
-}
-export const agentWord = (t: unknown): string => AGENT_WORDS[String(t ?? '')] ?? 'Aria'
 
 interface Task { id: string; title: string; status: string; schedule: string | null; enabled: boolean | null; steps: Array<{ label?: string; state?: string }> | null; spec: Record<string, unknown> | null; created_at: string; started_at: string | null; completed_at: string | null; last_run_at: string | null; error_message: string | null }
 interface Act { id: string; title: string | null; status: string; agent_type: string | null; created_at: string; executed_at: string | null; resolved_at: string | null; expires_at: string | null; action_data: Record<string, unknown> | null }
