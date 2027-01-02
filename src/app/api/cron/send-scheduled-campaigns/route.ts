@@ -66,7 +66,7 @@ export async function GET(req: Request) {
         .eq('business_id', camp.business_id)
         .in('customer_id', some)
         .gt('created_at', camp.created_at)
-        // revenue-rail: parked — sequence stop-on-return decides who gets the next send (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
+        // revenue-rail: not-revenue — they came back, so the sequence stops: an open table or a held order counts as back (M76, reviewed)
         .neq('status', 'voided')
         .order('id'))
       for (const sale of sales ?? []) {

@@ -255,13 +255,16 @@ export default function Assistant({ businessId, where, onOpen, findApp, ledges, 
   }
   // ── The owner's yes or no ──
   const top = wait?.[skip] ?? null
+  const even = useRef<{ id: string; even: string } | null>(null)
   async function answer(action: 'approve' | 'decline') {
     if (!top || busy) return
     setBusy(true)
-    const r = await saveFetch('/api/owner/decisions', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId, id: top.id, action }) })
-    const j = await r.json().catch(() => null) as { error?: string; reward_window_result?: { ok?: boolean; message?: string } } | null
+    const r = await saveFetch('/api/owner/decisions', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId, id: top.id, action, shown: top.print, ...(even.current?.id === top.id ? { even: even.current.even } : {}) }) })
+    const j = await r.json().catch(() => null) as { error?: string; already?: boolean; even?: string; changed?: boolean; decision?: OwnerDecision; reward_window_result?: { ok?: boolean; message?: string } } | null
     setBusy(false)
     if (r.status === 428) { onOpen('/dashboard/approvals', 'Approvals'); return }
+    if (j?.already && j.even) { even.current = { id: top.id, even: j.even }; setSaid(j.error ?? ''); return } // M11P2
+    if (j?.changed && j.decision) { const d = j.decision; setWait(l => (l ?? []).map(x => x.id === d.id ? d : x)); setSaid(j.error ?? 'This changed. Check it again.'); return }
     if (!r.ok && j?.error !== 'not_waiting') { setSaid('That didn’t go through. Open it to see why.'); play(async a => { a.hold('box'); a.pose({}, 'sad'); await a.wait(2400); a.hold(null); a.pose({}, 'open') }); return }
     setWait(l => (l ?? []).filter(x => x.id !== top.id)); setSkip(0)
     if (!r.ok) { setSaid('That one was already answered.'); return }

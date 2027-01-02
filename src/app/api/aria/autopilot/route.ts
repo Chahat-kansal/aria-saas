@@ -1,6 +1,7 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+import { CHANGED_SINCE, decisionPrint, readPrint } from '@/lib/decisions/exact'
 import { allRows } from '@/lib/pos/read-all'
 import { isStockTracked } from '@/lib/products/availability'
 import { createServerSupabaseClient } from "@/lib/supabase-server";
@@ -193,9 +194,11 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
   // only be approved while pending (no double-send), and it can never be marked 'executed' by hand —
   // that would record something as done that Aria never did. Every other kind: unchanged.
   if (status === "approved" || status === "executed") {
-    const { data: target, error: tErr } = await supabase.from("aria_autopilot_actions").select("kind, status").eq("id", id).eq("business_id", bid).maybeSingle();
+    const { data: target, error: tErr } = await supabase.from("aria_autopilot_actions").select("kind, status, title, description, amount_cents, action_type, action_data").eq("id", id).eq("business_id", bid).maybeSingle();
     if (tErr) return NextResponse.json({ error: tErr.message }, { status: 500 });
     const kind = (target as { kind?: string } | null)?.kind;
+    const shown = readPrint(patchBody.shown); // S5-2 — a yes is to what was on the screen
+    if (shown && target && shown !== decisionPrint(target)) return NextResponse.json({ error: CHANGED_SINCE, changed: true }, { status: 409 });
     if (kind === "connector_write" || kind === "connector_read") {
       if (status === "executed") return NextResponse.json({ error: "Approve it instead — Aria carries it out and records the result." }, { status: 409 });
       const { data: flipped, error: fErr } = await supabase.from("aria_autopilot_actions").update(update).eq("id", id).eq("business_id", bid).eq("status", "pending").select().maybeSingle();

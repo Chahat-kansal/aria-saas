@@ -1,3 +1,4 @@
+import { claimWrites, releaseWrites, writesOf } from '@/lib/decisions/write-claims'
 import { changedPrice } from '@/lib/pricing/cost-words'
 import { noted } from '@/lib/db/saved'
 import { draftFromPlan, SEND_NEEDS_TAP } from './message-draft'
@@ -829,7 +830,7 @@ export async function runAction(
         if (!draftId) return { ok: false, affected_count: 0, error: 'No draft_id in payload.', rollback_available: false }
 
         const { data: draft, error: draftErr } = await supabase.from('purchase_order_drafts')
-          .select('id, status, total_cost_cents, items')
+          .select('id, status, total_cost_cents, items, created_at')
           .eq('id', draftId).eq('business_id', businessId).maybeSingle()
 
         if (draftErr || !draft) return { ok: false, affected_count: 0, error: 'Draft not found.', rollback_available: false }
@@ -837,11 +838,16 @@ export async function runAction(
           return { ok: false, affected_count: 0, error: `Draft is already ${draft.status}.`, rollback_available: false }
         }
 
+        // M11P2 — the same item already ordered by another card: said, and asked, the way a large change is.
+        const may = await claimWrites(businessId, { ref: 'draft:' + draftId, who: 'Order draft', made_at: (draft.created_at as string | null) ?? null, writes: writesOf({ items: draft.items }) }, null)
+          .then(async r => r.ok || !confirmMass ? r : claimWrites(businessId, { ref: 'draft:' + draftId, who: 'Order draft', made_at: (draft.created_at as string | null) ?? null, writes: writesOf({ items: draft.items }) }, r.even))
+        if (!may.ok) return { ok: false, affected_count: 0, requires_mass_confirm: true, affected_preview: may.first.length, error: may.says.replace(/\nNothing was done\. Approve again.*$/, '\nNothing was done.'), rollback_available: false }
+
         const { error: approveErr } = await supabase.from('purchase_order_drafts')
           .update({ status: 'approved', approved_at: new Date().toISOString() })
           .eq('id', draftId).eq('business_id', businessId)
 
-        if (approveErr) return { ok: false, affected_count: 0, error: approveErr.message, rollback_available: false }
+        if (approveErr) { await releaseWrites(businessId, 'draft:' + draftId); return { ok: false, affected_count: 0, error: approveErr.message, rollback_available: false } }
 
         const draftItems = (draft.items as Array<unknown> | null) ?? []
         entityType = 'purchase_order_drafts'

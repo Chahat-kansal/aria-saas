@@ -52,7 +52,7 @@ const selling = () => {
   db.t.pos_products = [{ id: 'juice', business_id: B, name: 'Apple Juice', price: 5, track_stock: true, track_inventory: true, reorder_notes: null }]
   db.t.reorder_settings = [{ id: 'r', business_id: B, lead_time_days: 3, buffer_weeks: 1, review_cycle_days: 7, default_reorder_qty: 12, min_velocity_per_day: 0.05 }]
   db.t.product_velocity = [{ id: 'v', business_id: B, product_id: 'juice', computed_at: DAY, history_state: 'has_history', units_28d: 20, first_sale_movement_at: '2026-01-01T00:00:00Z' }]
-  db.t.pos_outlet_inventory = [{ id: 'i', business_id: B, outlet_id: 'o1', product_id: 'juice', items_on_hand: 4 }]
+  db.t.pos_outlet_inventory = [{ id: 'i', business_id: B, outlet_id: 'o1', product_id: 'juice', items_on_hand: 4, last_counted_at: '2026-12-20T00:00:00Z' }]
 }
 
 describe('how fast things sell', () => {
@@ -164,3 +164,4 @@ describe('waste', () => {
     db.fail = 'pos_waste_log'; await expect(wasteGroundTruth(sb, B)).rejects.toThrow(); await expect(wasteTodaySummary(sb, B, null)).rejects.toThrow()
   })
 })
+

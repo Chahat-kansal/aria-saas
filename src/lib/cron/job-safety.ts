@@ -20,11 +20,13 @@ const once = (why: string): JobSafety => ({ again: false, why })
 
 export const JOB_SAFETY: Record<string, JobSafety> = {
   // ── may be tried again ────────────────────────────────────────────────────────────────────────
+  'goal-check': once('puts at most one suggestion a week in front of the owner; two runs at the same moment could put two'),
   'data-checks': yes('only reads the shop’s records and replaces its own last result'),
   'send-scheduled-reports': yes('only hands the reports to a run of their own, named by the hour; each report is claimed on its row before it is sent'),
   'leave-accrual': yes('works out what the balance should be and writes that number; a second run finds it already right'),
   'rfm-daily': yes('writes each customer’s score over the old one, keyed by customer'),
   'industry-benchmarks': yes('writes over the same row for the same industry, metric and date'),
+  'peer-figures': yes('works out each sharing shop’s figures and writes them over its own last ones'),
   'expire-checkout-carts': yes('one update that only touches finished carts past their time; a second run finds none'),
   'notify-ready': yes('one update that archives orders cancelled a day ago; tells nobody anything, despite its name'),
   'purge-incognito': yes('removes private chats and files already past their date; a second run finds them gone'),

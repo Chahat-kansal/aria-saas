@@ -12,7 +12,7 @@ import { capMessages, newThreadState, normaliseSettings, normaliseStateDoc, prun
 
 // STEAL-1 — 'loyalty_extras' (lib/loyalty/extras-settings.ts) shares this CAS writer rather than copying it.
 // TEAM-3 — 'team_rules' (lib/staff/team-rules.ts) shares it too.
-type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extras' | 'team_rules' | 'early_pay' | 'team_onboarding' | 'team_hiring' | 'team_people' | 'team_reports' | 'team_papers' | 'team_handbook' | 'staff_questions' | 'report_sends' | 'report_channels' | 'roster_pending' | 'auto_roster' | 'roster_patterns'
+type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extras' | 'brand_mark' | 'team_rules' | 'early_pay' | 'team_onboarding' | 'team_hiring' | 'team_people' | 'team_reports' | 'team_papers' | 'team_handbook' | 'staff_questions' | 'report_sends' | 'report_channels' | 'roster_pending' | 'auto_roster' | 'roster_patterns'
   // FEAT-186 — the owner's settings per tool, marks on chats, and the last bank details seen on each supplier's bills.
   | 'aria_tool_permissions' | 'chat_marks' | 'supplier_bank_seen'
   // CX-APP-2 — the customer app: home slides, ingredient notes, what has run out today, the visit card, gift cards.
@@ -43,6 +43,20 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'disagreements'
   // MB12 — casual staff with regular weeks the owner has already looked at (lib/staff/casual-pattern.ts).
   | 'casual_checked'
+  // BEAT-THEM-1 — which bookings Aria seated herself and the table moves staff approved (lib/bookings/make-room.ts).
+  | 'table_moves'
+  // BEAT-THEM-1 — the lowest margin a near-expiry markdown may leave (lib/inventory/markdown-learning.ts).
+  | 'markdown_learning'
+  // BEAT-THEM-1 — this shop's yes to being compared with shops like it, and the few shares it gives (lib/aria/similar/peers.ts).
+  | 'peer_sharing'
+  // M11P2 — which price, order line or roster week an approved card has changed (lib/decisions/write-claims.ts).
+  | 'write_claims'
+  // V14 — each goal's weekly checks, and which goal is a food-cost goal (lib/aria/goals/weekly-run.ts).
+  | 'goal_checks'
+  // MB4 + G5 — the standing checks somebody has been offered, and their answer (lib/aria/proactive/standing-offer-load.ts).
+  | 'standing_offers'
+  // S3-2 — the house rules drafted from the till that the owner has answered (lib/aria/rule-drafts-load.ts).
+  | 'rule_drafts'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

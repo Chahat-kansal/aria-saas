@@ -161,7 +161,8 @@ export async function shrinkageReport(sb: SupabaseClient, businessId: string, ou
   // unvalued_variance_count instead of quietly adding $0.00 to an owner's shrinkage total.
   let unvaluedVariances = 0
   for (const r of revs ?? []) {
-    const ev = (r.evidence ?? {}) as { variance_cents?: number | null }
+    const ev = (r.evidence ?? {}) as { variance_cents?: number | null; first_count?: boolean }
+    if (ev.first_count) continue // INV-STOCK-BASELINE — the first count ever is where the record starts, not stock that went missing
     let d: number | null = ev.variance_cents != null ? Math.abs(Number(ev.variance_cents)) / 100 : null
     if (d == null || d === 0) {
       const cost = await productCost(sb, businessId, r.product_id as string, outletId)

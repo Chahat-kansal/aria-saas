@@ -66,7 +66,7 @@ export default function StagedActionCard({ proposal, conversationId, active, sen
       }
       return
     }
-    const o = stagedTap(t, { conversationId, busy: disabled })
+    const o = stagedTap(t, { conversationId, busy: disabled, planned: proposal.planned })
     apply(o)
     if (!o.request) return
     try {

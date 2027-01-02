@@ -109,6 +109,7 @@ const nextConfig = {
       // binaries are read at run time, so the tracer never sees them: without a line here the function
       // ships without a browser. The weekly and scheduled reports RUN inside the h22 and h20 cron
       // dispatchers (lib/cron/dispatch.ts calls the handler in-process), so those need it as well.
+      '/api/reports/library/run': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/cron/weekly-report': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/cron/send-scheduled-reports': ['./node_modules/@sparticuz/chromium/bin/**'],
       // M24 — with the durable engine they run as steps, and every step runs in the one route the queue calls.

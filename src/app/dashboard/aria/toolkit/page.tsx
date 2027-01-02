@@ -77,7 +77,7 @@ export default function ToolkitPage() {
 
           <section style={card} aria-labelledby="jobs-h">
             <h2 id="jobs-h" style={h2}>Jobs Aria does</h2>
-            <p style={{ ...muted, marginBottom: 10 }}>Type <b>/</b> in Ask Aria to run one, or say “save this as a skill” after doing a job together to teach Aria your own. <Link href="/dashboard/ask-aria" style={{ color: '#7FB897' }}>Open Ask Aria</Link></p>
+            <p style={{ ...muted, marginBottom: 10 }}>Type <b>/</b> in Ask Aria to run one, or say “save this as a skill” after doing a job together to teach Aria your own. Have a list on the wall already? <Link href="/dashboard/aria/checklist" style={{ color: '#7FB897' }}>Use your checklist</Link>. <Link href="/dashboard/ask-aria" style={{ color: '#7FB897' }}>Open Ask Aria</Link></p>
             {data.skills.map(s => (
               <div key={s.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--divider, rgba(232,237,231,0.08))' }}>
                 <span aria-hidden style={{ fontSize: 20, width: 28, textAlign: 'center' }}>{s.icon}</span>

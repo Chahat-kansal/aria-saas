@@ -1,4 +1,5 @@
 'use client'
+import PoweredBy from '@/components/brand/PoweredBy'
 import { ShopMark } from '@/components/brand/ShopLogo'
 import { PayByCard } from '@/components/invoices/PayByCard'
 import { SaveCopy } from '@/components/public/SaveCopy'
@@ -18,6 +19,7 @@ interface LineItem {
 interface Invoice {
   id: string
   invoice_number: string
+  business_id?: string | null
   status: string
   issue_date: string | null
   due_date: string | null
@@ -330,7 +332,7 @@ export default function PublicInvoicePage() {
 
         <SaveCopy />
         <p style={{ marginTop: '32px', fontSize: '11px', color: '#56645c', textAlign: 'center' }}>
-          {business.abn ? <>Tax invoice for GST purposes. ABN: {business.abn} &mdash; </> : null}Powered by Aria OS
+          {business.abn ? <>Tax invoice for GST purposes. ABN: {business.abn} </> : null}<PoweredBy of={invoice.business_id} before={business.abn ? '— ' : ''} words="Powered by Aria OS" />
         </p>
       </div>
     </div>

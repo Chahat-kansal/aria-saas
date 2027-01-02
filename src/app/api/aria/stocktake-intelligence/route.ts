@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { countedBefore } from '@/lib/inventory/count-baseline'
 import { allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
@@ -45,7 +47,14 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     .select('product_id, system_qty, counted_qty')
     .eq('stock_take_id', stockTake.id)
 
-  const varianceItems = (items ?? []).filter(i => i.counted_qty !== i.system_qty && i.product_id)
+  const different = (items ?? []).filter(i => i.counted_qty !== i.system_qty && i.product_id)
+  // INV-STOCK-BASELINE — a product's first count ever cannot show a loss: there was no real figure to lose from. Only the others are looked into.
+  const before = different.length ? await countedBefore(supabaseAdmin, bid, (stockTake as { outlet_id?: string | null }).outlet_id ?? null, stockTake.id, different.map(i => i.product_id as string)) : new Set<string>()
+  const varianceItems = different.filter(i => before.has(i.product_id as string))
+  const firstOnes = different.length - varianceItems.length
+  if (different.length > 0 && varianceItems.length === 0) {
+    return NextResponse.json({ insight: `This was the first count for ${firstOnes === 1 ? 'the product that was different' : `all ${firstOnes} products that were different`}. That sets your starting point. It does not mean anything went missing. Aria can look for losses from the next count on.`, classified: [], priority: 'routine', first_counts: firstOnes })
+  }
   if (varianceItems.length === 0) {
     return NextResponse.json({ insight: 'Perfect stocktake — all counts match system quantities. No variances found.', classified: [], priority: 'routine' })
   }

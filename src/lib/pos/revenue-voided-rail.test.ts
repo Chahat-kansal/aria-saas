@@ -72,7 +72,7 @@ describe('revenue rail — the voided filter', () => {
     expect(offenders).toEqual([])
   })
 
-  it('the marked exceptions stay a short, reviewed list (FIX-ROUND-6: 15 not-revenue, 6 parked)', () => {
+  it('the marked exceptions stay a short, reviewed list (M76: 17 not-revenue, none parked)', () => {
     let notRevenue = 0, parked = 0
     for (const f of walk(SRC)) {
       const t = readFileSync(f, 'utf8')
@@ -80,6 +80,7 @@ describe('revenue rail — the voided filter', () => {
       parked += (t.match(/revenue-rail:\s*parked\b/g) ?? []).length
     }
     // Raising either number is a decision: add the line, say why, and update this count.
-    expect({ notRevenue, parked }).toEqual({ notRevenue: 15, parked: 6 })
+    expect({ notRevenue, parked }).toEqual({ notRevenue: 17, parked: 0 })
+    // M76 (2 Jan 2027): the six parked ones were reviewed. Four now read completed sales; two ask "is this person here?", where broader is right.
   })
 })

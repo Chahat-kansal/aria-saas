@@ -12,6 +12,7 @@ const updates: Array<{ table: string; values: Record<string, unknown>; filters: 
 let forcedError: { message: string } | null = null
 
 // Which shop this is has its own tests (src/lib/auth/shop-wall.test.ts).
+vi.mock('@/lib/access/membership', () => ({ reportsDenied: async () => null }))
 vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => 'b1', userCanUseBusiness: async () => true }))
 vi.mock('@/lib/supabase-server', () => ({
   createServerSupabaseClient: () => ({

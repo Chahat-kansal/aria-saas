@@ -749,7 +749,8 @@ function HouseRulesScreen({ form, set }: { form: FD; set: Setter }) {
       <ScreenHeading>How do you run the place?</ScreenHeading>
       <p style={{ fontSize: 14, color: INK_SOFT, marginBottom: 18, fontFamily: FONT_BODY }}>
         Tell me your rules in your own words. I&apos;ll follow them everywhere — and I&apos;ll never
-        make one up. Skip anything you&apos;d rather not answer.
+        make one up. Skip anything you&apos;d rather not answer. Once your till has a few weeks of
+        sales, I&apos;ll draft more from them for you to check.
       </p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {HOUSE_RULE_QUESTIONS.map(q => (

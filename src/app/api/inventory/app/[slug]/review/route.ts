@@ -2,6 +2,8 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { syncTillStock } from '@/lib/inventory/count-baseline'
+import { FIRST_COUNT_SUFFIX } from '@/lib/inventory/stocktake'
 import { venueDayStart } from '@/lib/inventory/venue-day'
 import { allRowsFor } from '@/lib/pos/read-all'
 import { must, noted } from '@/lib/db/saved'
@@ -168,9 +170,10 @@ async function _POST(req: Request, { params }: Params) {
   if (productId && outletId && variance !== 0) {
     noted(await supabaseAdmin.from('pos_stock_adjustments').insert({
       business_id: bid, product_id: productId, outlet_id: outletId,
-      adjustment_qty: variance, reason: reasonCode, adjusted_by: acting.staff_name,
+      adjustment_qty: variance, reason: reasonCode + ((claimed.evidence as Record<string, unknown> | null)?.first_count ? FIRST_COUNT_SUFFIX : ''), adjusted_by: acting.staff_name,
     }), 'pos_stock_adjustments insert')
     newOnHand = await adjustOutletStock(supabaseAdmin, { businessId: bid, outletId, productId, delta: variance })
+    if (newOnHand != null) await syncTillStock(bid, [productId]).catch((e: Error) => console.error('[review] till figure:', e.message)) // the till refuses a sale on its own figure
   }
 
   // Merge reason_code (+ optional notes) into evidence for the permanent audit trail.

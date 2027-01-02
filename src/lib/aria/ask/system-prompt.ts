@@ -7,7 +7,7 @@ function fmt(cents: number, currency: string) {
 
 export function buildSystemPrompt(ctx: AskAriaContext): string {
   const lowStock = ctx.low_stock_items.length > 0
-    ? ctx.low_stock_items.map(i => `- ${i.name}: ${i.qty} units (reorder at ${i.reorder_point ?? '?'})`).join('\n')
+    ? ctx.low_stock_items.map(i => `- ${i.name}: ${i.qty} units (reorder at ${i.reorder_point ?? '?'})${i.counted === false ? ' — NEVER COUNTED, this figure is a guess: advise counting it, not ordering it' : ''}`).join('\n')
     : 'None flagged'
 
   const owner = ctx.owner_name ? ctx.owner_name.split(' ')[0] : null

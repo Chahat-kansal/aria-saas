@@ -11,6 +11,7 @@ import { ariaInvoke } from '@/lib/aria/invoke'
 import { z } from 'zod'
 import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
 import { getBid } from '@/lib/auth/get-bid'
+import { reportsDenied } from '@/lib/access/membership'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
@@ -70,6 +71,8 @@ async function _POST(_req: Request) {
 
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ leaks: [], history: [], total_monthly_impact_cents: 0, reason: 'No business' })
+  const denied = await reportsDenied(user.id, bid)
+  if (denied) return denied
 
   let ai_summary = ''
   try {

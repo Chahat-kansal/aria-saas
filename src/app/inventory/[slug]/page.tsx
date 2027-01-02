@@ -1,4 +1,6 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { runRead } from '@/lib/query/client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import { P, JAKARTA, HARD_SHADOW, greetWord as pgreet, pipelDate, pfirst } from '@/lib/inventory/ui/pipel-tokens'
@@ -252,7 +254,7 @@ export default function InventoryStaffApp() {
   const taskUndoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // INV-7 — fresh / production
   interface Recipe { id: string; name: string; serves: number; cost: number | null; ingredients: number; linked: number }
-  interface MarkdownProp { product_id: string; name: string; expiry_date: string; days_left: number; current_price: number; discount_pct: number; marked_price: number; rule_name: string }
+  interface MarkdownProp { product_id: string; name: string; expiry_date: string; days_left: number; current_price: number; discount_pct: number; marked_price: number; rule_name: string; why?: string; step?: { do: string; pct: number; why: string } | null }
   interface DepLine { name: string; depleted: number; new_on_hand: number | null; value: number | null; fefo_batch: string | null }
   interface TempRecent { location: string; reading_c: number; passed: boolean; logged_at: string; by: string | null }
   const [freshTab, setFreshTab] = useState<'prep' | 'markdown' | 'temp'>('prep')
@@ -781,6 +783,20 @@ export default function InventoryStaffApp() {
       if (r.ok) { const d = await r.json(); setStLines(d.lines ?? []) }
     } catch { /* ignore */ }
   }, [slug])
+  // M127 — one full count per shop: what is open, who counts, and what is left, whichever screen it was begun on.
+  const [stLeft, setStLeft] = useState<{ open: { id: string; counted: number; people: string[]; started_by: string | null } | null; total: number; left: Array<{ id: string; name: string; never_counted: boolean }>; left_total: number } | null>(null)
+  const loadStLeft = useCallback(async () => {
+    try {
+      const d = await runRead<NonNullable<typeof stLeft>>(`/api/inventory/app/${slug}/stocktake?left=1${outletId ? `&outlet_id=${outletId}` : ''}`, { what: 'what is left to count' })
+      if (Array.isArray(d.left)) setStLeft(d)
+    } catch { /* the count works without it */ }
+  }, [slug, outletId])
+  useEffect(() => {
+    if (tab !== 'stocktake' || (stState === 'active' && stType !== 'full') || stState === 'submitted') return
+    void loadStLeft()
+    const t = setInterval(() => { void loadStLeft(); if (stSession && stType === 'full') void loadStLines(stSession.id) }, 10_000)
+    return () => clearInterval(t)
+  }, [tab, stState, stType, stSession, loadStLeft, loadStLines])
   const loadStCycle = useCallback(async (oid: string | null) => {
     try {
       const r = await fetch(`/api/inventory/app/${slug}/stocktake?cycle=1${oid ? `&outlet_id=${oid}` : ''}`)
@@ -827,7 +843,7 @@ export default function InventoryStaffApp() {
       if (r.ok && d.ok) {
         const pickName = stPick.name
         const recountNeeded = d.line?.recount_required ?? false
-        setStPick(null); await loadStLines(stSession.id); if (stType === 'cycle') await loadStCycle(outletId)
+        setStPick(null); await loadStLines(stSession.id); if (stType === 'full') void loadStLeft(); if (stType === 'cycle') await loadStCycle(outletId)
         setStRecountWarn(recountNeeded ? pickName : null)  // INV-DEPTH-COUNTING B
       }
     } catch { /* ignore */ }
@@ -937,6 +953,13 @@ export default function InventoryStaffApp() {
       if (r.ok && d.depleted) { setPrepResult({ lines: d.lines ?? [], total_value: d.total_value ?? 0 }); loadHome(outletId) }
       else setPrepResult({ lines: [], total_value: 0 })
     } catch { /* ignore */ }
+    setFreshBusy(false)
+  }
+  // BEAT-THEM-2 — says the markdown is on, so Aria can see what it does. The price itself goes through price tickets or the till, as before.
+  async function markedDown(product_id: string, pct: number) {
+    if (!online) { blockOffline(); return }
+    setFreshBusy(true)
+    try { const r = await saveFetch(`/api/inventory/app/${slug}/fresh`, { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'marked_down', product_id, pct }) }); if (r.ok) await loadFresh(outletId); else setOfflineToast('That was not saved. Please try again.') } catch { setOfflineToast('That was not saved. Please try again.') }
     setFreshBusy(false)
   }
   async function logTempUi() {
@@ -2350,7 +2373,7 @@ export default function InventoryStaffApp() {
               {modes.map(m => (
                 <div key={m.k} onClick={() => !stBusy && openStocktakeUi(m.k)} style={{ display: 'flex', alignItems: 'center', gap: 13, background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 20, padding: '14px 15px', boxShadow: HARD_SHADOW, cursor: 'pointer' }}>
                   <div style={{ width: 46, height: 46, borderRadius: 13, border: `1.5px solid ${P.ink}`, background: P.lime, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><PIcon name={m.icon} size={22} /></div>
-                  <div style={{ flex: 1 }}><div style={{ fontWeight: 800, fontSize: 16, lineHeight: 1.1 }}>{m.label}</div><div style={{ fontSize: 12, color: P.muted, fontWeight: 500, marginTop: 2 }}>{m.sub}</div></div>
+                  <div style={{ flex: 1 }}><div style={{ fontWeight: 800, fontSize: 16, lineHeight: 1.1 }}>{m.label}</div><div style={{ fontSize: 12, color: P.muted, fontWeight: 500, marginTop: 2 }}>{m.k === 'full' && stLeft?.open ? `already open: ${stLeft.open.counted} of ${stLeft.total} counted${stLeft.open.people.length ? ` by ${stLeft.open.people.join(', ')}` : ''}. Tap to carry on` : m.sub}</div></div>
                   <span aria-hidden="true" style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><PIcon name="back" size={18} stroke={P.muted} /></span>
                 </div>
               ))}
@@ -2437,6 +2460,14 @@ export default function InventoryStaffApp() {
                     </div>
                   ) : (
                     <div style={{ marginBottom: 14 }}>
+                      {stType === 'full' && stLeft && stLeft.left.length > 0 && !stMatches.length && (
+                        <div data-testid="still-to-count" style={{ marginBottom: 12 }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: P.muted, margin: '2px 2px 9px' }}>{stLeft.left_total} still to count</div>
+                          {stLeft.left.slice(0, 6).map(p => (
+                            <button key={p.id} onClick={() => void stPickProduct(p.id, p.name, 0)} style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 14, padding: '11px 13px', marginBottom: 8, cursor: 'pointer', fontFamily: BODY, color: P.ink, textAlign: 'left', minHeight: 44 }}>
+                              <span style={{ fontWeight: 700, fontSize: 13.5, minWidth: 0, overflowWrap: 'anywhere' }}>{p.name}</span><span style={{ fontSize: 11.5, color: P.muted, whiteSpace: 'nowrap' }}>{p.never_counted ? 'never counted' : 'not yet'}</span>
+                            </button>))}
+                        </div>)}
                       <div style={{ display: 'flex', gap: 8, marginBottom: 11 }}>
                         <input value={stSearch} onChange={e => setStSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') stSearchRun(stSearch) }} placeholder="Find a product to count…"
                           onFocus={e => { e.currentTarget.style.boxShadow = `0 0 0 3px ${P.lime}` }} onBlur={e => { e.currentTarget.style.boxShadow = 'none' }}
@@ -2636,9 +2667,11 @@ export default function InventoryStaffApp() {
                 <div key={i} style={{ background: P.card, border: `1.5px solid ${P.ink}`, borderRadius: 18, padding: 14, marginBottom: 11, boxShadow: HARD_SHADOW }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ fontWeight: 800, fontSize: 15 }}>{m.name}</div>
-                    <span style={{ fontWeight: 800, fontSize: 11, padding: '3px 9px', borderRadius: 9, border: `1.5px solid ${P.ink}`, background: P.lime }}>{m.discount_pct}% off</span>
+                    <span style={{ fontWeight: 800, fontSize: 11, padding: '3px 9px', borderRadius: 9, border: `1.5px solid ${P.ink}`, background: P.lime }}>{m.discount_pct > 0 ? m.discount_pct + '% off' : 'leave the price'}</span>
                   </div>
                   <div style={{ fontSize: 12, color: P.muted, fontWeight: 600, marginTop: 3 }}><span style={{ textDecoration: 'line-through' }}>${m.current_price.toFixed(2)}</span> → <b style={{ color: P.ink }}>${m.marked_price.toFixed(2)}</b> · {m.days_left <= 0 ? 'expires today' : `${m.days_left}d left`} · {m.rule_name}</div>
+                  {(m.step?.why ?? m.why) && <div style={{ fontSize: 12.5, color: P.ink, fontWeight: 600, marginTop: 5, lineHeight: 1.45 }}>{m.step?.why ?? m.why}</div>}
+                  {(m.step?.do === 'start' || m.step?.do === 'deepen') && <button disabled={freshBusy} onClick={() => void markedDown(m.product_id, m.discount_pct)} style={{ width: '100%', minHeight: 44, marginTop: 11, background: P.lime, color: P.ink, border: `1.5px solid ${P.ink}`, borderRadius: 13, padding: 11, fontFamily: BODY, fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>{freshBusy ? 'Saving…' : m.step.do === 'start' ? `I marked it ${m.discount_pct}% off` : `I took it to ${m.discount_pct}% off`}</button>}
                   <button onClick={() => setTab('tickets')} style={{ width: '100%', marginTop: 11, background: '#fff', color: P.ink, border: `1.5px solid ${P.ink}`, borderRadius: 13, padding: 11, fontFamily: BODY, fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>Apply via price tickets →</button>
                 </div>
               ))}

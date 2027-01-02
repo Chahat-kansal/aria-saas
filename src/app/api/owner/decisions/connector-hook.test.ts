@@ -78,3 +78,16 @@ describe('owner/decisions — connector execute hook', () => {
     expect(r.json.connector_result).toBeUndefined()
   })
 })
+
+describe('S5-2 — a yes to something that has since changed', () => {
+  it('is not carried out, and comes back with what it says now; the same yes to what it says now goes through', async () => {
+    const { decisionPrint } = await import('@/lib/decisions/exact')
+    const seen = decisionPrint(h.row!)
+    h.row = { ...h.row!, action_data: { input: { to: 'someone else' } } }
+    const r = await post({ business_id: BIZ, id: 'dec-1', action: 'approve', shown: seen })
+    expect([r.status, r.json.changed, h.executed.length]).toEqual([409, true, 0])
+    expect((await post({ business_id: BIZ, id: 'dec-1', action: 'decline', shown: seen })).status).toBe(200)
+    expect((await post({ business_id: BIZ, id: 'dec-1', action: 'approve', shown: decisionPrint(h.row) })).status).toBe(200)
+    expect(h.executed).toHaveLength(1)
+  })
+})

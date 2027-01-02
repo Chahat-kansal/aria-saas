@@ -1,3 +1,7 @@
+import { REPORT_LIBRARY, type Period, type ReportType } from '@/lib/inventory/report-types'
+import { CROSS_LIBRARY } from '@/lib/reports/library'
+import { rSalesPerHour, rWasteVsSales } from '@/lib/reports/cross'
+import { FIRST_COUNT_SUFFIX, isShrinkage } from '@/lib/inventory/stocktake'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { businessToday, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
@@ -14,31 +18,8 @@ import { looksBackCalculatedCost } from '@/lib/inventory/resolve-cost'
 // handles no-data honestly (a café with no waste shows "No waste this period", never a fabricated row).
 // Canonical stock = pos_outlet_inventory.items_on_hand. Dollars everywhere except pos_waste_log.cost_cents (/100).
 
-export type ReportType =
-  | 'sold_vs_stock' | 'stock_value' | 'shrinkage_waste' | 'dead_stock' | 'reorder'
-  | 'days_cover' | 'count_accuracy' | 'received_vs_ordered' | 'expiring' | 'movement_audit'
-  | 'transfers' | 'top_sellers' | 'margin' | 'food_cost_variance'
-export type Period = 'daily' | 'weekly'
-
-// Each entry may carry capability gates (AND): a report only lists for a business that has ALL of them.
-// INV-3 gating: Transfers needs >1 outlet (multiOutlet); Expiring needs a perishable industry. The gate hides
-// a report from the LIBRARY list — it never blocks generation if requested directly (so a deep link still works).
-export const REPORT_LIBRARY: Array<{ type: ReportType; title: string; blurb: string; capabilities?: InvCapability[] }> = [
-  { type: 'sold_vs_stock', title: 'Sold vs in-stock', blurb: 'Units sold this period against current on-hand + variances' },
-  { type: 'stock_value', title: 'Stock value', blurb: 'Inventory at cost and retail, margin and completeness' },
-  { type: 'margin', title: 'Margin by product & category', blurb: 'Cost vs retail vs realised sold margin; flags thin margins' },
-  { type: 'top_sellers', title: 'Top sellers & velocity', blurb: 'Units + revenue by product with ABC velocity class' },
-  { type: 'shrinkage_waste', title: 'Shrinkage & waste', blurb: 'Waste $ and negative adjustments by product and staff' },
-  { type: 'dead_stock', title: 'Dead stock', blurb: 'Slow/zero movers and the value tied up in them' },
-  { type: 'reorder', title: 'Low stock & reorder', blurb: 'Below reorder point with days-of-cover + suggested qty' },
-  { type: 'days_cover', title: 'Days of cover', blurb: 'On-hand ÷ velocity, fastest-to-run-out first' },
-  { type: 'count_accuracy', title: 'Count accuracy', blurb: 'Stocktake accuracy by staff member' },
-  { type: 'received_vs_ordered', title: 'Received vs ordered', blurb: 'Purchase orders received against ordered' },
-  { type: 'transfers', title: 'Transfers', blurb: 'Inter-outlet stock movements in the period', capabilities: ['multiOutlet'] },
-  { type: 'expiring', title: 'Expiring stock', blurb: 'Items nearing expiry → markdown candidates', capabilities: ['perishable'] },
-  { type: 'movement_audit', title: 'Stock movement audit', blurb: 'The adjustment + waste ledger for the period' },
-  { type: 'food_cost_variance', title: 'Food cost variance (AvT)', blurb: 'Theoretical ingredient usage (recipe × sold) vs actual depletion — the $ gap reveals over-portioning, waste or untracked loss' },
-]
+export type { ReportType, Period } from '@/lib/inventory/report-types'
+export { REPORT_LIBRARY } from '@/lib/inventory/report-types'
 
 /**
  * Industry/capability-gated report list for a business — single-outlet hides Transfers, non-perishable hides
@@ -140,12 +121,13 @@ export async function reportKpis(sb: SupabaseClient, bid: string, outletId: stri
   // shrinkage = waste $ (cents→$) + |negative adjustments × cost|
   const { data: waste } = await allRows(sb.from('pos_waste_log').select('cost_cents').eq('business_id', bid).gte('recorded_at', range.start).lte('recorded_at', range.end).order('id'))
   const wasteDollars = (waste ?? []).reduce((s, r) => s + (Number(r.cost_cents) || 0), 0) / 100
-  const { data: adj } = await allRows(sb.from('pos_stock_adjustments').select('product_id, adjustment_qty').eq('business_id', bid).lt('adjustment_qty', 0).gte('created_at', range.start).lte('created_at', range.end).order('id'))
+  const { data: adj } = await allRows(sb.from('pos_stock_adjustments').select('product_id, adjustment_qty, reason').eq('business_id', bid).lt('adjustment_qty', 0).gte('created_at', range.start).lte('created_at', range.end).order('id'))
   let adjDollars = 0
-  if ((adj ?? []).length) {
+  const gone = (adj ?? []).filter(a => isShrinkage(a.reason as string))
+  if (gone.length) {
     const sv2 = sv.products
     const costMap = new Map(sv2.map(p => [p.id, p.unit_cost ?? 0]))
-    for (const a of adj!) adjDollars += Math.abs(Number(a.adjustment_qty) || 0) * (Number(costMap.get(a.product_id as string)) || 0)
+    for (const a of gone) adjDollars += Math.abs(Number(a.adjustment_qty) || 0) * (Number(costMap.get(a.product_id as string)) || 0)
   }
   return { stock_at_cost: sv.at_cost, stock_at_retail: sv.at_retail, units_sold: unitsSold, shrinkage_dollars: Math.round((wasteDollars + adjDollars) * 100) / 100 }
 }
@@ -218,7 +200,13 @@ async function rShrinkageWaste(sb: SupabaseClient, bid: string, outletId: string
     const p = byProduct.get(pid) ?? { name, units: 0, dollars: 0 }; p.units += u; p.dollars += d; byProduct.set(pid, p)
     const who = (w.recorded_by as string) ?? 'Unknown'; const s = byStaff.get(who) ?? { units: 0, dollars: 0 }; s.units += u; s.dollars += d; byStaff.set(who, s)
   }
+  // Only what really went missing. This list also holds the copy of every waste entry (already counted above), what recipes used, goods sent to
+  // another shop, and a product's first count, which is where its record starts.
+  let firstCounts = 0
   for (const a of adj ?? []) {
+    const why = String(a.reason ?? '')
+    if (why.endsWith(FIRST_COUNT_SUFFIX)) { firstCounts++; continue }
+    if (!isShrinkage(why)) continue
     const pid = (a.product_id as string) ?? 'x'; const name = nameMap.get(pid) ?? 'Item'
     const u = Math.abs(Number(a.adjustment_qty) || 0); const d = u * (Number(costMap.get(pid)) || 0)
     const p = byProduct.get(pid) ?? { name, units: 0, dollars: 0 }; p.units += u; p.dollars += d; byProduct.set(pid, p)
@@ -245,7 +233,7 @@ async function rShrinkageWaste(sb: SupabaseClient, bid: string, outletId: string
       { title: 'By staff (attribution)', columns: ['Staff', 'Units', 'Value lost'], rows: staffRows, empty: 'No attributed loss this period.' },
       { title: 'By reason code', columns: ['Reason', 'Units', 'Value lost'], rows: reasonRows, empty: 'No waste logged with reason codes this period.' },
     ],
-    note: 'Waste $ from pos_waste_log (cents → dollars); shrinkage from negative stock adjustments valued at resolved cost. Reason codes are free-text; "other: <note>" entries aggregated under "other".',
+    note: 'Waste $ from pos_waste_log (cents → dollars); shrinkage from negative stock adjustments valued at resolved cost. Reason codes are free-text; "other: <note>" entries aggregated under "other".' + (firstCounts ? ` ${firstCounts} first counts are left out: that difference is where the record starts, not a loss.` : ''),
   }
 }
 
@@ -266,15 +254,15 @@ async function rReorder(sb: SupabaseClient, bid: string): Promise<{ sections: Re
   const par = await computeParReadonly(sb, bid)
   const below = par.rows.filter(r => r.below_reorder).sort((a, b) => (a.days_of_cover ?? 999) - (b.days_of_cover ?? 999))
   return {
-    sections: [{ title: 'Below reorder point', columns: ['Product', 'On hand', 'Reorder at', 'Days cover', 'Suggested qty'], rows: below.map(r => [r.name, r.on_hand, r.reorder_point, r.days_of_cover != null ? r.days_of_cover : '—', r.suggested_qty]), empty: 'Nothing below reorder point — stock levels are healthy.' }],
-    note: 'Reorder point + suggested qty are velocity-derived (par), not LLM estimates.',
+    sections: [{ title: 'Below reorder point', columns: ['Product', 'On hand', 'Reorder at', 'Days cover', 'Suggested qty'], rows: below.map(r => [r.name, r.on_hand, r.reorder_point, r.days_of_cover != null ? r.days_of_cover : '—', r.suggested_qty]), empty: par.never_counted ? 'Nothing that has been counted is below its reorder point.' : 'Nothing below reorder point — stock levels are healthy.' }, ...(par.count_first ? [{ title: 'Count these first (never counted)', columns: ['Product', 'The record says', 'Reorder at'], rows: par.rows.filter(r => r.count_first).map(r => [r.name, r.on_hand, r.reorder_point]) }] : [])],
+    note: 'Reorder point + suggested qty are velocity-derived (par), not LLM estimates.' + (par.never_counted ? ` ${par.never_counted} products were never counted: no order is suggested on a guess.` : ''),
   }
 }
 
 async function rDaysCover(sb: SupabaseClient, bid: string): Promise<{ sections: ReportSection[]; note: string | null }> {
   const par = await computeParReadonly(sb, bid)
   const rows = par.rows.filter(r => r.units_per_day > 0).sort((a, b) => (a.days_of_cover ?? 999) - (b.days_of_cover ?? 999))
-    .map(r => [r.name, r.on_hand, r.units_per_day, r.days_of_cover != null ? r.days_of_cover : '—'])
+    .map(r => [r.counted ? r.name : `${r.name} (never counted)`, r.on_hand, r.units_per_day, r.days_of_cover != null ? r.days_of_cover : '—'])
   return { sections: [{ title: 'Days of cover (fastest to run out first)', columns: ['Product', 'On hand', 'Sells/day', 'Days cover'], rows: rows.slice(0, 200), empty: 'No sales velocity yet — days of cover needs sales history.' }], note: 'Days of cover = on-hand ÷ daily velocity.' }
 }
 
@@ -537,9 +525,10 @@ async function rFoodCostVariance(sb: SupabaseClient, bid: string, outletId: stri
 }
 
 /** Main entry — generate one report's structured data for a period/outlet. */
-export async function generateReport(sb: SupabaseClient, bid: string, type: ReportType, period: Period, outletId: string | null, dateStr?: string): Promise<ReportData> {
-  const range = periodRange(period, dateStr, await resolveBusinessTimezone(bid))
-  const title = REPORT_LIBRARY.find(r => r.type === type)?.title ?? type
+export async function generateReport(sb: SupabaseClient, bid: string, type: ReportType, period: Period, outletId: string | null, dateStr?: string, /** M265 — any dates, and one kind of product, from the shared filters. */ o: { from?: string; to?: string; category?: string | null } = {}): Promise<ReportData> {
+  const tz = await resolveBusinessTimezone(bid)
+  const range = o.from && o.to ? { start: toAESTStart(o.from, tz), end: toAESTEnd(o.to, tz), label: o.from === o.to ? o.from : `${o.from} → ${o.to}` } : periodRange(period, dateStr, tz)
+  const title = REPORT_LIBRARY.find(r => r.type === type)?.title ?? CROSS_LIBRARY.find(r => r.type === type)?.title ?? type
   const [bizName, built, kpis] = await Promise.all([
     businessName(sb, bid),
     (async () => {
@@ -558,6 +547,8 @@ export async function generateReport(sb: SupabaseClient, bid: string, type: Repo
         case 'top_sellers': return rTopSellers(sb, bid, range)
         case 'margin': return rMargin(sb, bid, outletId, range)
         case 'food_cost_variance': return rFoodCostVariance(sb, bid, outletId, range)
+        case 'sales_per_hour': return rSalesPerHour(sb, bid, outletId, range)
+        case 'waste_vs_sales': return rWasteVsSales(sb, bid, range, o.category ?? null)
         default: return { sections: [], note: null }
       }
     })(),

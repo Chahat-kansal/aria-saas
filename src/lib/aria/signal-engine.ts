@@ -1,3 +1,4 @@
+import { countedOrNone } from '@/lib/inventory/count-baseline'
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
@@ -117,7 +118,8 @@ async function inventorySignals(businessId: string): Promise<Signal[]> {
       const { data: items } = await allRowsFor(prods.map(p => p.id), some => supabaseAdmin.from('pos_sale_items').select('product_id,quantity,created_at').eq('business_id', businessId).gte('created_at', iso(now - 14*24*3600*1000)).in('product_id', some).order('id'))
       const dailySales: Record<string, number> = {}
       for (const i of items ?? []) { dailySales[i.product_id] = (dailySales[i.product_id] ?? 0) + Number(i.quantity ?? 1) }
-      const atRisk = prods.map(p => {
+      const checked = await countedOrNone(supabaseAdmin, businessId, null, prods.map(p => p.id)) // INV-STOCK-BASELINE: days left are only worked out on stock somebody has counted
+      const atRisk = prods.filter(p => checked.has(p.id)).map(p => {
         const avgDaily = (dailySales[p.id] ?? 0) / 14
         const days = avgDaily > 0 ? p.stock_quantity / avgDaily : Infinity
         return { name: p.name, stock_quantity: p.stock_quantity, avg_daily_sales: avgDaily, days_until_stockout: days < Infinity ? Math.round(days * 10) / 10 : null, recommended_reorder_qty: Math.ceil(avgDaily * 14) }

@@ -1,3 +1,4 @@
+import { decisionPrint } from '@/lib/decisions/exact'
 import { cannotUndoDecision } from '@/lib/undo/can-undo'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { groupApprovals, sortOf, type Approval, type Approvals } from './approvals-shared'
@@ -27,7 +28,7 @@ export function mergeApprovals(decisions: Array<Record<string, unknown>>, ideas:
     // An amount is part of what is being agreed to: two bills with one title stay two lines. So are two messages to one person with different words (V2).
     const key = (a.on_yes === CARRIED_YES ? a.detail + '|' : '') + a.queue + '|' + a.title.toLowerCase().replace(/\s+/g, ' ') + '|' + (a.amount_cents ?? '')
     const have = by.get(key)
-    if (have) { have.ids.push(id); return }
+    if (have) { have.ids.push(id); if (a.prints) have.prints = { ...have.prints, ...a.prints }; return }
     by.set(key, { ...a, key, ids: [id] })
   }
   const newest = (x: Record<string, unknown>, y: Record<string, unknown>) => String(y.created_at).localeCompare(String(x.created_at))
@@ -37,7 +38,7 @@ export function mergeApprovals(decisions: Array<Record<string, unknown>>, ideas:
     // "$-125.50 waiting" on the founder's phone.
     amount_cents: r.kind === 'hypothesis' || r.amount_cents === null || r.amount_cents === undefined ? null : Number(r.amount_cents),
     needs_stepup: r.requires_stepup === true, urgent: r.priority === 'urgent', created_at: String(r.created_at),
-    on_yes: onYes(r.kind), ...(cannotUndoDecision(r.kind) ? { cannot_undo: true } : {}),
+    on_yes: onYes(r.kind), ...(cannotUndoDecision(r.kind) ? { cannot_undo: true } : {}), prints: { [String(r.id)]: decisionPrint(r) },
   }, String(r.id))
   for (const r of [...ideas].sort(newest)) add({
     queue: 'idea', sort: 'Ideas', title: text(r.title) ?? 'An idea is waiting', detail: text(r.recommendation), amount_cents: null,
@@ -54,7 +55,7 @@ export async function listApprovals(businessId: string, now = new Date()): Promi
   const since = new Date(now.getTime() - DECISION_DAYS * 86_400_000).toISOString(), nowIso = now.toISOString()
   const live = 'expires_at.is.null,expires_at.gt.' + nowIso
   const [d, i, o] = await Promise.all([
-    supabaseAdmin.from('aria_autopilot_actions').select('id, title, description, amount_cents, requires_stepup, priority, kind, domain, created_at')
+    supabaseAdmin.from('aria_autopilot_actions').select('id, title, description, amount_cents, requires_stepup, priority, kind, domain, created_at, action_type, action_data')
       .eq('business_id', businessId).eq('status', 'pending').or(live).gte('created_at', since).order('created_at', { ascending: false }).limit(500),
     supabaseAdmin.from('aria_actions').select('id, title, recommendation, priority, status, created_at')
       .eq('business_id', businessId).in('status', ['pending', 'proposed']).or(OWNER_VISIBLE_ACTIONS_OR).order('created_at', { ascending: false }).limit(200),

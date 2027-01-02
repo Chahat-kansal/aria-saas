@@ -52,21 +52,24 @@ export async function supplierCost(sb: SupabaseClient, businessId: string, suppl
 }
 
 /** PART 1 — products at/below reorder_point for an outlet, grouped by supplier. Per-outlet on_hand. */
-export async function reorderSuggestions(sb: SupabaseClient, businessId: string, outletIdIn: string | null): Promise<{ outlet_id: string | null; groups: BuyGroup[]; below_count: number; needs_supplier_count: number }> {
+export async function reorderSuggestions(sb: SupabaseClient, businessId: string, outletIdIn: string | null): Promise<{ outlet_id: string | null; groups: BuyGroup[]; below_count: number; needs_supplier_count: number; /** Would be on the list if the record is right, but nobody has ever counted them. */ count_first: Array<{ product_id: string; name: string; on_hand: number }> }> {
   const outletId = await resolveOutletId(sb, businessId, outletIdIn)
   const par = await computeParReadonly(sb, businessId) // reorder_point / target_stock / abc per product (par cols)
 
   // per-outlet on-hand overlay (stock is per-outlet)
-  const onHand = new Map<string, number>()
+  const onHand = new Map<string, number>(), counted = new Set<string>()
   if (outletId) {
-    const { data: inv } = await allRows(sb.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', businessId).eq('outlet_id', outletId).order('id'))
-    for (const r of inv ?? []) onHand.set(r.product_id as string, Number(r.items_on_hand) || 0)
+    const { data: inv, error: invErr } = await allRows(sb.from('pos_outlet_inventory').select('product_id, items_on_hand, last_counted_at').eq('business_id', businessId).eq('outlet_id', outletId).order('id'))
+    if (invErr) throw new Error('stock could not be read: ' + invErr.message) // "0 on hand" would put everything on the order
+    for (const r of inv ?? []) { onHand.set(r.product_id as string, Number(r.items_on_hand) || 0); if (r.last_counted_at) counted.add(r.product_id as string) }
   }
-  const below = par.rows
+  const low = par.rows
     .filter(r => !r.review && r.reorder_point > 0)
     .map(r => { const oh = onHand.get(r.product_id) ?? 0; return { ...r, on_hand: oh, below: oh <= r.reorder_point, suggested: Math.max(r.target_stock - oh, par.settings.default_reorder_qty) } })
     .filter(r => r.below)
-  if (!below.length) return { outlet_id: outletId, groups: [], below_count: 0, needs_supplier_count: 0 }
+  const below = low.filter(r => counted.has(r.product_id))
+  const count_first = low.filter(r => !counted.has(r.product_id)).map(r => ({ product_id: r.product_id, name: r.name, on_hand: r.on_hand }))
+  if (!below.length) return { outlet_id: outletId, groups: [], below_count: 0, needs_supplier_count: 0, count_first }
 
   const { data: suppliers } = await sb.from('pos_suppliers').select('id, name').eq('business_id', businessId)
   const supNames = new Map((suppliers ?? []).map(s => [s.id as string, s.name as string]))
@@ -89,7 +92,7 @@ export async function reorderSuggestions(sb: SupabaseClient, businessId: string,
     if (lineTotal != null) g.total = Math.round((g.total + lineTotal) * 100) / 100
   }
   const ordered = Array.from(groups.values()).sort((a, b) => (a.needs_supplier ? 1 : 0) - (b.needs_supplier ? 1 : 0) || b.total - a.total)
-  return { outlet_id: outletId, groups: ordered, below_count: below.length, needs_supplier_count: needsSupplier }
+  return { outlet_id: outletId, groups: ordered, below_count: below.length, needs_supplier_count: needsSupplier, count_first }
 }
 
 export interface DraftLineIn { product_id: string; product_name: string; quantity: number; unit_cost: number | null }

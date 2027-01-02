@@ -150,6 +150,22 @@ export async function editHouseRule(args: {
   return { ok: true, id: created.id, superseded: args.ruleId }
 }
 
+/**
+ * S8a — the owner corrects something Aria remembers, and the correction is the rule. The new rule is saved first; then the old memory stops being used and
+ * points at it, so what Aria used to believe can still be looked up. If the old one cannot be put away the rule is taken back: both at once would contradict.
+ */
+export async function correctIntoRule(args: { businessId: string; memoryId: string; content: string }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const { data: was, error } = await supabaseAdmin.from('aria_business_memory').select('id, topic, source_conversation_id').eq('id', args.memoryId).eq('business_id', args.businessId).is('deleted_at', null).maybeSingle()
+  if (error) return { ok: false, error: error.message }
+  if (!was) return { ok: false, error: 'that memory is no longer there' }
+  const made = await createHouseRule({ businessId: args.businessId, content: args.content, topic: (was.topic as string | null) ?? null, conversationId: (was.source_conversation_id as string | null) ?? null })
+  if (!made.ok) return made
+  const { error: putErr } = await supabaseAdmin.from('aria_business_memory').update({ is_active: false, deleted_at: new Date().toISOString(), deleted_reason: 'superseded', superseded_by: made.id }).eq('id', args.memoryId).eq('business_id', args.businessId)
+  if (!putErr) return made
+  if (!(await retireHouseRule(args.businessId, made.id))) console.error('[house-rules] the new rule was not taken back either:', made.id)
+  return { ok: false, error: putErr.message }
+}
+
 /** Retire a rule without replacing it — the owner's rule no longer applies. */
 export async function retireHouseRule(businessId: string, ruleId: string): Promise<boolean> {
   const { error } = await supabaseAdmin

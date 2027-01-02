@@ -9,6 +9,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { waitUntil } from '@vercel/functions';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { getBid } from '@/lib/auth/get-bid'
+import { reportsDenied } from '@/lib/access/membership'
 
 interface SessionRow { variance_cents: number | null; closed_at: string | null; closed_by: string | null; total_cash_sales: number | null; total_card_sales: number | null }
 
@@ -19,6 +20,8 @@ async function _POST() {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const bid = await getBid(supabase, user.id);
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 });
+  const denied = await reportsDenied(user.id, bid)
+  if (denied) return denied
 
   const since = new Date(Date.now() - 21 * 86400_000).toISOString();
   const { data } = await supabase.from('pos_cash_sessions')

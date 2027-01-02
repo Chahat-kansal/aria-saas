@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { validateBody, zNumeric, validateQuery } from '@/lib/api/validate'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { freshness, related, toCheck, type FadingMemory } from '@/lib/aria/memory/fade'
+import { correctIntoRule } from '@/lib/aria/house-rules'
 import { originsOf } from '@/lib/aria/rule-origin'
 import { embeddingColumns } from '@/lib/aria/memory/semantic'
 import { classifySensitivity } from '@/lib/aria/memory/write-gate'
@@ -71,7 +72,8 @@ async function _GET(_req: Request) {
   // M35 — the few worth asking about, and which memories are about the same thing. Worked out here; nothing is stored or removed.
   const list = (memories ?? []) as Array<FadingMemory & { id: string }>, now = Date.now()
   // S1-2 — where each house rule came from. Extra: the list is complete without it.
-  const rules = ((memories ?? []) as Array<{ id: string; kind?: string }>).filter(m => m.kind === 'house_rule').map(m => m.id)
+  // S8a — and every other memory.
+  const rules = ((memories ?? []) as Array<{ id: string }>).map(m => m.id)
   const origins = rules.length ? await originsOf(bid, rules, user.id).catch((e: Error) => { console.error('[memory/get]', e.message); return {} }) : {}
   return NextResponse.json({ origins, check: toCheck(list, now).map(m => m.id), related: related(list.slice(0, 400)), quiet: list.filter(m => freshness(m, now) <= 0.5).map(m => m.id), memories: memories ?? [], paused: pErr ? null : (paused ?? []), ...(mErr ? { read_error: true } : {}) })
 }
@@ -169,6 +171,8 @@ const EditBody = z.object({
   kind: z.string().optional(),
   topic: z.string().nullable().optional(),
   paused: z.boolean().optional(),
+  /** S8a — what the owner wrote in its place is a rule from now on. */
+  as_rule: z.literal(true).optional(),
   /** M35 — the owner says it still holds: its age starts again. */
   still_true: z.literal(true).optional(),
   sensitivity: z.enum(['normal', 'sensitive']).optional(),
@@ -191,6 +195,14 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: Business
   // through the owner's confirm (/api/aria/memory/proposals), never by editing or "resuming" it here.
   if (!row.is_active && row.kind === 'house_rule' && row.source_type === 'signal') {
     return NextResponse.json({ error: 'That is a suggestion — confirm it or say not now.' }, { status: 409 })
+  }
+
+  if (b.as_rule) {
+    const words = (b.content ?? '').trim()
+    if (words.length < 5) return NextResponse.json({ error: 'A rule needs a few words.' }, { status: 422 })
+    const r = await correctIntoRule({ businessId: bid, memoryId: b.id, content: words })
+    if (!r.ok) { console.error('[memory/patch] not made a rule:', r.error); return NextResponse.json({ error: 'The rule was not saved. Try again.' }, { status: 500 }) }
+    return NextResponse.json({ ok: true, memory: { id: r.id, kind: 'house_rule', content: words.slice(0, 500) } })
   }
 
   const patch: Record<string, unknown> = {}

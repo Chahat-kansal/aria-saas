@@ -1,4 +1,5 @@
 'use client'
+import PoweredBy from '@/components/brand/PoweredBy'
 import { ShopLogo } from '@/components/brand/ShopLogo'
 import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect } from 'react'
@@ -494,8 +495,7 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
 
         {/* Footer */}
         <div style={{ textAlign: 'center', padding: '16px 18px 8px', fontFamily: FB, fontSize: 12, color: INK_MUTED }}>
-          <span>Powered by Aria</span>
-          <span style={{ margin: '0 8px' }}>·</span>
+          <PoweredBy of={b.id} after="  ·  " />
           <a href={'mailto:support@ariaos.site?subject=Report%20page%20' + encodeURIComponent(b.slug)} style={{ color: INK_MUTED }}>
             Report this page
           </a>

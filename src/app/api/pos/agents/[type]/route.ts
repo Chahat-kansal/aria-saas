@@ -1,6 +1,8 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { mayWrite, releaseWrites } from '@/lib/decisions/write-claims'
+import { agentCard } from '@/lib/pos/agent-executor'
 import { storedWeekStops } from '@/lib/staff/roster-check-load'
 import { CLOSED, orderClosed } from '@/lib/suppliers/cutoff'
 import { waitUntil } from '@vercel/functions'
@@ -32,6 +34,7 @@ const AgentActionBody = z.object({
   decision_id: zId.nullish(),
   snooze_days: zNumeric.nullish(),
   reason: z.unknown(),
+  even: z.string().nullish(), // M11P2
   decision_data: z.unknown(),
   enabled: z.unknown(),
   auto_approve_below_cents: z.unknown(),
@@ -309,6 +312,11 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
       // C-D7 — a yes after the supplier's order day would be an order nobody takes.
       if (orderClosed(dec)) return NextResponse.json({ success: false, error: CLOSED }, { status: 409 });
 
+      if (dec.status === 'approved' && dec.executed_at) return NextResponse.json({ success: false, error: 'This was already approved and done.' }, { status: 409 });
+      // M11P2 — another card changed the same price, order or roster week first: say so, and ask.
+      const card = agentCard(dec, (dec.decision_data ?? {}) as Record<string, unknown>), may = await mayWrite(bid, card, dec.decision_data, body.even as string | null | undefined);
+      if (!may.ok) return NextResponse.json({ success: false, already: true, error: may.says, even: may.even }, { status: 409 });
+
       let executionResult: { success: boolean; error?: string } = { success: false, error: 'unknown_agent_type' };
       try {
         if (dec.agent_type === 'reorder') {
@@ -324,6 +332,7 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
         executionResult = { success: false, error: e?.message ?? 'execution_failed' };
       }
 
+      if (!executionResult.success) await releaseWrites(bid, card.ref);
       await supabase.from('agent_decisions').update({
         status: executionResult.success ? 'approved' : 'failed',
         reviewed_by: userId,

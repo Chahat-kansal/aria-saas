@@ -6,12 +6,13 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { approvePlan } from '@/lib/aria/works/approve'
 import { loadPlan } from '@/lib/aria/works/persist'
+import { CHANGED_SINCE, readPrint } from '@/lib/decisions/exact'
 import { toNullableUuid } from '@/lib/utils/uuid-helpers'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
 
 // M21 — the handler reads each field through its own `typeof` guard and keeps its own messages.
-const PlanStepBody = z.object({ business_id: z.string().nullish() }).passthrough()
+const PlanStepBody = z.object({ business_id: z.string().nullish(), shown: z.string().nullish() }).passthrough()
 
 /**
  * M11B PHASE 2 — THE OWNER APPROVES A PLAN.
@@ -49,10 +50,11 @@ async function _POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   }
   if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
 
-  const result = await approvePlan(planId, claimed, user.id)
+  const result = await approvePlan(planId, claimed, user.id, readPrint(body.shown))
 
   if (!result.ok) {
     if (result.reason === 'not_found') return NextResponse.json({ error: 'Plan not found' }, { status: 404 })
+    if (result.reason === 'changed') return NextResponse.json({ approved: false, changed: true, note: CHANGED_SINCE, stored: await loadPlan(planId, claimed) })
     if (result.reason === 'error') return NextResponse.json({ error: result.message }, { status: 500 })
     // ALREADY APPROVED IS NOT AN ERROR. A second click, a second tab or a retry lands here, and the
     // honest answer is the plan's current state — not a 409 the owner has to interpret.

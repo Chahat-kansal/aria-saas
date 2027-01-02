@@ -198,9 +198,10 @@ export async function velocitySummary(supabase: SupabaseClient, businessId: stri
   const empty: VelocitySummary = { scored_at: null, top_movers: [], dead_stock: [], ran_out: [], counts: { A: 0, B: 0, C: 0, dead: 0 }, uncosted: 0 }
   const scoredAt = await latestDailyScoredAt(supabase, businessId)
   if (!scoredAt) return empty
-  const { data: scores } = await allRows(supabase.from('product_performance_scores')
+  const { data: scores, error: scoresErr } = await allRows(supabase.from('product_performance_scores')
     .select('product_id, period_hours, units_sold_this_period, units_sold_baseline_same_period, margin_pct, abc_tier')
     .eq('business_id', businessId).eq('scored_at', scoredAt).order('id'))
+  if (scoresErr) throw new Error('sales speed could not be read: ' + scoresErr.message) // not "nothing sells"
   if (!scores?.length) return empty
   const ids = scores.map(s => s.product_id as string)
   const { data: prods, error: prodsErr } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_products').select('id, name, track_stock, track_inventory, reorder_point').in('id', some).order('id'))

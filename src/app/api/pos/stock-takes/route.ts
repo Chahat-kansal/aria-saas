@@ -4,7 +4,7 @@ export const maxDuration = 30;
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
-import { openStocktake, countStocktakeLine, submitStocktake } from '@/lib/inventory/stocktake'
+import { getStocktake, openStocktake, countStocktakeLine, submitStocktake } from '@/lib/inventory/stocktake'
 import { planStocktakePost } from '@/lib/inventory/stocktake-post'
 
 async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
@@ -75,8 +75,12 @@ async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId
     return NextResponse.json({ success: true, stock_take_id: session.id, status: session.status, lines_recorded: 0 });
   }
 
+  // M127 — the page may have been filled in from a count begun on a phone. A line that is already in it stays as it is, with the name of whoever
+  // counted it; writing it again would make it the owner's own count, and say it was counted twice.
+  const already = new Map(((await getStocktake(supabase, bid, session.id))?.lines ?? []).map(l => [l.product_id, l.counted_qty]));
   let linesRecorded = 0;
   for (const line of plan.linesToCount) {
+    if (already.get(line.product_id) === line.counted_qty) { linesRecorded++; continue; }
     const recorded = await countStocktakeLine(supabase, bid, session.id, line.product_id, line.counted_qty, userId);
     if (recorded) linesRecorded++;
   }
@@ -95,6 +99,7 @@ async function _POST(req: Request, _ctx: unknown, { supabase, userId, businessId
     lines_recorded: linesRecorded,
     variances: result?.variances ?? 0,
     reviews_raised: result?.reviews_raised ?? 0,
+    first_counts: result?.first_counts ?? 0,
   });
 }
 

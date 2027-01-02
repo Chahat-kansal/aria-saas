@@ -7,8 +7,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendConfirmationEmail } from '@/lib/booking/guest-email'
 import { askFor, depositFor, type Asked } from '@/lib/bookings/deposit-pay'
 import { endHolds } from '@/lib/bookings/deposit-store'
-import { dayAvailability } from '@/lib/booking/availability'
+import { makesRoomByItself, openTimes, partyWords, roomNeeded } from '@/lib/bookings/open-times'
+import { moveAndBook } from '@/lib/bookings/make-room'
+import type { Booking } from '@/lib/bookings/move-in-one'
 import { addExtraToBooking } from '@/lib/booking/booking-extra-store'
+import { rememberPlaced } from '@/lib/bookings/table-moves'
 
 export interface Wanted {
   business_id: string; service_id?: unknown; customer_name: unknown; customer_email?: unknown; customer_phone?: unknown; booking_date: unknown; booking_time?: unknown
@@ -37,7 +40,7 @@ export async function takeBooking(w: Wanted, source: 'public_form' | 'website' |
   if (!w.booking_time) return no('Please choose a time.', 400)
   const time = String(w.booking_time).slice(0, 5)
   await endHolds(w.business_id)
-  const day = await dayAvailability({ businessId: w.business_id, date: String(w.booking_date), serviceId: (w.service_id as string) || null, partySize: party })
+  const day = await openTimes({ businessId: w.business_id, date: String(w.booking_date), serviceId: (w.service_id as string) || null, partySize: party })
   if (!day.ok) return no(day.error, day.status)
   if (!day.open) return no('The venue is not taking bookings on that day. Please choose another date.', 409)
   if (!day.times.some(t => t.time === time && t.available)) return no('That time is not available. Please choose another one.', 409)
@@ -45,11 +48,16 @@ export async function takeBooking(w: Wanted, source: 'public_form' | 'website' |
   const deposit = await depositFor(w.business_id, party, (biz as { name: string }).name)
   if (deposit && Math.round(Number(w.deposit_cents)) !== deposit.cents) return no('This booking needs a deposit. Please read the terms below, then confirm again. If you do not see them, reload the page.', 409, deposit)
 
+  // BEAT-THEM-2 — a time that is open only because others can move: the moves and the booking are one database step, so nobody is moved for nothing
+  // and no table is given twice. Looked at after everything else about the booking is right.
+  const room = day.hasTables && day.mode === 'auto' && !w.table_id && !w.seating_area && await makesRoomByItself(w.business_id).catch(() => false)
+    ? await roomNeeded(w.business_id, String(w.booking_date), time, party, day.duration).catch((e: Error) => { console.error('[take-booking] no room looked for:', e.message); return null }) : null
+
   // FLOOR-1 — atomic table assignment + insert in one Postgres function (same discipline as the
   // sale-path atomics: row-locks candidate tables FOR UPDATE SKIP LOCKED so two concurrent
   // confirms for the last fitting table can't both win it). Businesses with zero pos_tables rows
   // configured get byte-identical behaviour to before this migration — see the function body.
-  const { data: rpcData, error: rpcError } = await supabaseAdmin.rpc('confirm_booking_atomic', {
+  const wanted = {
     p_business_id: w.business_id,
     p_service_id: w.service_id || null,
     p_customer_name: w.customer_name,
@@ -63,10 +71,18 @@ export async function takeBooking(w: Wanted, source: 'public_form' | 'website' |
     p_source: source,
     p_table_id: w.table_id || null,
     p_seating_area: w.seating_area || null,
-  } as never)
+  }
+  const moved = room ? await moveAndBook(w.business_id, String(w.booking_date), room.today, room.moves, wanted as Booking, partyWords(party)).catch((e: Error) => { console.error('[take-booking] not moved and booked:', e.message); return { state: 'changed' as const } }) : null
+  const { data: rpcData, error: rpcError } = moved?.state === 'done' ? { data: moved.booking, error: null } : await supabaseAdmin.rpc('confirm_booking_atomic', wanted as never)
   if (rpcError) return no(rpcError.message, 500)
-  if (!rpcData) return no('That time was just taken — please choose another slot.', 409)
+  // BEAT-THEM-2 — "no table left" comes back from the database as a booking with every field empty, not as nothing. Read as a booking, it told the guest
+  // they were confirmed when nothing was saved.
+  const taken = !(rpcData as { id?: string | null } | null)?.id
+  if (taken) return no('That time was just taken — please choose another slot.', 409)
   const data = rpcData as unknown as Record<string, unknown>
+
+  // BEAT-THEM-1 — nobody chose this table, so staff may later move it to fit somebody else in. Never holds the guest up, and when it is not written the booking simply never moves.
+  if (!w.table_id && data.table_id) rememberPlaced(w.business_id, { id: String(data.id), date: String(w.booking_date), area: w.seating_area ? String(w.seating_area) : null })
 
   // STEAL-1 P3 — only after the booking is safely confirmed, and never able to undo it.
   const extra_added = w.extra_product_id ? await addExtraToBooking(w.business_id, String(data.id), String(w.extra_product_id)) : undefined
