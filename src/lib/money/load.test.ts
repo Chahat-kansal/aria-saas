@@ -63,7 +63,21 @@ describe('the reads behind Made today', () => {
   it('no balance, no cash days and nothing safe to spend; with one, bills and super come off', async () => {
     const none = await loadPhoneMoney(B, now); expect(none.cash_days.days).toBeNull(); expect(none.safe.amount).toBeNull(); expect(none.parts.bills_due).toBe(80); expect(none.bills[0].late).toBe(true)
     h.t.bank_accounts = [{ id: 'k', business_id: B, is_active: true, balance: 1000, account_type: 'transaction', last_synced_at: null }, { id: 'c', business_id: B, is_active: true, balance: 400, account_type: 'credit-card' }]
-    expect((await loadPhoneMoney(B, now)).safe.amount).toBe(770)
+    // M94 — was 770: the GST on this quarter's sales (10 + 5 + 20, less 5 on the refund) is the tax office's, so it comes off too.
+    const m = await loadPhoneMoney(B, now); expect(m.safe.amount).toBe(740); expect(m.parts.gst?.quarters).toEqual([{ label: 'Q2 FY2027', amount: 30, due: '28/02/2027' }])
+    let sum = 0; for (const l of m.working.lines) sum += l.amount ?? 0
+    expect(sum).toBe(740) // the lines shown are the sum
+  })
+  it('M94: last quarter’s GST stays set aside until its BAS is marked as sent', async () => {
+    h.t.bank_accounts = [{ id: 'k', business_id: B, is_active: true, balance: 1000, account_type: 'transaction', last_synced_at: null }]
+    const jan = new Date('2027-01-05T04:00:00Z'), gst = async () => (await loadPhoneMoney(B, jan)).parts.gst!
+    expect((await gst()).quarters.map(q => [q.label, q.amount])).toEqual([['Q2 FY2027', 30], ['Q3 FY2027', 0]])
+    h.t.bas_drafts = [{ id: 'd', business_id: B, period_start: '2026-10-01', status: 'lodged' }]; expect((await gst()).quarters.map(q => q.label)).toEqual(['Q3 FY2027'])
+    h.t.businesses = [{ id: B, gst_registered: false }]; expect((await gst()).not_registered).toBe(true)
+  })
+  it('M94: a sale with no GST recorded is named, and the figure becomes a ceiling', async () => {
+    h.t.pos_sales.push(sale('n', 44, '2026-12-18T05:00:00Z', { tax_amount: null })); h.t.bank_accounts = [{ id: 'k', business_id: B, is_active: true, balance: 1000, account_type: 'transaction', last_synced_at: null }]
+    const m = await loadPhoneMoney(B, now); expect(m.safe.at_most).toBe(true); expect(m.safe.says).toContain('1 sale has no GST recorded'); expect(m.working.missing[0]).toBe('GST on 1 sale with none recorded')
   })
   it('the phone’s Sales tile is the shop’s own day: its zone, and its late closing', async () => {
     const t = async (at: string) => { const s = await salesToday(B, new Date(at)); return [s.day, s.revenue] }

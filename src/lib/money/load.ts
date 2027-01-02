@@ -16,8 +16,10 @@ import { shiftInstant } from '@/lib/staff/roster-shape'
 import { paidOn } from '@/lib/staff/pay-paid-notes'
 import { loadSuper } from '@/lib/staff/super-due-load'
 import { keptDeposits } from '@/lib/bookings/deposit-store'
+import { priorQuarter, quarterForYmd, type BasQuarter } from '@/lib/agents/bas-agent'
+import { formatAuDate } from '@/lib/date-au'
 import { tradingDate } from './trading-day'
-import { cashDays, dayEndsAfterMidnight, fixedCosts, madeIn, safeToSpend, tradingDayWords, type Cash, type CashDays, type ExpenseRow, type Made, type MoneyInput, type MoneyItem, type MoneySale, type MoneyWork, type Safe, type SafeParts } from './made'
+import { cashDays, dayEndsAfterMidnight, fixedCosts, madeIn, safeToSpend, spendWorking, tradingDayWords, type Cash, type CashDays, type ExpenseRow, type GstAside, type Made, type MoneyInput, type MoneyItem, type MoneySale, type MoneyWork, type Safe, type SafeParts, type SpendLine } from './made'
 
 /** Clocked in longer ago than this and never out: somebody forgot. */
 const STUCK_HOURS = 16
@@ -43,7 +45,7 @@ export interface MoneyView {
   cash: (Cash & { accounts: number }) | null; cash_days: CashDays; card_fee_pct: number | null
 }
 export interface Bill { supplier: string; amount: number; due: string | null; late: boolean }
-export interface PhoneMoney extends MoneyView { bills: Bill[]; super_aside: number; super_next: { cents: number; due: string } | null; parts: SafeParts; safe: Safe }
+export interface PhoneMoney extends MoneyView { bills: Bill[]; super_aside: number; super_next: { cents: number; due: string } | null; parts: SafeParts; safe: Safe; /** M94 */ working: { lines: SpendLine[]; missing: string[] } }
 
 type Q<T> = { data: T[] | null; error: { message: string } | null }
 function rows<T>(what: string, q: Q<unknown>): T[] { if (q.error) throw new Error(what + ' read failed: ' + q.error.message); return (q.data ?? []) as T[] }
@@ -160,7 +162,8 @@ export const billsDueBy = async (businessId: string, today: string, until: strin
 /** The phone's Money page: the same view, and what is already spoken for. */
 export async function loadPhoneMoney(businessId: string, now = new Date()): Promise<PhoneMoney> {
   const view = await loadMoney(businessId, now), until = addDaysYmd(view.day, BILL_DAYS)
-  const [invoices, sup, runs] = await Promise.all([
+  const [gst, invoices, sup, runs] = await Promise.all([
+    gstAside(businessId, view.day, now),
     readInvoices(businessId),
     loadSuper(businessId, now),
     supabaseAdmin.from('payroll_runs').select('notes, total_gross_cents').eq('business_id', businessId).eq('status', 'approved').gte('approved_at', new Date(now.getTime() - 14 * 86_400_000).toISOString()).then(q => rows<{ notes: string | null; total_gross_cents: number }>('payroll_runs', q)),
@@ -170,6 +173,26 @@ export async function loadPhoneMoney(businessId: string, now = new Date()): Prom
   let owed = 0, unpaidPay = 0
   for (const r of runs) if (!paidOn(r.notes)) unpaidPay += Number(r.total_gross_cents)
   for (const b of bills) owed += b.amount * 100
-  const parts: SafeParts = { bills_due: cents(owed), bills_count: bills.length, bills_no_date: open.filter(b => !b.due).length, super_aside: cents(sup.aside.total_cents), super_unknown: sup.aside.unknown, wages_unpaid: cents(sup.coming.building_wages_cents), hours_unpriced: sup.coming.unpriced_hours, pay_approved_unpaid: cents(unpaidPay) }
-  return { ...view, bills, super_aside: parts.super_aside, super_next: sup.next ? { cents: sup.next.unsent_cents, due: sup.next.due } : null, parts, safe: safeToSpend(view.cash, parts) }
+  const parts: SafeParts = { bills_due: cents(owed), bills_count: bills.length, bills_no_date: open.filter(b => !b.due).length, super_aside: cents(sup.aside.total_cents), super_unknown: sup.aside.unknown, wages_unpaid: cents(sup.coming.building_wages_cents), hours_unpriced: sup.coming.unpriced_hours, pay_approved_unpaid: cents(unpaidPay), gst }
+  return { ...view, bills, super_aside: parts.super_aside, super_next: sup.next ? { cents: sup.next.unsent_cents, due: sup.next.due } : null, parts, safe: safeToSpend(view.cash, parts), working: spendWorking(view.cash, parts) }
+}
+
+/** M94 — GST on sales less refunds, for this quarter, and for last quarter until its BAS is marked as sent or its due date has gone by. */
+async function gstAside(businessId: string, day: string, now: Date): Promise<GstAside> {
+  const ymd = (d: Date) => d.toISOString().slice(0, 10), q = quarterForYmd(day), last = priorQuarter(q), tz = await resolveBusinessTimezone(businessId)
+  const [biz, drafts] = await Promise.all([
+    supabaseAdmin.from('businesses').select('gst_registered').eq('id', businessId).limit(1).then(r => rows<{ gst_registered: boolean | null }>('businesses', r)),
+    supabaseAdmin.from('bas_drafts').select('status, period_start').eq('business_id', businessId).eq('period_start', ymd(last.period_start)).limit(5).then(r => rows<{ status: string | null }>('bas_drafts', r)),
+  ])
+  if (biz[0]?.gst_registered === false) return { total: 0, quarters: [], sales_unknown: 0, not_registered: true }
+  const open: BasQuarter[] = day <= ymd(last.due_date) && !drafts.some(d => d.status === 'lodged' || d.status === 'submitted') ? [last, q] : [q], from = Date.parse(toAESTStart(ymd(q.period_start), tz))
+  const sold = await readMoneySales(businessId, toAESTStart(ymd(open[0].period_start), tz), now.toISOString()), origins = await originals(businessId, sold), sums = new Map(open.map(o => [o, 0]))
+  let sales_unknown = 0
+  for (const s of sold) {
+    const tax = s.refund ? refundTax(s, origins, false) : saleGstOf(s), into = Date.parse(s.created_at) < from ? last : q
+    if (tax === null) { if (Number(s.total_amount)) sales_unknown++ } else sums.set(into, (sums.get(into) ?? 0) + tax)
+  }
+  let total = 0
+  const quarters = open.map(o => { const amount = Math.round(Math.max(0, sums.get(o) ?? 0) * 100) / 100; total += amount; return { label: o.quarter, amount, due: formatAuDate(ymd(o.due_date)) } })
+  return { total: Math.round(total * 100) / 100, quarters, sales_unknown, not_registered: false }
 }
