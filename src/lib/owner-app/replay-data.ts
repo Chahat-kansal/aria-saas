@@ -1,12 +1,12 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { getRevenueByDay, readMoneySales } from '@/lib/aria/revenue-snapshot'
+import { getRevenueByDay, getRevenueForWindow, readMoneySales } from '@/lib/aria/revenue-snapshot'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { addDaysYmd, toAESTEnd, toAESTStart, toAESTWallClock, todayAEST } from '@/lib/date-au'
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { bookingsOn, rosteredOn } from '@/lib/canopy/shift-parts'
 import { daySpan, type HoursRow } from '@/lib/trading-hours'
 import { dayName } from '@/lib/owner-phone/space'
-import { forecast, frame, whatOf, type Film, type FilmSale } from '@/lib/owner-phone/replay'
+import { forecast, frame, hourlyBy, takenBy, whatOf, type Film, type FilmSale } from '@/lib/owner-phone/replay'
 
 /** ARIA-PHONE-7 — what the Time machine plays. Read only; the takings are the same completed sales every other screen adds up; a failed read throws. */
 const must = <T>(r: { data: T | null; error: { message: string } | null }, what: string): T => { if (r.error) throw new Error(what + ' failed: ' + r.error.message); return (r.data ?? []) as T }
@@ -25,12 +25,13 @@ export async function loadFilm(businessId: string, date: string, now = new Date(
   const tz = await resolveBusinessTimezone(businessId), today = todayAEST(tz)
   if (date > today) return loadNext(businessId, date, tz)
   const start = toAESTStart(date, tz), end = toAESTEnd(date, tz), minute = (iso: string) => (Date.parse(toAESTWallClock(iso, tz).toISOString()) - Date.parse(date + 'T00:00:00Z')) / 60_000
-  const [money, sold, sheets, moves, before] = await Promise.all([
+  const [money, sold, sheets, moves, before, took] = await Promise.all([
     readMoneySales(businessId, start, end),
     allRows<Record<string, unknown>>(supabaseAdmin.from('pos_sales').select('id, sale_completed_at, table_id').eq('business_id', businessId).eq('status', 'completed').gte('created_at', start).lte('created_at', end).order('id')),
     allRows<Record<string, unknown>>(supabaseAdmin.from('pos_timesheets').select('id, staff_name, staff_member_id, clock_in, clock_out').eq('business_id', businessId).gte('clock_in', start).lte('clock_in', end).order('id')),
     allRows<Record<string, unknown>>(supabaseAdmin.from('stock_movements').select('id, item_id, created_at').eq('business_id', businessId).lte('new_stock', 0).eq('movement_type', 'sale').gte('created_at', start).lte('created_at', end).order('id')),
     getRevenueByDay(businessId, addDaysYmd(date, -BACK), addDaysYmd(date, -1), tz),
+    getRevenueForWindow(businessId, start, end), // the day's total, from where every other screen gets it
   ])
   const more = new Map(must(sold, 'sales').map(s => [String(s.id), s])), paid = money.filter(s => !s.refund), ids = paid.map(s => s.id), lines = new Map<string, { name: string; qty: number }[]>()
   if (ids.length) for (const i of must(await allRowsFor<Record<string, unknown>>(ids, some => supabaseAdmin.from('pos_sale_items').select('id, sale_id, product_name, quantity').eq('business_id', businessId).in('sale_id', some).order('id')), 'items')) { const k = String(i.sale_id); lines.set(k, [...(lines.get(k) ?? []), { name: String(i.product_name ?? 'Item'), qty: Number(i.quantity ?? 0) }]) }
@@ -52,10 +53,10 @@ export async function loadFilm(businessId: string, date: string, now = new Date(
   const top = [...same].sort((a, b) => b.revenue - a.revenue)[0] ?? null, name = dayName(date)
   const marks = [...sales.map(s => s.at), ...shifts.map(s => s.in), ...shifts.map(s => s.out ?? NaN).filter(v => v < 30 * 60)]
   return {
-    date, kind: isToday ? 'today' : 'past', now: nowAt, ...frame(marks, nowAt && sales.length ? nowAt : null), sales, total: Math.round(sales.reduce((a, s) => a + s.total, 0) * 100) / 100,
+    date, kind: isToday ? 'today' : 'past', now: nowAt, ...frame(marks, nowAt && sales.length ? nowAt : null), sales, total: Math.round(took.revenue * 100) / 100,
     refunds: money.filter(s => s.refund).length, shifts: shifts.map(s => ({ ...s, out: s.out ?? (isToday ? null : last) })),
     out: [...new Map(empty.flatMap(m => { const n = named.get(String(m.item_id)); return n ? [[n, { at: minute(String(m.created_at)), name: n }] as const] : [] })).values()],
-    usual: four.length >= 2 ? { label: 'a usual ' + name, by_hour: by, total: Object.values(by).reduce((a, b) => a + b, 0), days: four.length } : null,
+    usual: four.length >= 2 ? { label: 'a usual ' + name, by_hour: by, total: hourlyBy(by, Infinity), days: four.length } : null,
     best: top ? { label: 'your best ' + name, by_hour: top.by_hour as Record<string, number>, total: top.revenue, date: top.date } : null,
     tables_known: sales.filter(s => s.table).length,
   }
@@ -70,5 +71,5 @@ async function loadNext(businessId: string, date: string, tz: string): Promise<F
   ])
   const used = days.filter(d => d.length).slice(0, 4), sales = forecast(used) ?? []
   const shifts = roster.map(r => ({ name: r.name.split(' ')[0], in: (Date.parse(toAESTWallClock(r.start_time, tz).toISOString()) - Date.parse(date + 'T00:00:00Z')) / 60_000, out: null }))
-  return { date, kind: 'next', now: null, ...frame([...sales.map(s => s.at), ...shifts.map(s => s.in)], null), sales, total: Math.round(sales.reduce((a, s) => a + s.total, 0)), refunds: 0, shifts, out: [], usual: null, best: null, basis: used.length, booked: { count: booked.length, guests: booked.reduce((a, b) => a + (Number(b.party_size) || 0), 0) }, tables_known: 0 }
+  return { date, kind: 'next', now: null, ...frame([...sales.map(s => s.at), ...shifts.map(s => s.in)], null), sales, total: Math.round(takenBy({ sales }, Infinity).sum), refunds: 0, shifts, out: [], usual: null, best: null, basis: used.length, booked: { count: booked.length, guests: booked.reduce((a, b) => a + (Number(b.party_size) || 0), 0) }, tables_known: 0 }
 }
