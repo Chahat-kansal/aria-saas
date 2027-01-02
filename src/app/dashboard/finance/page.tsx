@@ -55,6 +55,7 @@ export default function FinancePage() {
           <h1 style={{ fontFamily: DISPLAY, fontStyle: 'italic', fontSize: 34, fontWeight: 600, margin: 0 }}>Finance</h1>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: 4 }}>P&amp;L, cash-flow forecast, reconciliation and expense anomalies — from your real POS data.</p>
         <CalendarDateNote />
+        <a href="/dashboard/cash-flow" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: G, fontSize: 13, fontWeight: 600, textDecoration: 'none' }}>What you can spend today, and money in and out</a>
         </div>
         <button onClick={refresh} disabled={busy} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: G, color: '#0c130f', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>{busy ? 'Refreshing…' : '↻ Refresh forecast & recon'}</button>
       </div>

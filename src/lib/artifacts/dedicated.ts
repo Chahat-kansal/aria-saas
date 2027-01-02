@@ -208,7 +208,7 @@ export async function runDedicated(artifactId: string, input: DedicatedRun, deps
     const prior = (input.prior ?? null) as ToolAppSpec | null
     const ask = [input.request, prior?.decision ? prior.title : '', input.keep ? '' : input.instruction ?? ''].join(' ')
     let src: Awaited<ReturnType<typeof readDecisionSource>> | null = null
-    try { src = await (deps.ledgerSources ? deps.ledgerSources.decision?.() ?? null : readDecisionSource(input.businessId)) }
+    try { src = await (deps.ledgerSources ? deps.ledgerSources.decision?.() ?? null : readDecisionSource(input.businessId, ask)) }
     catch (e) { console.error('[artifacts/dedicated] decision facts:', (e as Error).message); ledger.unknown.push('product costs, sales and stock could not be read') ; gaps.push('your product costs, sales and stock could not be read just now, so those boxes start blank') }
     const first = addDecisionFacts(ledger, built.turn, ask, src, (prior?.fields ?? []).map(f => f.from).filter((k): k is string => !!k))
     const names = toolNamesFromTurn(built.turn)
