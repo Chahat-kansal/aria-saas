@@ -108,7 +108,8 @@ async function tellHeld(): Promise<number> {
     try {
       const held = await heldSince(bid)
       if (!held.length) continue
-      const { data: biz } = await supabaseAdmin.from('businesses').select('slug').eq('id', bid).maybeSingle()
+      const { data: biz, error: bizErr } = await supabaseAdmin.from('businesses').select('slug').eq('id', bid).maybeSingle()
+      if (bizErr) throw new Error(bizErr.message)
       const r = await pushToDevices(bid, { title: held.length === 1 ? held[0].title : `${held.length} things waited today`, body: held.length === 1 ? 'Held so your phone stayed quiet. Tap to look at it.' : held.slice(0, 3).map(h => h.title).join('. '), url: '/owner/' + ((biz?.slug as string) ?? '') + '/decisions', tag: 'held:' + bid })
       if (r.status === 'sent' && r.delivered > 0) { await markTold(held.map(h => h.id)); told++ }
     } catch (e) { console.error('[decision-notify-sweep] held messages not told:', (e as Error).message) }
