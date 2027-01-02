@@ -67,6 +67,7 @@ vi.mock('@/lib/supabase-admin', () => ({ get supabaseAdmin() { return db } }))
 beforeEach(() => {
   for (const k of Object.keys(T)) delete T[k]
   added.length = 0
+  T.businesses = [{ id: 'b1', user_id: 'owner', is_active: true }]
   T.user_active_business = [{ user_id: 'owner', business_id: 'b1' }]
   T.pos_purchase_orders = [{ id: 'o1', business_id: 'b1', status: 'sent' }]
   T.pos_outlets = [{ id: 'out1', business_id: 'b1' }]

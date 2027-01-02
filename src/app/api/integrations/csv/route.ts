@@ -8,6 +8,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { importCSV } from '@/lib/integrations/csv-importer'
 import { z } from 'zod'
 import { validateOptionalBody, validateForm, zFormFile, zFormText } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 B6 — the multipart fields this route reads. Unknown fields are kept.
 const RouteForm = z.object({ file: zFormFile.optional(), source: zFormText.optional() }).passthrough()
@@ -15,12 +16,6 @@ const RouteForm = z.object({ file: zFormFile.optional(), source: zFormText.optio
 // M21 B6 — a pasted CSV import. The handler keeps its own 'csv required' answer.
 const CsvImportBody = z.object({ csv: z.string().nullish(), source: z.string().nullish() }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()

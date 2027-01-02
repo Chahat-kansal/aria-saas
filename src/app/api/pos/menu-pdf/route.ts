@@ -10,6 +10,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { generateReportPdf } from '@/lib/inventory/report-pdf'
 import { renderMenuHtml } from '@/lib/menu/menu-pdf'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { getBid } from '@/lib/auth/get-bid'
 
 type ItemOverride = { desc?: string; photo_url?: string; badge?: string; price_override?: number; hidden?: boolean }
 
@@ -19,23 +20,7 @@ async function _GET(_req: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   // Resolve active business
-  const { data: active } = await supabase
-    .from('user_active_business')
-    .select('business_id')
-    .eq('user_id', user.id)
-    .maybeSingle()
-  let bid: string | null = (active?.business_id as string | null) ?? null
-  if (!bid) {
-    const { data } = await supabase
-      .from('businesses')
-      .select('id')
-      .eq('user_id', user.id)
-      .eq('is_active', true)
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle()
-    bid = (data?.id as string | null) ?? null
-  }
+  const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 404 })
 
   // Accept optional menu_key to generate PDF for a specific menu

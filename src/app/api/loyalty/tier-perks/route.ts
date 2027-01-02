@@ -9,16 +9,11 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getLoyaltyMembership } from '@/lib/loyalty/auth'
 import { getTierConfig, tierForBalance, getActivePerks } from '@/lib/loyalty/tiers'
+import { getBid } from '@/lib/auth/get-bid'
 
 // LOY-TIER-PERKS — owner CRUD for per-tier perks (getBid-scoped) and a customer view of their OWN tier +
 // perks (identity+business scoped; tier derived from real points_balance).
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 // CUSTOMER: GET ?business_id=… → my tier + the perks for my tier.
 async function customerView(bidParam: string) {

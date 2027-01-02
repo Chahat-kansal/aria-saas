@@ -6,6 +6,7 @@ import { ALL_FEATURES } from '@/lib/industry-features'
 import { getFeatureChoicesForBusiness, applyFeatureChoices } from '@/lib/industry-features-server'
 import { z } from 'zod'
 import { validateOptionalBody, zJsonObject } from '@/lib/api/validate'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 // M21 — feature on/off choices keyed by feature key. The handler itself keeps only the known keys
 // that carry a real boolean, and keeps its own 'choices required'.
@@ -20,7 +21,7 @@ const FeatureChoicesBody = z.object({
 // the active business, fall back to the owner's oldest active business.
 async function resolveBusinessId(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
   const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
+  if (active?.business_id && await userCanUseBusiness(userId, active.business_id as string)) return active.business_id as string
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true)
     .order('created_at', { ascending: true }).limit(1).maybeSingle()

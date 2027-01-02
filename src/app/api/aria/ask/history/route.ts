@@ -9,6 +9,7 @@ import { renderPathWithVersions, type ThreadMessage } from '@/lib/aria/conversat
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
 import { loadChatMarks } from '@/lib/aria/privacy/chat-marks'
+import { getBid } from '@/lib/auth/get-bid'
 
 /** FEAT-186 — the owner's tags and memory switch. A failed read hides them (logged); it never costs the list. */
 const marksOf = (bid: string) => loadChatMarks(bid).catch((e: Error) => { console.error('[aria/ask/history] marks not read:', e.message); return null })
@@ -33,14 +34,6 @@ const RouteQuery = z.object({ id: z.string().optional(), messages: z.string().op
 /** How many messages a restored thread returns by default, newest last. */
 const MESSAGE_PAGE = 50
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase
-    .from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data: biz } = await supabase
-    .from('businesses').select('id').eq('user_id', userId).limit(1).maybeSingle()
-  return (biz?.id as string) ?? null
-}
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()

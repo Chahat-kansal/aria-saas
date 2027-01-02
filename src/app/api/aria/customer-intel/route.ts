@@ -14,6 +14,7 @@ import { z } from 'zod'
 import { validateBody, zId } from '@/lib/api/validate'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { buildCustomerPanelIntel, findCustomerSales, type IntelSale } from './intel'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — which customer to analyse. No in-repo caller posts here, so the id is wide; the handler keeps 'customer_id required'.
 const CustomerIntelBody = z.object({
@@ -22,12 +23,6 @@ const CustomerIntelBody = z.object({
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
-  if (active?.business_id) return active.business_id as string;
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle();
-  return data?.id ?? null;
-}
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient();

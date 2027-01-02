@@ -9,6 +9,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { assessDataQuality } from '@/lib/aria/data-quality'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ businessId: z.string().optional() }).passthrough()
@@ -33,22 +34,7 @@ async function _GET(req: Request) {
       .maybeSingle()
     bid = biz?.id ?? null
   } else {
-    const { data: active } = await supabaseAdmin
-      .from('user_active_business')
-      .select('business_id')
-      .eq('user_id', user.id)
-      .maybeSingle()
-    bid = active?.business_id ?? null
-    if (!bid) {
-      const { data: biz } = await supabaseAdmin
-        .from('businesses')
-        .select('id')
-        .eq('user_id', user.id)
-        .eq('is_active', true)
-        .limit(1)
-        .maybeSingle()
-      bid = biz?.id ?? null
-    }
+    bid = await getBid(supabase, user.id)
   }
 
   if (!bid) return NextResponse.json({ error: 'Business not found' }, { status: 404 })

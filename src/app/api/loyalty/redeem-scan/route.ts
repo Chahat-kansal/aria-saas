@@ -9,6 +9,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { whyHeld } from '@/lib/loyalty/hold'
 import { decryptCustomerPII } from '@/lib/aria/customer-pii'
 import { createHash } from 'crypto'
+import { getBid } from '@/lib/auth/get-bid'
 
 // LOY-NETWORK (cashier side) — resolve a scanned GLOBAL redeem code to THIS identity's membership at
 // the CASHIER'S business, then atomically consume the code (single-use). Auth: cashier via getBid. The
@@ -17,13 +18,6 @@ import { createHash } from 'crypto'
 // mutation here — after `consume` returns the customer_id, the cashier UI calls the existing
 // /api/pos/loyalty/redeem (one redeem implementation, reused).
 
-// Local getBid — mirrors the sibling POS routes (active business → oldest active fallback).
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()

@@ -30,7 +30,8 @@ async function _GET(_req: Request, { params }: Params, { supabase, businessId: b
 
 async function _PATCH(req: Request, { params }: Params, { supabase, userId, businessId: bid }: BusinessContext) {
   const { id } = params
-  const { data: posUser } = await supabase.from('pos_users').select('id, role, permissions').eq('business_id', bid).eq('auth_user_id', userId).maybeSingle()
+  const { data: posUser, error: posUserErr } = await supabase.from('pos_users').select('id, role, permissions').eq('business_id', bid).eq('is_active', true).eq('auth_user_id', userId).maybeSingle()
+  if (posUserErr) console.error('[pos/sales-history] staff record unread, so refused unless they own the shop:', posUserErr.message)
   const canEdit = !!(posUser?.permissions as Record<string, unknown> | null)?.can_reopen_sale
     || ['manager', 'admin', 'owner'].includes(posUser?.role ?? '')
   if (!canEdit) {
@@ -78,7 +79,8 @@ async function _PATCH(req: Request, { params }: Params, { supabase, userId, busi
 
 async function _DELETE(req: Request, { params }: Params, { supabase, userId, businessId: bid }: BusinessContext) {
   const { id } = params
-  const { data: posUser } = await supabase.from('pos_users').select('id, role, permissions').eq('business_id', bid).eq('auth_user_id', userId).maybeSingle()
+  const { data: posUser, error: posUserErr } = await supabase.from('pos_users').select('id, role, permissions').eq('business_id', bid).eq('is_active', true).eq('auth_user_id', userId).maybeSingle()
+  if (posUserErr) console.error('[pos/sales-history] staff record unread, so refused unless they own the shop:', posUserErr.message)
   const canVoid = !!(posUser?.permissions as Record<string, unknown> | null)?.can_void
     || ['manager', 'admin', 'owner'].includes(posUser?.role ?? '')
   if (!canVoid) {

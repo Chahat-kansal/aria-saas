@@ -10,6 +10,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { renderBatchHtml, type BatchTemplate, type BatchRenderItem } from '@/lib/tickets/render-batch'
 import { z } from 'zod'
 import { validateOptionalBody } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — which template to print the batch from. The handler keeps its own 'template_id required'.
 const PrintBatchBody = z.object({
@@ -21,12 +22,6 @@ const PrintBatchBody = z.object({
 
 type Params = { params: Promise<{ id: string }> | { id: string } }
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _POST(req: Request, { params }: Params) {
   const { id } = 'then' in params ? await params : params

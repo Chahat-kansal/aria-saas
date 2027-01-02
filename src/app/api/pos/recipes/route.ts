@@ -9,6 +9,7 @@ import { withCost } from '@/lib/inventory/recipe-cost'
 import { pricesFor, refreshRecipeCost } from '@/lib/inventory/recipe-cost-store'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — a new recipe and its ingredient rows. Ingredient rows stay unknown (the handler's own
 // Array.isArray guard decides); the handler keeps its own 'name required'.
@@ -32,12 +33,6 @@ const RecipeBody = z.object({
   menu_price: zNumeric.nullish(),
 }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).order('created_at', { ascending: true }).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()

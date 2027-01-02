@@ -9,6 +9,7 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import { z } from 'zod';
 import { isMonthly } from '@/lib/money/made';
 import { validateOptionalBody } from '@/lib/api/validate';
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — the owner's full list of manual expenses (replace-all). The handler keeps its own row filtering.
 const ExpensesBody = z.object({
@@ -17,12 +18,6 @@ const ExpensesBody = z.object({
 
 interface ExpenseInput { label: string; amount: number | string }
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle();
-  if (active?.business_id) return active.business_id as string;
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle();
-  return data?.id ?? null;
-}
 
 async function _GET() {
   const supabase = createServerSupabaseClient();
