@@ -34,7 +34,7 @@ export function mergeReport(asked: string[], parts: Part[], till: Till, tillRead
   const checks: Merged['checks'] = [], done = parts.filter(p => p.status === 'done' && p.text?.trim()), order = (p: Part) => { const i = asked.indexOf(p.title); return i < 0 ? 99 : i }
   const sorted = [...parts].sort((a, b) => order(a) - order(b))
   for (const t of asked) if (!parts.some(p => p.title === t)) checks.push({ ok: false, says: `“${t}” was asked for and there is no job for it.` })
-  for (const p of sorted) if (!done.includes(p) && !going(p.status)) checks.push({ ok: false, says: `“${p.title}” is not in this report: ${p.status === 'cancelled' ? 'it was stopped' : p.status === 'done' ? 'it finished with nothing Aria can read here. Open it in Made for you' : p.error ?? 'it did not finish'}.` })
+  for (const p of sorted) if (!done.includes(p) && !going(p.status)) checks.push({ ok: false, says: `“${p.title}” is not in this report: ${p.status === 'cancelled' ? 'it was stopped' : p.status === 'done' ? 'it finished with nothing Aria can read here. Open it in Made for you' : (p.error ?? 'it did not finish').replace(/[.\s]+$/, '')}.` })
   for (const p of sorted) if (done.includes(p) && p.note) checks.push({ ok: false, says: `“${p.title}”: ${p.note}` })
   const by = new Map<string, Array<{ from: string; value: number }>>()
   for (const p of done) for (const f of labelled(p.text!)) { const x = by.get(f.label) ?? []; if (!x.some(y => y.from === p.title)) x.push({ from: p.title, value: f.value }); by.set(f.label, x) }

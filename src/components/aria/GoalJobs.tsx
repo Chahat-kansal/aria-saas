@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useReader } from '@/lib/query/use-read'
-import { stripMarkdownToPlainText } from '@/lib/aria/markdown-lite'
+import { markdownToPlainLines } from '@/lib/aria/markdown-lite'
 import type { Merged } from '@/lib/aria/works/merged-report'
 
 /** GAPS-1 (G3) — start several jobs for a goal at once and watch each one's real step. */
@@ -63,10 +63,10 @@ export default function GoalJobs({ goalId }: { goalId: string }) {
           <button style={{ ...btn, background: 'transparent', color: 'inherit' }} aria-expanded={report?.batch === b} onClick={() => void open(b)}>{report?.batch === b ? 'Close the report' : `Read these ${js.length} as one report`}</button>
           {report?.batch === b && <section aria-label={report.title} style={{ marginTop: 10, fontSize: 15, lineHeight: 1.55 }}>
             <p style={{ margin: 0, fontWeight: 600 }}>{report.finished} of {report.of} jobs are in it.</p>
-            <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>{report.checks.map((c, i) => <li key={i} style={{ overflowWrap: 'anywhere', fontWeight: c.ok ? 400 : 600 }}>{c.says}</li>)}</ul>
+            <ul style={{ margin: '6px 0 0', paddingLeft: 20, listStyle: 'disc' }}>{report.checks.map((c, i) => <li key={i} style={{ overflowWrap: 'anywhere', fontWeight: c.ok ? 400 : 600 }}>{c.says}</li>)}</ul>
             {report.parts.filter(p => p.text).map(p => <div key={p.title} style={{ marginTop: 16 }}>
               <h4 style={{ margin: 0, fontSize: 16, fontWeight: 600, overflowWrap: 'anywhere' }}>{p.title}</h4>
-              <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{stripMarkdownToPlainText(p.text!)}</p>
+              <p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{markdownToPlainLines(p.text!)}</p>
             </div>)}
           </section>}
         </div>

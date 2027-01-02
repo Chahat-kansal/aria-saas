@@ -37,7 +37,7 @@ function window(f: Figures, on: string, side: 'before' | 'after', productId: str
 }
 
 export function lineFor(y: Yes, f: Figures, others: Yes[]): Line {
-  const base = { id: y.from + ':' + y.id, on: y.on, what: y.title, done: y.done ? 'Done by Aria' : 'You said yes. Whether it was then done is not recorded.' }
+  const base = { id: y.from + ':' + y.id, on: y.on, what: y.title, done: y.cost ? 'You changed it' : y.done ? 'Done by Aria' : 'You said yes. Whether it was then done is not recorded.' }
   const none = (note: string): Line => ({ ...base, measure: null, before: null, after: null, state: 'cannot_tell', read_on: null, note })
   if (y.cost) {
     const { before, after, week } = y.cost, m = 'Planned cost of the roster' + (week ? ' for the week of ' + short(week) : '')
@@ -48,7 +48,7 @@ export function lineFor(y: Yes, f: Figures, others: Yes[]): Line {
   const b = window(f, y.on, 'before', y.product?.id ?? null), read_on = addDaysYmd(y.on, DAYS + 1)
   const measure = y.product ? `${y.product.name ?? 'This item'} sold in ${DAYS} days` : `Takings in ${DAYS} days`
   const show = (w: typeof b) => (y.product ? String(w.units) : money(w.revenue))
-  if (b.open < ENOUGH_DAYS) return { ...none(`There were sales on only ${b.open} of the ${DAYS} days before it, which is too few to compare.`), measure }
+  if (b.open < ENOUGH_DAYS) return { ...none(b.open ? `There were sales on only ${b.open} of the ${DAYS} days before it, which is too few to compare.` : `Your till has no sales in the ${DAYS} days before it.`), measure }
   if (f.today < read_on) return { ...base, measure, before: show(b), after: null, state: 'waiting', read_on, note: null }
   const a = window(f, y.on, 'after', y.product?.id ?? null)
   const few = a.open < ENOUGH_DAYS ? `There were sales on only ${a.open} of the ${DAYS} days after it, which is too few to compare.`

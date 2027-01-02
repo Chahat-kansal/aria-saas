@@ -15,8 +15,8 @@ export default function ApprovalsPage() {
       </p>
       <div style={{ marginBottom: 20 }}><DailyMinute /></div>
       <Disagreements />
-      <StandingOffer />
       <ApprovalsList onAsk={a => { window.location.href = '/dashboard/ask-aria?q=' + encodeURIComponent(askAboutText(a)) }} />
+      <div style={{ marginTop: 24 }}><StandingOffer /></div>
     </main>
   )
 }
