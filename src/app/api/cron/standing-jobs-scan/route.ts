@@ -9,6 +9,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { isScheduleDueNow } from '@/lib/aria/proactive/schedule'
 import { runPreparedDraft } from '@/app/api/cron/standing-jobs-scan/prepared-draft'
+import { eventOf, lookFor, type EventState } from '@/lib/aria/agents/events'
 import { runRoleSkill } from '@/app/api/cron/standing-jobs-scan/role-skill'
 
 // OWNER-APP PH-2, Part A — standing jobs run on this DAILY scan (RULE 4: daily max, never
@@ -52,6 +53,22 @@ async function _GET(req: Request) {
     now,
   ))
 
+  // M45 — agents that start when something happens. What was seen is saved before the run, so the same bill never starts it twice.
+  let looked = 0
+  for (const job of standingJobs ?? []) {
+    const event = eventOf(job.schedule as string | null)
+    if (!event || job.enabled === false) continue
+    looked++
+    try {
+      const spec = (job.spec ?? {}) as Record<string, unknown>
+      const look = await lookFor(job.business_id as string, event, (spec.event_state as EventState | undefined) ?? null, now)
+      const next: Record<string, unknown> = { ...spec, event_state: look.state, ...(look.fire ? { started_by: look.what } : {}) }
+      const { data: kept, error: keepErr } = await supabaseAdmin.from('aria_user_tasks').update({ spec: next }).eq('id', job.id).eq('schedule', job.schedule as string).select('id')
+      if (keepErr || !kept?.length) { console.error('[standing-jobs-scan] what an agent saw was not saved, so it was not started:', keepErr?.message ?? 'changed meanwhile'); continue }
+      if (look.fire) due.push({ ...job, spec: next })
+    } catch (e) { console.error('[standing-jobs-scan] event not checked:', (e as Error).message) }
+  }
+
   let fired = 0
   for (const job of due) {
     const nowIso = now.toISOString()
@@ -74,7 +91,7 @@ async function _GET(req: Request) {
       continue
     }
     if (spec.kind === 'prepared_draft') {
-      await runPreparedDraft({ id: job.id as string, business_id: job.business_id as string, title: job.title as string, task_prompt: job.task_prompt as string, draft: spec.draft ?? 'other' })
+      await runPreparedDraft({ id: job.id as string, business_id: job.business_id as string, title: job.title as string, task_prompt: job.task_prompt as string, draft: spec.draft ?? 'other', spec })
       fired++
       continue
     }
@@ -91,7 +108,7 @@ async function _GET(req: Request) {
     fired++
   }
 
-  return NextResponse.json({ ok: true, scanned: (standingJobs ?? []).length, fired })
+  return NextResponse.json({ ok: true, scanned: (standingJobs ?? []).length, fired, looked })
 }
 
 export const GET = withErrorCapture('cron/standing-jobs-scan', _GET)

@@ -5,6 +5,8 @@ import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { markLines, type Did } from '@/lib/inventory/kept-bills'
 import { validateBody } from '@/lib/api/validate'
 
 // M21 — the stock lines the owner ticked on a scanned receipt. `updates` stays unknown here because
@@ -12,6 +14,8 @@ import { validateBody } from '@/lib/api/validate'
 const ReceiptConfirmBody = z.object({
   business_id: z.string().nullish(),
   updates: z.unknown(),
+  /** M122 — the saved scan these lines came from, so all of its lines are kept. Each update then says which `line` it is. */
+  scan_id: z.string().uuid().nullish(),
 }).passthrough()
 
 async function _POST(req: Request) {
@@ -21,7 +25,7 @@ async function _POST(req: Request) {
 
   const parsed = await validateBody(req, ReceiptConfirmBody);
   if ('error' in parsed) return parsed.error;
-  const { business_id, updates } = parsed.data;
+  const { business_id, updates, scan_id } = parsed.data;
   if (!business_id || !Array.isArray(updates) || updates.length === 0) {
     return NextResponse.json({ error: 'business_id and updates required' }, { status: 400 });
   }
@@ -35,6 +39,8 @@ async function _POST(req: Request) {
   let updated = 0;
   const notSaved: string[] = [];
   const movements = [];
+  const did = new Map<number, { did: Did; item_id: string | null }>();
+  const note = (line: unknown, what: Did, item_id: string | null) => { if (Number.isInteger(line)) did.set(line as number, { did: what, item_id }); };
 
   for (const upd of updates) {
     const { item_id, new_stock, quantity_added } = upd;
@@ -53,8 +59,10 @@ async function _POST(req: Request) {
 
     if (error || !hit?.length) {
       notSaved.push(String(upd.description ?? 'one line'));
+      note(upd.line, 'not_saved', String(item_id));
     } else {
       updated++;
+      note(upd.line, 'stock', String(item_id));
       movements.push({ business_id, item_id, quantity_added, new_stock, movement_type: 'receipt_scan' });
     }
   }
@@ -75,9 +83,10 @@ async function _POST(req: Request) {
       status: 'draft',
       is_active: false,
     }).select('id').single();
-    if (createErr) { console.error('[receipt-scan/confirm] product not created:', createErr.message); notSaved.push(String(np.description)); }
+    if (createErr) { console.error('[receipt-scan/confirm] product not created:', createErr.message); notSaved.push(String(np.description)); note(np.line, 'not_saved', null); }
     if (created?.id) {
       createdIds.push(created.id);
+      note(np.line, 'new', created.id);
       movements.push({ business_id, item_id: created.id, quantity_added: np.quantity ?? 0, new_stock: np.quantity ?? 0, movement_type: 'receipt_scan' });
     }
   }
@@ -85,6 +94,19 @@ async function _POST(req: Request) {
   if (movements.length > 0) {
     const { error: moveErr } = await supabase.from('stock_movements').insert(movements);
     if (moveErr) console.error('[receipt-scan/confirm] movement history not saved:', moveErr.message);
+  }
+
+  // M122 — the bill's own lines are read back from the scan, never taken from the browser. The stock is already saved: a failure here is told, not thrown.
+  let lines_kept = 0;
+  if (scan_id) {
+    const { data: scan, error: scanErr } = await supabaseAdmin.from('pos_receipt_scans').select('line_items').eq('id', scan_id).eq('business_id', business_id).maybeSingle();
+    if (scanErr) console.error('[receipt-scan/confirm] scan not read:', scanErr.message);
+    const marked = markLines((scan as { line_items?: unknown } | null)?.line_items, did, new Date().toISOString());
+    if (marked) {
+      const { data: kept, error: keepErr } = await supabaseAdmin.from('pos_receipt_scans').update({ line_items: marked as never }).eq('id', scan_id).eq('business_id', business_id).select('id');
+      if (keepErr) console.error('[receipt-scan/confirm] bill lines not kept:', keepErr.message);
+      else if (kept?.length) lines_kept = marked.length;
+    }
   }
 
   // Log to activity_log
@@ -96,7 +118,7 @@ async function _POST(req: Request) {
   }).then(r => { if (r.error) console.error('[receipt-scan/confirm] activity_log insert failed:', r.error) });
 
   const created = createdIds.length; // what was saved, not what was asked for
-  return NextResponse.json({ ok: true, updated, created, ...(notSaved.length ? { not_saved: notSaved } : {}) });
+  return NextResponse.json({ ok: true, updated, created, lines_kept, ...(notSaved.length ? { not_saved: notSaved } : {}) });
 }
 
 export const POST = withErrorCapture('aria/receipt-scan/confirm', _POST)

@@ -21,21 +21,23 @@ export interface ColdStartCard {
   business: { name: string | null; logo_url: string | null } | null
 }
 
+const worded = new Map<string, { until: number; text: Record<string, string> }>()
+
 function hasSignal(s: BizSignal): boolean {
   return s.busy_2h >= 3 || !!s.promo_name || !!s.fresh_product_name
 }
 
 // Deterministic grounded sentence (also the LLM fallback). Only states figures present on the signal.
 function templateFor(s: BizSignal): string {
-  if (s.busy_2h >= 3) return `${s.name} is busy right now — ${s.busy_2h} sales in the last 2 hours.`
+  if (s.busy_2h >= 3) return `${s.name} is busy right now.`
   if (s.promo_name) return `${s.name} has a live offer on: ${s.promo_name}.`
   return `${s.name} just added ${s.fresh_product_name} — fresh in the last 24 hours.`
 }
 
-// Reject any Haiku copy that contains a number not in the allowed set (the only real figure is busy_2h).
+// Reject any Haiku copy that contains a number the names did not have. M195: how many sales a shop made is the shop's business, so that
+// count is no longer given to the model or allowed on a card that everybody can read.
 function numericallyGrounded(text: string, s: BizSignal): boolean {
-  const allowed = new Set<string>()
-  if (s.busy_2h >= 3) allowed.add(String(s.busy_2h))
+  const allowed = new Set([s.name, s.promo_name, s.fresh_product_name].flatMap(x => x?.match(/\d+/g) ?? []))
   return (text.match(/\d+/g) ?? []).every(n => allowed.has(n))
 }
 
@@ -46,11 +48,15 @@ export async function generateColdStartCards(signals: BizSignal[]): Promise<Cold
   const text: Record<string, string> = {}
   for (const s of grounded) text[s.business_id] = templateFor(s)
 
+  // The same facts get the same words for an hour: this runs on every open of a quiet feed.
+  const key = JSON.stringify(grounded.map(s => [s.business_id, s.name, s.busy_2h >= 3, s.promo_name, s.fresh_product_name]))
+  const had = worded.get(key)
   // Haiku re-phrasing — uses ONLY the supplied figures; falls back to the template on any failure.
-  try {
+  if (had && had.until > Date.now()) Object.assign(text, had.text)
+  else try {
     const facts = grounded.map(s => ({
       business_id: s.business_id, name: s.name,
-      sales_last_2h: s.busy_2h >= 3 ? s.busy_2h : null,
+      busy_right_now: s.busy_2h >= 3 ? true : null,
       live_offer: s.promo_name, new_product_24h: s.fresh_product_name,
     }))
     const { data } = await callAnthropic<{ cards: Array<{ business_id: string; text: string }> }>(
@@ -70,6 +76,8 @@ export async function generateColdStartCards(signals: BizSignal[]): Promise<Cold
         text[s.business_id] = c.text.trim().slice(0, 140)
       }
     }
+    if (worded.size > 200) worded.clear()
+    worded.set(key, { until: Date.now() + 3_600_000, text: { ...text } })
   } catch { /* keep templated fallback */ }
 
   return grounded.slice(0, 3).map(s => ({

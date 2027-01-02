@@ -135,10 +135,14 @@ function ordinal(n: number): string {
   return n + (s[(v - 20) % 10] || s[v] || s[0])
 }
 
+/** M45 — started by something happening, not a clock. Never due by time (isScheduleDueNow); agents/events.ts looks for them. */
+export const EVENT_WORDS: Record<string, string> = { on_low_stock: 'When something runs low', on_new_review: 'When a new review comes in', on_supplier_bill: 'When a supplier bill arrives' }
+
 /** Owner-facing label for any stored schedule (old shapes included). */
 export function describeSchedule(schedule: string | null): string {
   if (!schedule) return ''
   if (schedule === 'quarterly') return 'Quarterly'
+  if (schedule in EVENT_WORDS) return EVENT_WORDS[schedule]
   let m = schedule.match(/^(daily|weekdays)_(\d{2}):(\d{2})$/)
   if (m) return (m[1] === 'daily' ? 'Every day ' : 'Weekdays ') + clockLabel(Number(m[2]) * 60 + Number(m[3]))
   m = schedule.match(/^monthly_(\d{2})_(\d{2}):(\d{2})$/)

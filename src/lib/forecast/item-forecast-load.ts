@@ -5,7 +5,8 @@ import { addDaysYmd, businessToday, toAESTStart, toAESTWallClock } from '@/lib/d
 import { isAuPublicHoliday, normaliseAuState } from '@/lib/au-public-holidays'
 import { WEATHER_SIGNAL_TYPE } from '@/lib/promotions/weather-signal'
 import { loadSales } from '@/lib/staff/scheduler-load'
-import { forecastItem, type ForecastInput, type ItemForecast } from './item-forecast'
+import { accuracyOf, forecastDay, forecastItem, type ForecastInput, type ItemForecast } from './item-forecast'
+import { tradingDate } from '@/lib/money/trading-day'
 
 /** Eight same weekdays before each of the 28 days it is tested on. */
 const HISTORY_DAYS = 92
@@ -33,4 +34,25 @@ export async function loadItemForecasts(businessId: string, ids: string[], o: { 
   for (const w of weather.data ?? []) { const t = (w.payload as { max_temp_c?: unknown } | null)?.max_temp_c; if (typeof t === 'number') temps.set(String(w.cache_key).slice(-10), t) }
   const base: Omit<ForecastInput, 'units'> = { shop, today, temps, holiday: d => !!state && isAuPublicHoliday(d, state) === true }
   return { from, days: o.days, no_state: !state, items: Object.fromEntries(wanted.map(id => [id, forecastItem({ ...base, units: units.get(id)! }, from, o.days)])) }
+}
+
+/** M28 — what the whole shop usually takes on a day, by the same sums as one item. `out_by` is how far out that has been a day, null = too few days to say. */
+export interface ShopForecast { ok: true; amount: number; out_by: number | null; /** A public holiday with no past one to go by. */ guess: boolean }
+const kept = new Map<string, Promise<ShopForecast | { ok: false }>>()
+/** Today is never part of its own history, so the answer holds all day: it is worked out once and the till and Home share it. `over` = minutes the day runs past midnight. */
+export function shopForecast(businessId: string, day: string, tz: string, over: number): Promise<ShopForecast | { ok: false }> {
+  const key = [businessId, day, tz, over].join('|'), had = kept.get(key)
+  if (had) return had
+  if (kept.size > 200) kept.clear()
+  const p = readShopForecast(businessId, day, tz, over)
+  kept.set(key, p); p.catch(() => kept.delete(key))
+  return p
+}
+async function readShopForecast(businessId: string, day: string, tz: string, over: number): Promise<ShopForecast | { ok: false }> {
+  const [biz, sales] = await Promise.all([supabaseAdmin.from('businesses').select('business_state').eq('id', businessId).maybeSingle(), loadSales(businessId, toAESTStart(addDaysYmd(day, -HISTORY_DAYS), tz), null)])
+  if (biz.error) throw new Error('businesses read failed: ' + biz.error.message)
+  const state = normaliseAuState((biz.data as { business_state?: string | null } | null)?.business_state), shop = new Map<string, number>()
+  for (const s of sales) { const d = tradingDate(new Date(s.created_at), tz, over); shop.set(d, (shop.get(d) ?? 0) + (Number(s.total_amount) || 0)) }
+  const i: ForecastInput = { units: shop, shop, today: day, holiday: d => !!state && isAuPublicHoliday(d, state) === true }, f = forecastDay(i, day, day)
+  return f && f.qty > 0 ? { ok: true, amount: Math.round(f.qty * 100) / 100, out_by: accuracyOf(i)?.off_by ?? null, guess: f.holiday === 'no_past' } : { ok: false }
 }

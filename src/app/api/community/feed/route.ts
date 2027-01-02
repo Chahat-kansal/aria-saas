@@ -301,7 +301,8 @@ export async function GET(req: Request) {
       mine: mineMap[p.id] ?? { liked: false, saved: false },
       followed: !!(businessIds && businessIds.includes(p.business_id)),
       stream_id: liveStreamMap[p.id] ?? null,
-      busy_now: busyMap[p.business_id] ?? 0,
+      // M195 — the card shows a chip from 3 up, and that is all anybody outside the shop is told: never how many.
+      busy_now: Math.min(3, busyMap[p.business_id] ?? 0),
       fresh_batch: freshMap[p.business_id] ?? false,
       fresh_product: !!freshProductMap[p.business_id],
       promo_live: !!promoMap[p.business_id],

@@ -57,7 +57,7 @@ export function makeTestDb(tables: Record<string, Row[]> = {}, unique: Record<st
         let out = hit
         if (order) { const { col, asc } = order; out = [...out].sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1)) }
         if (lim !== null) out = out.slice(0, lim)
-        return { data: out, error: null }
+        return { data: out, error: null, count: hit.length } as { data: unknown; error: null }
       }
       const q: Record<string, unknown> = {
         select: () => { if (op !== 'select') returning = true; return q },

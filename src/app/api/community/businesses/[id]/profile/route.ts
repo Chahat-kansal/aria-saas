@@ -7,6 +7,7 @@ import { getCommunityMember } from '@/lib/community/session'
 import { resolveMemberCustomerLink } from '@/lib/community/loyalty-link'
 import { getLifetimePoints } from '@/lib/community/points'
 import { pointsToLevel, getLevelThresholds } from '@/lib/community/levels'
+import { shopPulse } from '@/lib/community/shop-pulse'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 
 type Params = { params: Promise<{ id: string }> }
@@ -33,7 +34,7 @@ export async function GET(_req: Request, { params }: Params) {
 
     const [bizRes, followCountRes, postCountRes, recentPostsRes, b2bFollowingRes, b2bFollowersRes, highlightsRes, loyaltyRes] = await Promise.all([
       supabaseAdmin.from('businesses')
-        .select('id, slug, name, industry, city, suburb, logo_url, website, community_verified, community_bio, community_cover_url, google_rating, google_average_rating, google_review_link, google_business_url, phone, address, email')
+        .select('id, slug, name, industry, city, suburb, logo_url, website, community_verified, community_bio, community_cover_url, google_rating, google_average_rating, google_review_link, google_business_url, phone, address, email, timezone')
         .eq('id', id).eq('is_active', true).maybeSingle(),
       supabaseAdmin.from('community_follows')
         .select('id', { count: 'exact', head: true })
@@ -60,6 +61,9 @@ export async function GET(_req: Request, { params }: Params) {
     if (loyaltyRes.error) console.error('[community/businesses profile] rewards read failed:', loyaltyRes.error.message)
 
     if (!bizRes.data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+    // M194 — one word, and only where the owner switched it on. Started here, waited for at the end.
+    const { timezone, ...shop } = bizRes.data as typeof bizRes.data & { timezone: string | null }
+    const pulseP = shopPulse(id, timezone ?? null).catch((e: Error) => { console.error('[shop-pulse]', e.message); return null })
 
     // CX-GAME-LEAN — "your status at this shop": level + progress + real lifetime points, shown only
     // when the viewer's community identity resolves to a loyalty customer of THIS business (via the
@@ -77,7 +81,7 @@ export async function GET(_req: Request, { params }: Params) {
       if (link) {
         const [lifetimePoints, thresholds] = await Promise.all([
           getLifetimePoints(link.customerId),
-          getLevelThresholds(supabaseAdmin, id),
+          getLevelThresholds(supabaseAdmin, id, { orUsual: true }),
         ])
         const level = pointsToLevel(lifetimePoints, thresholds)
 
@@ -111,7 +115,8 @@ export async function GET(_req: Request, { params }: Params) {
       banner_dismissed: bannerDismissed,
       // EXTERNAL-LINKS — "join our rewards" led to "coming soon" at a shop with none. null = could not be read.
       rewards_open: loyaltyRes.error ? null : !!loyaltyRes.data?.public_enrol_enabled && loyaltyRes.data.program_enabled !== false,
-      business: bizRes.data,
+      pulse: await pulseP,
+      business: shop,
       stats: {
         followers: followCountRes.count ?? 0,
         post_count: postCountRes.count ?? 0,

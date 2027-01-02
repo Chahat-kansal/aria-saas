@@ -32,7 +32,7 @@ export interface EmailBill {
   id: string; /** sha256 of the file. */ hash: string; path: string; file: string; type: string; state: BillState; at: string
   from: string; subject: string; reply_to: string | null; authenticated: boolean
   supplier: string | null; number: string | null; date: string | null; total: number | null; lines: BillLineOut[]
-  check: Pick<BillCheck, 'message' | 'warn' | 'dock' | 'bank'> | null; same: SameBill | null; /** What a person should look at first. */ flags: string[]; why_unread: string | null
+  check: Pick<BillCheck, 'message' | 'warn' | 'dock' | 'bank'> | null; same: SameBill | null; /** What a person should look at first. */ flags: string[]; why_unread: string | null; /** M122 — where its lines are saved. Bills from before 2 Jan 2027 have none. */ scan_id?: string | null
 }
 export interface EmailBillsDoc { bills: EmailBill[] }
 export const normaliseBills = (raw: unknown): EmailBillsDoc => { const b = (raw as { bills?: unknown } | null)?.bills; return { bills: Array.isArray(b) ? b.filter((x): x is EmailBill => !!x && typeof (x as EmailBill).id === 'string' && typeof (x as EmailBill).hash === 'string') : [] } }

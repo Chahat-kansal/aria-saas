@@ -5,6 +5,7 @@ import { CONNECTORS, knownIntegrationKeys, type ConnectorTool } from './catalog'
 import { effectiveMode, type PermissionMode } from './permissions'
 import { brokerCall } from './broker'
 import { customToolsOf } from './custom-tools'
+import { isPaused } from './tool-guard'
 import { SAFE_CONNECTION_COLUMNS, type ConnectionRow } from './vault'
 
 /**
@@ -68,7 +69,7 @@ export async function availableConnectorTools(businessId: string): Promise<Avail
   for (const row of rows.filter(r => r.integration_key.startsWith('mcp_custom_'))) {
     for (const t of customToolsOf(row)) {
       const mode = effectiveMode(t, 'external_unverified', row.config)
-      if (mode !== 'never') out.push({ ...t, mode, service: String(row.config?.label ?? 'Custom connector') })
+      if (mode !== 'never' && !isPaused(row.config, t.name)) out.push({ ...t, mode, service: String(row.config?.label ?? 'Custom connector') })
     }
   }
   return out

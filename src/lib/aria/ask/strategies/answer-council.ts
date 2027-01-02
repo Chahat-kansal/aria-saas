@@ -63,6 +63,7 @@ import { upsertConversation, provenanceTail } from '../pipeline/turn-persistence
 import { getBusinessLifecycle, type SetupStep } from '@/lib/aria/business-lifecycle'
 import { HOW_TO_QUESTION_RE } from '../pipeline/features'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
+import { wallClockReader } from '@/lib/date-au'
 import { oneMindOn } from '@/lib/aria/mind'
 import { setupCoachBriefing } from '@/lib/aria/briefing-recs'
 import { talkStyleFact } from '@/lib/aria/talk-style'
@@ -543,11 +544,12 @@ export const councilStrategy: StrategyFn = async ({ input, understanding, ground
             ? +((Math.min(paidSaleIds.size, completedSales7) / completedSales7) * 100).toFixed(1)
             : null
           // V2 Part 3: Tuesday avg + overall daily avg → the real "Tuesday gap" a "$480 leak" must match.
-          // created_at is UTC; +10h ≈ AEST for day/DOW bucketing (fixed offset, matches date-au).
+          // M138 (TZ-2-LIB-FIX) — by the shop's own clock: UTC + 10 put the last hour of a summer evening on the next day.
+          const wall = wallClockReader(await resolveBusinessTimezone(bid))
           const rows56 = (gt56d.data ?? []) as Array<{ total_amount: number | null; created_at: string }>
           const dayAgg = new Map<string, { tot: number; dow: number }>()
           for (const r of rows56) {
-            const aest = new Date(new Date(r.created_at).getTime() + 10 * 3600000)
+            const aest = wall(r.created_at)
             const key = aest.toISOString().slice(0, 10)
             const cur = dayAgg.get(key) ?? { tot: 0, dow: aest.getUTCDay() }
             cur.tot += Number(r.total_amount ?? 0); dayAgg.set(key, cur)

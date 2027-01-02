@@ -11,7 +11,8 @@ import { connectorByKey, missingEnv, type ConnectorTool } from '@/lib/connectors
 import { buildAuthorizeUrl } from '@/lib/connectors/oauth'
 import { clampMode, isPermissionMode } from '@/lib/connectors/permissions'
 import { disconnect, getConnection, patchConnectionConfig, saveConnection } from '@/lib/connectors/vault'
-import { listCustomMcpTools } from '@/lib/connectors/mcp-client'
+import { listCustomMcpTools, toolPrint, type McpToolInfo } from '@/lib/connectors/mcp-client'
+import { changedOf, MAX_TOOL_CAP, validToolCap } from '@/lib/connectors/tool-guard'
 import { customToolsOf } from '@/lib/connectors/custom-tools'
 
 /**
@@ -26,7 +27,7 @@ type Params = { params: Promise<{ key: string }> }
 type Biz = { businessId: string; userId: string }
 
 const PostBody = z.object({ action: z.unknown().optional(), url: z.unknown().optional(), label: z.unknown().optional(), token: z.unknown().optional() }).passthrough()
-const PatchBody = z.object({ tool: z.unknown().optional(), mode: z.unknown().optional(), integration_key: z.unknown().optional() }).passthrough()
+const PatchBody = z.object({ tool: z.unknown().optional(), mode: z.unknown().optional(), integration_key: z.unknown().optional(), daily_cap: z.unknown().optional(), accept: z.unknown().optional() }).passthrough()
 
 async function _POST(req: Request, ctx: Params, biz: Biz) {
   const { key } = await ctx.params
@@ -78,7 +79,8 @@ async function _PATCH(req: Request, ctx: Params, biz: Biz) {
   const parsed = await validateBody(req, PatchBody)
   if ('error' in parsed) return parsed.error
   const { tool: toolName, mode } = parsed.data
-  if (typeof toolName !== 'string' || !isPermissionMode(mode)) return NextResponse.json({ error: 'tool and mode (always | ask | never) are required' }, { status: 400 })
+  const { daily_cap: cap, accept } = parsed.data
+  if (typeof toolName !== 'string' || (!isPermissionMode(mode) && cap === undefined && accept === undefined)) return NextResponse.json({ error: 'tool and mode (always | ask | never) are required' }, { status: 400 })
   const integrationKey = def.connect.kind === 'custom_mcp' ? String(parsed.data.integration_key ?? '') : def.integrationKey
   if (def.connect.kind === 'custom_mcp' && !/^mcp_custom_[a-z0-9]{1,24}$/.test(integrationKey)) return NextResponse.json({ error: 'integration_key required' }, { status: 400 })
   const conn = await getConnection(biz.businessId, integrationKey)
@@ -86,6 +88,27 @@ async function _PATCH(req: Request, ctx: Params, biz: Biz) {
   const tools: ConnectorTool[] = def.connect.kind === 'custom_mcp' ? customToolsOf(conn) : def.tools
   const tool = tools.find(t => t.name === toolName)
   if (!tool) return NextResponse.json({ error: 'Unknown tool' }, { status: 404 })
+  // M49 — how often a day Aria may use it. Null takes the limit off.
+  if (cap !== undefined) {
+    if (cap !== null && !validToolCap(cap)) return NextResponse.json({ error: 'A daily limit is a whole number from 1 to ' + MAX_TOOL_CAP + '.' }, { status: 400 })
+    const caps = { ...((conn.config?.tool_caps as Record<string, number> | undefined) ?? {}) }
+    if (cap === null) delete caps[tool.name]; else caps[tool.name] = cap as number
+    try { await patchConnectionConfig(biz.businessId, integrationKey, { tool_caps: caps }) } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }) }
+    return NextResponse.json({ ok: true, tool: tool.name, daily_cap: cap })
+  }
+  // M49 — the owner looked at the new definition and takes it. `accept` is the definition they were shown: if it changed again since, they look again.
+  if (accept !== undefined) {
+    const changed = { ...changedOf(conn.config) }, was = changed[tool.label]
+    if (!was?.now) return NextResponse.json({ error: was ? 'This tool is no longer on that server.' : 'Nothing to look at.' }, { status: 409 })
+    if (toolPrint(was.now) !== accept) return NextResponse.json({ error: 'It has changed again. Have another look.' }, { status: 409 })
+    delete changed[tool.label]
+    const perms = { ...((conn.config?.tool_permissions as Record<string, string> | undefined) ?? {}) }
+    delete perms[tool.name] // a new tool starts again at "Ask each time"
+    const kept = ((conn.config?.tools as McpToolInfo[] | undefined) ?? []).map(t => (t.name === tool.label ? was.now! : t))
+    try { await patchConnectionConfig(biz.businessId, integrationKey, { tools: kept, changed_tools: changed, tool_permissions: perms }) } catch (e) { return NextResponse.json({ error: (e as Error).message }, { status: 500 }) }
+    return NextResponse.json({ ok: true, tool: tool.name })
+  }
+  if (!isPermissionMode(mode)) return NextResponse.json({ error: 'mode required' }, { status: 400 })
   const stored = clampMode(tool, mode)
   const perms = { ...((conn.config?.tool_permissions as Record<string, string> | undefined) ?? {}), [tool.name]: stored }
   try { await patchConnectionConfig(biz.businessId, integrationKey, { tool_permissions: perms }) } catch (e) {

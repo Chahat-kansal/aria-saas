@@ -53,7 +53,11 @@ interface ProfileResponse {
   your_status: YourStatus | null
   banner_dismissed: boolean
   rewards_open?: boolean | null
+  pulse?: 'busier' | 'usual' | 'quieter' | null
 }
+
+/** M194 — the words for lib/community/shop-pulse.ts, which is server only. */
+const PULSE = { busier: 'Busier than usual right now', usual: 'About as busy as usual right now', quieter: 'Quieter than usual right now' }
 
 function safeHostname(url: string | null): string | null {
   if (!url) return null
@@ -240,6 +244,7 @@ export default function CafePage() {
           {biz.community_verified && <BadgeCheck size={16} color={PALETTE.ink} />}
         </h1>
         <p style={{ fontSize: 12, fontWeight: 500, color: PALETTE.inkSoft, margin: '4px 0 0' }}>{tagline}</p>
+        {profile.pulse && <p style={{ fontSize: 13, fontWeight: 600, color: PALETTE.ink, margin: '8px 0 0' }}>{PULSE[profile.pulse]}</p>}
         {biz.community_bio && (
           <p style={{ fontSize: 12, fontWeight: 500, color: PALETTE.ink, margin: '8px 0 0', lineHeight: 1.5, opacity: 0.85, whiteSpace: 'pre-wrap' }}>{biz.community_bio}</p>
         )}

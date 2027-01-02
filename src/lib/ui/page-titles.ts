@@ -85,6 +85,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/settings/business': 'Customer hub links',
   '/dashboard/settings/businesses': 'Manage businesses',
   '/dashboard/settings/connections': 'Connections',
+  '/dashboard/settings/connections/developer': 'Connections for developers',
   '/dashboard/settings/reports': 'Scheduled reports',
   // FIX-ROUND-7 P6 (audit row 31) — "Share" and "Sharing" sat side by side in the sidebar for two different
   // jobs (customer hub/kiosk vs read-only links for an accountant). Each now names its job.

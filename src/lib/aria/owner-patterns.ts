@@ -1,3 +1,5 @@
+import { wallClockReader } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 
@@ -24,13 +26,11 @@ export interface OwnerPattern {
   computed_at: string
 }
 
-// created_at is UTC timestamptz; +10h ≈ AEST for hour/day bucketing (matches the I1 convention).
-function aestHour(iso: string): number { return new Date(new Date(iso).getTime() + 10 * 3600000).getUTCHours() }
-function aestDow(iso: string): number { return new Date(new Date(iso).getTime() + 10 * 3600000).getUTCDay() }
 function hourLabel(h: number): string { return (h % 12 || 12) + (h < 12 ? 'am' : 'pm') }
 function daypart(h: number): string { return h < 6 ? 'overnight' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening' }
 
 export async function computeOwnerPatterns(businessId: string): Promise<OwnerPattern> {
+  const clock = wallClockReader(await resolveBusinessTimezone(businessId)) // M138 (TZ-2-LIB-FIX) — the shop's own clock, not UTC + 10
   const now = new Date().toISOString()
   const since = new Date(Date.now() - WINDOW_DAYS * 86400000).toISOString()
   const { data } = await allRows(supabaseAdmin
@@ -58,10 +58,10 @@ export async function computeOwnerPatterns(businessId: string): Promise<OwnerPat
   const dpCounts: Record<string, number> = {}
   const actionCounts: Record<string, number> = {}
   for (const r of sample) {
-    const h = aestHour(r.created_at!)
+    const h = clock(r.created_at!).getUTCHours()
     hourCounts[h]++
     dpCounts[daypart(h)] = (dpCounts[daypart(h)] ?? 0) + 1
-    dowCounts[aestDow(r.created_at!)]++
+    dowCounts[clock(r.created_at!).getUTCDay()]++
     const a = r.action_type ?? 'unknown'
     actionCounts[a] = (actionCounts[a] ?? 0) + 1
   }

@@ -56,6 +56,8 @@ import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 import { replyLanguageFact } from '@/lib/aria/language/reply-language'
 import { turnFeedbackFact } from '@/lib/aria/ask/feedback-learn'
 import { semanticRecall, mergeRecall } from '@/lib/aria/memory/semantic'
+import { ageNote, pickFor } from '@/lib/aria/memory/fade'
+import { countUses } from '@/lib/aria/memory/recall'
 import { modelForDepth, thinkingForDepth } from '@/lib/aria/answer-depth'
 import type { StrategyFn } from '../pipeline/run-turn'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -126,6 +128,13 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
   const semanticP = semanticRecall(bid, message, 6)
   const ctx = await buildAskAriaContext(bid, conversationId ?? undefined, ctxScope)
   const semantic = await semanticP
+  // M35 — the ones this question is about, with what links to them; each use is counted so an unused memory can fade.
+  const memoryPool = ctx.memory_pool ?? [], memoryNow = Date.now()
+  if (memoryPool.length > 0) {
+    const meant = new Set(semantic.map(m => m.id)), chosen = pickFor(memoryPool, message, 15, memoryNow, m => (meant.has(m.id) ? 10 : 0))
+    ctx.memories = chosen.picked
+    countUses(bid, chosen.about)
+  }
   if (semantic.length > 0) {
     ctx.memories = mergeRecall(semantic.map(m => ({ id: m.id, kind: m.kind, content: m.content, topic: m.topic, importance: m.importance })), ctx.memories, 15)
   }
@@ -802,9 +811,10 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   }
 
   // Inject memories at top of prompt so they frame every response
+  const memoryAge = (m: { id?: string }) => { const row = memoryPool.find(x => x.id === m.id); return row ? ageNote(row, memoryNow) : '' }
   if (ctx.memories.length > 0) {
     const memoryBlock = '\n\nWHAT I KNOW ABOUT ' + ctx.business_name.toUpperCase() + ' (from our history — use this to personalise every response):\n' +
-      ctx.memories.map((m: { kind: string; content: string }) => '• [' + m.kind + '] ' + m.content).join('\n') +
+      ctx.memories.map((m: { kind: string; content: string }) => '• [' + m.kind + '] ' + m.content + memoryAge(m as { id?: string })).join('\n') +
       '\n\nThese are facts about this specific business. Reference them naturally — don\'t say "I remember" just use the knowledge.'
     const before = systemPrompt.length
     systemPrompt = systemPrompt.replace('You are Aria', memoryBlock + '\n\nYou are Aria')

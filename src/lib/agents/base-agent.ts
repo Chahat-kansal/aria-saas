@@ -4,6 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { actsAlone, agentSwitch } from './switch';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { agentMaySpend } from '@/lib/aria/agents/job-scope';
 import { computeCostCents } from '@/lib/aria/cost';
 import { resolveBackgroundModelId, roomFor, textOfContent } from '@/lib/ai/model-rules';
 import type { AgentType, AgentDecision, AgentDecisionInput, AgentRunResult, AgentSettings } from './types';
@@ -173,6 +174,7 @@ export abstract class BaseAgent {
     // FINISH-1 — nobody waits on these, so the cheap tier is Haiku 5.5, with room for its thinking (model-rules.ts).
     const model = resolveBackgroundModelId(opts.model ?? 'claude-haiku-4-5-20251001');
     try {
+      await agentMaySpend(); // M46
       const msg = await this.anthropic.messages.create({
         model,
         max_tokens: roomFor(model, opts.maxTokens ?? 256),

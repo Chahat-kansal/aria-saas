@@ -177,6 +177,7 @@ export async function handleMcpMessage(businessId: string, tokenId: string, msg:
       const name = String(msg.params?.name ?? '')
       const args = (msg.params?.arguments && typeof msg.params.arguments === 'object' ? msg.params.arguments : {}) as Record<string, unknown>
       let outcome = 'ok'
+      const t0 = Date.now()
       try {
         const data = await runAriaMcpTool(businessId, name, args)
         return ok({ content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data, isError: false })
@@ -184,7 +185,7 @@ export async function handleMcpMessage(businessId: string, tokenId: string, msg:
         outcome = e instanceof McpArgError ? 'bad_args' : 'error'
         return ok({ content: [{ type: 'text', text: e instanceof McpArgError ? e.message : 'Aria could not answer that right now.' }], isError: true })
       } finally {
-        const { error } = await supabaseAdmin.from('audit_logs').insert({ business_id: businessId, user_id: null, action: 'mcp.tool_call', resource_type: 'aria_mcp_server', metadata: { tool: name, token_id: tokenId, arg_keys: Object.keys(args).slice(0, 10), outcome } })
+        const { error } = await supabaseAdmin.from('audit_logs').insert({ business_id: businessId, user_id: null, action: 'mcp.tool_call', resource_type: 'aria_mcp_server', metadata: { tool: name.slice(0, 60), token_id: tokenId, arg_keys: Object.keys(args).slice(0, 10).map(k => k.slice(0, 40)), outcome, ms: Date.now() - t0 } })
         if (error) console.error('[mcp] audit insert failed:', error.message)
       }
     }

@@ -49,7 +49,8 @@ export default function OwnerMoneyPage() {
       <section style={box}><Head>Safe to spend</Head><div style={{ ...big, fontSize: d.safe.amount === null ? 18 : 24 }}>{d.safe.amount === null ? 'Not known yet' : (d.safe.at_most ? 'At most ' : '') + dollars(Math.max(0, d.safe.amount))}</div>
         <p style={small}>{d.safe.says}</p>
         {d.cash && <><div style={{ ...row, marginTop: 8 }}><span style={{ color: SUBTEXT }}>{d.cash.from === 'bank' ? 'In your connected bank' : 'In the bank, as you typed it'}{d.cash.as_of ? ', ' + formatAuDate(d.cash.as_of) : ''}</span><span style={{ fontWeight: 600 }}>{dollars(d.cash.balance)}</span></div>
-          <div style={row}><span style={{ color: SUBTEXT }}>Wages worked and not paid yet</span><span style={{ fontWeight: 600 }}>{dollars(-(d.parts.wages_unpaid + d.parts.pay_approved_unpaid))}</span></div></>}
+          <div style={row}><span style={{ color: SUBTEXT }}>Wages worked and not paid yet</span><span style={{ fontWeight: 600 }}>{dollars(-(d.parts.wages_unpaid + d.parts.pay_approved_unpaid))}</span></div>
+          {d.parts.gst && !d.parts.gst.not_registered && <div style={row}><span style={{ color: SUBTEXT }}>GST on your sales, to set aside</span><span style={{ fontWeight: 600 }}>{dollars(-d.parts.gst.total)}</span></div>}</>}
         <p style={small}>Your cash: {d.cash_days.says}</p>
         {d.cash?.from !== 'bank' && <div style={{ display: 'flex', gap: '0 18px', flexWrap: 'wrap', alignItems: 'center' }}><Link href="/dashboard/integrations#bank" style={link}>Connect your bank</Link>{d.can_edit && <TypedFigure businessId={business.id} field="cash" label={d.cash ? 'Update the balance' : 'Type your balance'} unit="dollars in the bank today" onSaved={load} accent={INK} />}</div>}</section>
     </div>

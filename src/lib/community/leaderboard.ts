@@ -1,6 +1,6 @@
-import { allRowsFor } from '@/lib/pos/read-all'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { pointsToLevel } from '@/lib/community/levels'
+import { getLevelThresholds, pointsToLevel } from '@/lib/community/levels'
 
 // CX-GAME-LEAN — leaderboard ranks community members (linked to loyalty, see loyalty-link.ts) by a
 // composite of real signals only, over a rolling window. Score weights (documented, tune later):
@@ -63,11 +63,12 @@ export async function computeLeaderboardSnapshot(
   const windowStart = windowStartIso(period)
 
   // 1. Every linked member for this business, excluding opt-outs.
-  const { data: links } = await supabase
+  const { data: links, error: linkErr } = await allRows(supabase
     .from('community_member_loyalty_links')
     .select('member_id, customer_id, linked_at, community_members(nickname), pos_customers(name, leaderboard_opt_out)')
     .eq('business_id', businessId)
-    .order('linked_at', { ascending: true })
+    .order('linked_at', { ascending: true }).order('id'))
+  if (linkErr) throw new Error('members not read: ' + linkErr.message)
   type LinkRow = { member_id: string; customer_id: string; linked_at: string; community_members: { nickname: string | null } | null; pos_customers: { name: string | null; leaderboard_opt_out: boolean | null } | null }
   const allLinks = ((links ?? []) as unknown as LinkRow[]).filter(l => !l.pos_customers?.leaderboard_opt_out)
 
@@ -103,7 +104,11 @@ export async function computeLeaderboardSnapshot(
   let referralsQ = supabase.from('loyalty_referrals').select('referrer_customer_id').eq('business_id', businessId).eq('status', 'rewarded').in('referrer_customer_id', customerIds)
   if (windowStart) referralsQ = referralsQ.gte('rewarded_at', windowStart)
 
-  const [{ data: sales }, { data: pts }, { data: challenges }, { data: referrals }] = await Promise.all([salesQ, pointsQ, challengesQ, referralsQ])
+  const read = await Promise.all([salesQ, pointsQ, challengesQ, referralsQ])
+  // M196 — a read that failed used to score everybody nought on it, and the weekly rewards went to whoever that put first.
+  const failed = read.find(r => r.error)?.error
+  if (failed) throw new Error('scores not read: ' + failed.message)
+  const [{ data: sales }, { data: pts }, { data: challenges }, { data: referrals }] = read
 
   const visitsMap = new Map<string, number>()
   for (const s of sales ?? []) visitsMap.set(s.customer_id as string, (visitsMap.get(s.customer_id as string) ?? 0) + 1)
@@ -116,7 +121,8 @@ export async function computeLeaderboardSnapshot(
 
   // 3. Lifetime points (for the level shown alongside the window score — level is always lifetime, not windowed).
   const { getLifetimePointsBatch } = await import('@/lib/community/points')
-  const lifetimeMap = await getLifetimePointsBatch(customerIds)
+  // The shop's own level steps, as on its page; this used the usual ones, so a person could be level 2 here and level 4 there.
+  const [lifetimeMap, steps] = await Promise.all([getLifetimePointsBatch(customerIds), getLevelThresholds(supabase, businessId)])
 
   const rows = eligible.map(l => {
     const visits = visitsMap.get(l.customer_id) ?? 0
@@ -127,7 +133,7 @@ export async function computeLeaderboardSnapshot(
     return {
       member_id: l.member_id, customer_id: l.customer_id,
       display_name: displayName(l.community_members?.nickname ?? null, l.pos_customers?.name ?? null),
-      level: pointsToLevel(lifetimeMap.get(l.customer_id) ?? 0).level,
+      level: pointsToLevel(lifetimeMap.get(l.customer_id) ?? 0, steps).level,
       visits, points, challenges: challengesCount, referrals: referralsCount, score, rank: 0,
       rankMovement: null as number | null,
     }
