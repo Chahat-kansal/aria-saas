@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 import { allRowsFor } from '@/lib/pos/read-all'
+import { stoppedShops } from '@/lib/aria/stop-all'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { createClient } from '@/lib/supabase-fresh'
@@ -36,7 +37,8 @@ export async function GET(req: Request) {
 
   type Cfg = { business_id: string; program_type: string; birthday_enabled: boolean; birthday_reward_text: string | null; birthday_reward_points: number | null }
   const cfgMap: Record<string, Cfg> = {}
-  for (const cfg of (configs ?? []) as Cfg[]) cfgMap[cfg.business_id] = cfg
+  const halted = await stoppedShops((configs ?? []).map(c => c.business_id as string)) // M11P3
+  for (const cfg of (configs ?? []) as Cfg[]) if (!halted.has(cfg.business_id)) cfgMap[cfg.business_id] = cfg
   const bizIds = Object.keys(cfgMap)
   if (bizIds.length === 0) return NextResponse.json({ ok: true, sent: 0, rewarded: 0 })
 

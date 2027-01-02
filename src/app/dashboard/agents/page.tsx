@@ -772,6 +772,7 @@ export default function AgentsPage() {
           {/* FIX-ROUND-5 P6 (audit 4 U10) — "every morning" only when the daily plan is actually scheduled. */}
           {council?.scheduled === false ? 'All your AI agents, coordinated.' : 'All your AI agents, coordinated. One plan, every morning.'}
         </p>
+        <a href="/dashboard/agents/now" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: '#7FB897', fontSize: 15 }}>Who is doing what, and stop everything</a>
       </div>
 
       {/* Tabs */}

@@ -35,6 +35,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'home_tiles'
   // M146 — last night's checks of the shop's own records (lib/ops/invariants.ts).
   | 'data_checks'
+  // M11P3 — the owner has stopped everything Aria does by herself (lib/aria/stop-all.ts).
+  | 'aria_stop'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

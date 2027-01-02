@@ -12,6 +12,7 @@
  * It reads one shop's switch, for a business id the caller has already checked. Server only.
  */
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { ariaStopped } from '@/lib/aria/stop-all'
 
 export interface SwitchRow { enabled?: boolean | null; mode?: string | null; config?: unknown; auto_approve_below_cents?: number | null }
 export interface AgentSwitch { on: boolean; /** false = it could not be read. */ known: boolean; mode: string | null; config: Record<string, unknown>; auto_approve_below_cents: number }
@@ -27,7 +28,9 @@ export async function agentSwitch(businessId: string, agentType: string): Promis
   try {
     const { data, error } = await supabaseAdmin.from('agent_settings').select('enabled,mode,config,auto_approve_below_cents').eq('business_id', businessId).eq('agent_type', agentType).limit(1).maybeSingle()
     if (error) throw new Error(error.message)
-    return asSwitch(data as SwitchRow | null)
+    const s = asSwitch(data as SwitchRow | null)
+    // M11P3 — "Stop everything" is above every agent's own switch.
+    return s.on && await ariaStopped(businessId) ? { ...s, on: false } : s
   } catch (e) {
     console.error('[agent-switch] could not be read, so it does not run:', agentType, e instanceof Error ? e.message : e)
     return { ...NOT_KNOWN }
