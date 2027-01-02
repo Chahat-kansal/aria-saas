@@ -22,7 +22,8 @@ export function OwnerHeader({ businessName, suburb }: { businessName: string; su
         </div>
       </div>
       {/* GAPS-1 (B4) — now that the dashboard menu leads here, there is a way back. */}
-      <Link href="/dashboard" style={{ marginLeft: 'auto', marginRight: 10, minHeight: 44, display: 'inline-flex', alignItems: 'center', fontSize: 13, color: INK, whiteSpace: 'nowrap' }}>Dashboard</Link>
+      <Link href="/owner?to=phone" style={{ marginLeft: 'auto', marginRight: 14, minHeight: 44, display: 'inline-flex', alignItems: 'center', fontSize: 13, color: INK, whiteSpace: 'nowrap' }}>Phone</Link>
+      <Link href="/dashboard" style={{ marginRight: 10, minHeight: 44, display: 'inline-flex', alignItems: 'center', fontSize: 13, color: INK, whiteSpace: 'nowrap' }}>Dashboard</Link>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: BG, border: '1px solid ' + BORDER, borderRadius: 999, padding: '6px 12px', fontFamily: FONT_MONO, fontSize: 11, color: INK }}>
         <span style={{ width: 6, height: 6, borderRadius: '50%', background: INK, display: 'inline-block' }} />
         SYNCED {synced}

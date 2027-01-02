@@ -16,13 +16,23 @@ export const toneTop = (t: Tone) => TONE[t][0]
 export const toneColor = (t: Tone) => (t === 'Phone' ? '#3a3f47' : TONE[t][1])
 
 const SQ = (() => { const f = (v: number) => Math.sign(v) * Math.abs(v) ** 0.4; let p = ''; for (let i = 0; i < 96; i++) { const t = (i / 96) * 2 * Math.PI; p += (i ? 'L' : 'M') + (50 + 50 * f(Math.cos(t))).toFixed(1) + ' ' + (50 + 50 * f(Math.sin(t))).toFixed(1) } return p + 'Z' })()
+/** The lower edge of the same shape, for the frosted band (Lilac and Green). */
+const BAND = (() => { const p = SQ.slice(1, -1).split('L').map(x => x.split(' ').map(Number)); return 'M' + p.map(([x, y]) => x + ' ' + Math.max(y, 69)).join('L') + 'Z' })()
 /** Once per screen: the shape and colours every icon points at. */
 export function IconDefs() {
   return (
     <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true"><defs>
-      <path id="ap-sq" d={SQ} />
+      <path id="ap-sq" d={SQ} /><path id="ap-band" d={BAND} />
+      <linearGradient id="ap-frost" x2="0" y2="1"><stop stopColor="#fff" stopOpacity=".46" /><stop offset="1" stopColor="#fff" stopOpacity=".16" /></linearGradient>
       {(Object.keys(TONE) as Tone[]).filter(t => t !== 'Phone').map(t => <linearGradient key={t} id={'ap-t-' + t} x2="0" y2="1"><stop stopColor={'var(--a-' + t + ',' + TONE[t][0] + ')'} /><stop offset="1" stopColor={'var(--b-' + t + ',' + TONE[t][1] + ')'} /></linearGradient>)}
       <linearGradient id="ap-edge" x2=".4" y2="1"><stop stopColor="#fff" stopOpacity=".7" /><stop offset=".35" stopColor="#fff" stopOpacity=".06" /><stop offset="1" stopColor="#fff" stopOpacity=".26" /></linearGradient>
+      {/* lit glass (gloss.css): light from above, light gathered at the foot, and the tile's own colour falling under it */}
+      <clipPath id="ap-in"><use href="#ap-sq" /></clipPath>
+      <linearGradient id="ap-dome" x2="0" y2="1"><stop stopColor="#fff" stopOpacity=".72" /><stop offset=".55" stopColor="#fff" stopOpacity=".2" /><stop offset="1" stopColor="#fff" stopOpacity=".05" /></linearGradient>
+      <radialGradient id="ap-foot"><stop stopColor="#fff" stopOpacity=".62" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient>
+      <linearGradient id="ap-rim" x2=".25" y2="1"><stop stopColor="#fff" stopOpacity=".98" /><stop offset=".5" stopColor="#fff" stopOpacity=".38" /><stop offset="1" stopColor="#fff" stopOpacity=".8" /></linearGradient>
+      <linearGradient id="ap-ink" x2="0" y2="1"><stop offset=".35" stopColor="#fff" /><stop offset="1" stopColor="#fff" stopOpacity=".8" /></linearGradient>
+      {(Object.keys(TONE) as Tone[]).map(t => <radialGradient key={t} id={'ap-u-' + t}><stop stopColor={t === 'Phone' ? 'var(--glyph)' : 'var(--g-' + t + ',var(--b-' + t + ',' + TONE[t][1] + '))'} stopOpacity=".6" /><stop offset="1" stopColor={t === 'Phone' ? 'var(--glyph)' : 'var(--g-' + t + ',var(--b-' + t + ',' + TONE[t][1] + '))'} stopOpacity="0" /></radialGradient>)}
       <linearGradient id="ap-gold" x2="0" y2="1"><stop stopColor="#ffe3a6" /><stop offset="1" stopColor="#e0a84e" /></linearGradient>
     </defs></svg>
   )
@@ -46,6 +56,9 @@ const G: Record<string, (k: string) => ReactNode> = {
   ariaos: () => <g transform="translate(2.600 3.400) scale(.188)"><path opacity=".82" d="M37 13Q50-9 63 13L97 78Q102 90 89 91H77Q71 91 68 85L50 44 32 85Q29 91 23 91H11Q-2 90 3 78Z" /><path d="M50 2Q58 3 63 13L97 78Q102 90 89 91H77Q71 91 68 85L50 44Z" /><path opacity=".6" d="M32 85Q40 62 62 72L68 85Q48 66 32 85Z" /></g>,
   messages: k => <><path d="M12 3.400c5.300 0 9.500 3.500 9.500 7.900s-4.200 7.900-9.500 7.900c-1 0-2-.1-2.900-.4-1.300 1-3 1.700-4.900 1.800-.4 0-.6-.4-.4-.7.700-1 1.200-2 1.300-3.100-1.600-1.400-2.600-3.300-2.600-5.500 0-4.400 4.200-7.900 9.500-7.900z" /><path d="M7.800 9.700h8.400M7.800 13h5" stroke={k} strokeWidth="1.6" strokeLinecap="round" /></>,
   today: () => <><circle cx="12" cy="12" r="4.7" />{[0, 1, 2, 3, 4, 5, 6, 7].map(i => <rect key={i} x="11" y="1.800" width="2" height="3.600" rx="1" transform={'rotate(' + i * 45 + ' 12 12)'} />)}</>,
+  'my-shop': k => <><path opacity=".62" d="M12 2.400 21.400 7.100v8.600L12 11z" /><path opacity=".82" d="M12 2.400 2.600 7.100v8.600L12 11z" /><path d="M12 11.900 21.400 16.600 12 21.400 2.600 16.600z" /><ellipse cx="12" cy="15.500" rx="3.300" ry="1.700" fill={k} /><path d="M12 15.500v2.400" stroke={k} strokeWidth="1.500" strokeLinecap="round" /></>,
+  shelf: () => <><path d="M2.400 9.600h19.200v2H2.400zM2.400 19.400h19.200v2H2.400z" /><g opacity=".8"><rect x="4" y="3.400" width="4" height="5.500" rx="1.100" /><path d="M10.300 8.900V5.700l.9-1.300V2.600h1.600v1.800l.9 1.300v3.200z" /><rect x="16" y="4.600" width="4" height="4.300" rx="1.100" /></g><g opacity=".62"><rect x="4" y="14.400" width="4" height="4.300" rx="1.100" /><rect x="10" y="13.200" width="4" height="5.500" rx="1.100" /></g></>,
+  'sales-3d': () => <>{([[3, 13, 6], [9.300, 8.600, 10.400], [15.600, 4.200, 14.800]] as const).map(([x, y, h]) => <g key={x}><path d={`M${x} ${y + 1.500}l2.700 1.300v${h}L${x} ${y + 1.500 + h - 1.300}z`} opacity=".82" /><path d={`M${x + 5.400} ${y + 1.500}l-2.700 1.300v${h}l2.700-1.300z`} opacity=".58" /><path d={`M${x + 2.700} ${y}l2.700 1.400-2.700 1.300L${x} ${y + 1.400}z`} /></g>)}</>,
   till: () => <><rect x="6.400" y="3" width="11.200" height="7" rx="1.900" opacity=".72" /><path d="M5.600 11.300h12.800c.8 0 1.500.5 1.700 1.300l1.100 4.200H2.800l1.100-4.200c.2-.8.9-1.300 1.700-1.300z" /><rect x="2.800" y="17.800" width="18.400" height="3.400" rx="1.300" opacity=".62" /></>,
   'sys-phone': () => <path d="M7.700 3.200c.7 0 1.300.4 1.500 1.100l.9 2.700c.2.600 0 1.200-.4 1.600L8.300 9.900c1.200 2.500 3.200 4.500 5.800 5.800l1.300-1.400c.4-.4 1-.6 1.600-.4l2.700.9c.7.2 1.100.8 1.100 1.500v2.500c0 1.200-1 2.100-2.100 2-8.500-.6-15-7.100-15.600-15.500 0-1.200.9-2.100 2-2.100z" />,
   'sys-sms': () => <><path opacity=".5" d="M14.500 8.700c4.300 0 7.500 2.600 7.500 6 0 1.700-.8 3.200-2.100 4.200.1.800.4 1.500.9 2.200.2.300 0 .6-.3.600-1.500-.1-2.700-.6-3.700-1.300-.7.200-1.500.2-2.300.2-4.300 0-7.600-2.500-7.600-5.900 0-3.400 3.300-6 7.600-6z" /><path d="M9.700 2.900c4.400 0 7.900 2.800 7.900 6.300s-3.500 6.300-7.900 6.300c-.8 0-1.600-.1-2.300-.3-1.100.8-2.400 1.300-3.900 1.400-.3 0-.5-.3-.3-.6.500-.7.900-1.500 1-2.400-1.400-1.100-2.300-2.700-2.300-4.400 0-3.500 3.400-6.300 7.800-6.300z" /></>,
@@ -62,10 +75,14 @@ const OF_AREA: Record<Area, string> = { Home: 'aria', Till: 'till', Stock: 'stoc
 export function PhoneIcon({ id, tone, size }: { id?: string; tone: Tone; size?: number }) {
   const draw = G[id ?? ''] ?? G[tone === 'Phone' ? 'sys-web' : OF_AREA[tone]], plain = tone === 'Phone'
   return (
-    <svg className={'ap-i' + (id ? ' i-' + id.replace(/[^a-z-]/gi, '') : '')} viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+    <svg className={'ap-i' + (plain ? ' plain' : '') + (id ? ' i-' + id.replace(/[^a-z-]/gi, '') : '')} viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+      <ellipse className="ap-under" cx="50" cy="99" rx="52" ry="19" fill={'url(#ap-u-' + tone + ')'} />
+      <use className="ap-side" href="#ap-sq" y="4" fill={plain ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')'} /><use className="ap-side k" href="#ap-sq" y="4" />
       <use href="#ap-sq" fill={plain ? 'var(--tile)' : 'url(#ap-t-' + tone + ')'} />
       <use href="#ap-sq" fill="none" stroke="url(#ap-edge)" strokeWidth="1.5" transform="translate(.75 .75) scale(.985)" />
-      <g transform="translate(20 20) scale(2.5)" fill="currentColor" color={plain ? 'var(--glyph)' : 'var(--g-' + tone + ',#fff)'}>{draw(plain ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')')}</g>
+      <g className="ap-gloss" clipPath="url(#ap-in)"><ellipse className="ap-halo" cx="50" cy="54" rx="50" ry="46" fill={'url(#ap-u-' + tone + ')'} /><ellipse className="ap-foot" cx="50" cy="104" rx="62" ry="40" fill="url(#ap-foot)" /><path className="ap-dome" d="M-4-4H104V30C88 44 70 47 50 47S12 44-4 30Z" fill="url(#ap-dome)" /><use href="#ap-sq" fill="none" stroke="url(#ap-rim)" strokeWidth="4.4" /></g>
+      <g className="ap-pic"><g className="ap-sh3" transform="translate(20 23.2) scale(2.5)" fill="currentColor" color="#000">{draw('#000')}</g><g transform="translate(20 20) scale(2.5)" fill="currentColor" color={plain ? 'var(--glyph)' : 'var(--g-' + tone + ',#fff)'}>{draw(plain ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')')}</g></g>
+      <g className="ap-frost"><use href="#ap-band" /><path d="M1 69H99" /></g>
     </svg>
   )
 }

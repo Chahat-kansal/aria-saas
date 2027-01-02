@@ -12,6 +12,7 @@ import { OwnerBusinessProvider } from './OwnerBusinessContext'
 import { BG } from '@/app/owner/theme'
 import type { Metadata } from 'next'
 import { OwnerPwa } from '@/components/owner-app/OwnerPwa'
+import { PhoneHomeBar } from '@/components/owner-phone/PhoneHomeBar'
 
 // PARITY-14+15 P1 — the owner app installs as ITS OWN app (per-venue manifest: shortcuts + share
 // target), instead of inheriting the dashboard's root manifest.
@@ -66,7 +67,7 @@ export default async function OwnerAppLayout({
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: BG, fontFamily: 'var(--font-body, Outfit), system-ui, sans-serif', display: 'flex', justifyContent: 'center' }}>
+    <div data-owner-app="" style={{ minHeight: '100vh', background: BG, fontFamily: 'var(--font-body, Outfit), system-ui, sans-serif', display: 'flex', justifyContent: 'center' }}>
       <div style={{ width: '100%', maxWidth: 480, minHeight: '100vh', background: BG, display: 'flex', flexDirection: 'column' }}>
         <OwnerHeader businessName={business.name} suburb={business.suburb} />
         <OwnerPwa />
@@ -75,6 +76,7 @@ export default async function OwnerAppLayout({
         </OwnerBusinessProvider>
         <OwnerBottomNav slug={business.slug} />
         <OwnerHelpButton />
+        <PhoneHomeBar />
       </div>
     </div>
   )
