@@ -50,7 +50,7 @@ export function WaitlistBoard() {
       <h3 style={h3}>At the door</h3>{door.length ? <ul style={list}>{door.map(line)}</ul> : <p style={{ fontSize: 15, color: C.muted, margin: 0 }}>Nobody is waiting.</p>}
       {!data.knows_tables && door.length > 0 && <p style={{ fontSize: 14, color: C.muted }}>Aria cannot see which tables are free. Press “Text them” when it is.</p>}
       {(online.length > 0 || data.on) && <><h3 style={h3}>From the booking page</h3>{online.filter(r => r.state !== 'accepted').length ? <ul style={list}>{online.filter(r => r.state !== 'accepted').map(line)}</ul> : <p style={{ fontSize: 15, color: C.muted, margin: 0 }}>Nobody is waiting.</p>}</>}
-      <MakeRoom recent={room.data?.recent ?? []} onDone={() => { void reload(); void room.reload() }} />
+      <MakeRoom recent={room.data?.recent ?? []} auto={room.data?.auto ?? false} onDone={() => { void reload(); void room.reload() }} />
       {ended.length > 0 && <details style={{ marginTop: 16 }}><summary style={{ fontSize: 15, minHeight: 44, cursor: 'pointer' }}>Finished ({ended.length})</summary><ul style={list}>{ended.map(r => <li key={r.id} style={{ fontSize: 15, padding: '8px 0' }}>{r.name}, {r.party}: {r.state === 'accepted' ? 'Said yes' : ENDED[r.state]}</li>)}</ul></details>}
       <h3 style={h3}>How it works</h3>
       <label style={pick}><input type="checkbox" checked={data.on} disabled={!!busy} onChange={e => void send({ action: 'settings', on: e.target.checked }, 'set')} style={{ width: 20, height: 20, flexShrink: 0 }} /> Guests can join on the booking page when a time is taken</label>

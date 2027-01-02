@@ -10,7 +10,7 @@ import type { MoveEntry } from '@/lib/bookings/make-room-rules'
 import { RoomMap } from './RoomMap'
 
 type Found = Extract<Looked, { state: 'moves' }>
-export interface RoomList { people: Array<{ id: string } & Found>; recent: MoveEntry[] }
+export interface RoomList { people: Array<{ id: string } & Found>; recent: MoveEntry[]; auto: boolean }
 export const ROOM_URL = '/api/bookings/make-room'
 const post = (body: unknown) => saveFetch(ROOM_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 const hhmm = (m: number) => clock(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`)
@@ -30,7 +30,7 @@ export function RoomPlanCard({ found, name, label, onGo, busy }: { found: Found;
 }
 
 /** A party on the phone for a time that looks full, and the moves that can still be put back. */
-export function MakeRoom({ recent, onDone }: { recent: MoveEntry[]; onDone: () => void }) {
+export function MakeRoom({ recent, auto, onDone }: { recent: MoveEntry[]; auto: boolean; onDone: () => void }) {
   const [date, setDate] = useState(''), [time, setTime] = useState(''), [party, setParty] = useState(''), [name, setName] = useState(''), [phone, setPhone] = useState(''), [ask, setAsk] = useState<string | null>(null), [busy, setBusy] = useState(''), [said, setSaid] = useState('')
   const { data, error, loading, reload } = useRead<Looked>(ask, { what: 'the tables', quiet: true })
   const change = (set: (v: string) => void) => (v: string) => { set(v); setAsk(null); setSaid('') }
@@ -59,6 +59,9 @@ export function MakeRoom({ recent, onDone }: { recent: MoveEntry[]; onDone: () =
           onGo={() => void go({ action: 'book', date, time, party: Number(party), key: data.plan.key, name, phone: phone || null }, 'book', d => `${name.trim()} is booked at ${d.table}, ${shortDay(date)} at ${clock(time)}.`)} />
       </>}
       {said && <p role="status" style={{ fontSize: 15, fontWeight: 600 }}>{said}</p>}
+      <fieldset style={{ border: 0, margin: 0, padding: '4px 0 8px' }}><legend style={{ fontSize: 15, fontWeight: 700, padding: 0 }}>When a guest books a time that looks full</legend>
+        {([[false, 'Ask me: I press before anybody moves'], [true, 'Make room by itself: the guest sees the time as free and books it']] as const).map(([v, l]) => <label key={l} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 15 }}><input type="radio" name="room-mode" checked={auto === v} disabled={!!busy} onChange={() => void go({ action: 'auto', on: v }, 'auto', () => (v ? 'Aria now makes room by itself. Every move shows here.' : 'Aria asks you first.'))} style={{ width: 20, height: 20, flexShrink: 0 }} /> {l}</label>)}
+        <p style={{ margin: 0, fontSize: 14, color: C.muted }}>Either way, guests who chose their table stay, times never change, at most three bookings move, and nobody moves by itself within an hour of their booking. This works where Aria picks the table for the guest.</p></fieldset>
       {recent.length > 0 && <div style={{ padding: '8px 0 12px' }}><p style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Moved lately</p>{recent.map(e => (
         <div key={e.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, minHeight: 48, fontSize: 15 }}><span>{e.why === 'rain' ? 'Brought in from the rain' : 'Made room for ' + e.label}, {shortDay(e.date)}</span>
           <button type="button" disabled={!!busy} style={btn()} onClick={() => void go({ action: 'undo', id: e.id }, e.id, () => 'Everybody is back at their old table.')}>{busy === e.id ? 'One moment…' : 'Undo'}</button></div>))}</div>}

@@ -11,6 +11,9 @@ import { toMin } from '@/lib/booking/availability'
 import { bookAfter, look, makeRoom, recentMoves, STAFF_MINUTES, undoMoves, type Looked } from '@/lib/bookings/make-room'
 import { loadWait, offer } from '@/lib/bookings/waitlist'
 import { inOrder, type Waiter } from '@/lib/bookings/waitlist-rules'
+import { partyWords } from '@/lib/bookings/open-times'
+import { changeMoves, loadMoves } from '@/lib/bookings/table-moves'
+import { resolveMembership } from '@/lib/access/membership'
 import type { RoomWant } from '@/lib/bookings/make-room-rules'
 import { toAESTWallClock } from '@/lib/date-au'
 
@@ -19,6 +22,7 @@ const Query = z.object({ date: day.optional(), time: time.optional(), party: z.s
 const Body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('waiter'), id: z.string().uuid(), key: z.string().max(600) }),
   z.object({ action: z.literal('book'), date: day, time, party, key: z.string().max(600), name: z.string().trim().min(1).max(80), phone: z.string().max(30).nullish() }),
+  z.object({ action: z.literal('auto'), on: z.boolean() }),
   z.object({ action: z.literal('undo'), id: z.string().uuid() }),
 ])
 /** What somebody on the waitlist needs: a booking their own time, a party at the door a table now. */
@@ -41,19 +45,24 @@ async function _GET(req: Request, _c: unknown, { businessId: bid }: BusinessCont
     const { date: d, want } = await wantOf(bid, w, now), r = await look(bid, d, want, now)
     if (r.state === 'moves') people.push({ id: w.id, ...r })
   }
-  return NextResponse.json({ people, recent: await recentMoves(bid) })
+  return NextResponse.json({ people, recent: await recentMoves(bid), auto: (await loadMoves(bid)).auto })
 }
-async function _POST(req: Request, _c: unknown, { businessId: bid }: BusinessContext) {
+async function _POST(req: Request, _c: unknown, { businessId: bid, userId }: BusinessContext) {
   const parsed = await validateBody(req, Body); if ('error' in parsed) return parsed.error
   const b = parsed.data, no = (error: string, status = 409) => NextResponse.json({ error }, { status })
+  if (b.action === 'auto') {
+    // Guests moved without anybody pressing: the owner's choice.
+    if (!(await resolveMembership(userId, bid))?.is_owner) return no('Only the owner can change this.', 403)
+    await changeMoves(bid, d => ({ doc: { ...d, auto: b.on } })); return NextResponse.json({ ok: true })
+  }
   if (b.action === 'undo') { const r = await undoMoves(bid, b.id); return r.ok ? NextResponse.json({ ok: true }) : no(r.error) }
   if (b.action === 'book') {
     const phone = b.phone?.trim() ? toE164AU(b.phone) : null; if (b.phone?.trim() && !phone) return no('That phone number does not look right.', 400)
-    const r = await makeRoom(bid, b.date, { party: b.party, start: toMin(b.time)!, duration: STAFF_MINUTES }, b.key, b.name); if (!r.ok) return no(r.error)
+    const r = await makeRoom(bid, b.date, { party: b.party, start: toMin(b.time)!, duration: STAFF_MINUTES }, b.key, partyWords(b.party)); if (!r.ok) return no(r.error)
     const made = await bookAfter(bid, r.id, { date: b.date, time: b.time, party: b.party, name: b.name, phone }); return made.ok ? NextResponse.json({ ok: true, move_id: r.id, table: r.plan.table.name, booking_id: made.booking_id }) : no(made.error)
   }
   const w = (await loadWait(bid)).list.find(x => x.id === b.id && x.state === 'waiting'); if (!w) return no('They are no longer waiting.', 404)
-  const { date, want } = await wantOf(bid, w, new Date()), r = await makeRoom(bid, date, want, b.key, w.name); if (!r.ok) return no(r.error)
+  const { date, want } = await wantOf(bid, w, new Date()), r = await makeRoom(bid, date, want, b.key, partyWords(w.party)); if (!r.ok) return no(r.error)
   // The waitlist's own offer: it holds the table, and texts them only if they agreed to be texted.
   const o = await offer(bid, w.id, true)
   if (o.ok) return NextResponse.json({ ok: true, move_id: r.id, table: r.plan.table.name, texted: o.texted })

@@ -9,6 +9,7 @@ import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getActingStaff } from '@/lib/inventory/staff-session'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { listRecipes, depleteForPrep, proposeMarkdowns, logTemp, tempStatus } from '@/lib/inventory/fresh'
+import { markDown } from '@/lib/inventory/markdown-learning'
 import { z } from 'zod'
 import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
 
@@ -17,7 +18,7 @@ import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
 // checked to be lists. The handler keeps its own 400 messages.
 const FreshBody = z.object({
   action: z.string().nullish(), recipe_id: zId.nullish(), batches: zNumeric.nullish(), outlet_id: zId.nullish(),
-  location: z.string().nullish(), reading_c: zNumeric.nullish(), threshold_c: zNumeric.nullish(),
+  location: z.string().nullish(), reading_c: zNumeric.nullish(), threshold_c: zNumeric.nullish(), product_id: zId.nullish(), pct: zNumeric.nullish(),
 }).passthrough()
 
 // INV-7 — fresh/production endpoint (staff-scoped). GET: recipes / markdowns / temp status (or all). POST: prep
@@ -67,6 +68,12 @@ async function _POST(req: Request, { params }: Params) {
     if (!body.location || body.reading_c == null) return NextResponse.json({ error: 'location and reading_c required' }, { status: 400 })
     const res = await logTemp(supabaseAdmin, bid, outletId, body.location, Number(body.reading_c), body.threshold_c != null ? Number(body.threshold_c) : null, acting.staff_id, acting.staff_name)
     return NextResponse.json(res)
+  }
+  // BEAT-THEM-2 — staff put the markdown on. No price is changed here.
+  if (body.action === 'marked_down') {
+    const { product_id, pct } = bodyParse.data as { product_id?: string | null; pct?: number | string | null }
+    if (!product_id || !(Number(pct) > 0 && Number(pct) <= 100)) return NextResponse.json({ error: 'product_id and pct required' }, { status: 400 })
+    await markDown(bid, product_id, Number(pct)); return NextResponse.json({ ok: true })
   }
   return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
 }

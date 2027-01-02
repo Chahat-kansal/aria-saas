@@ -31,3 +31,20 @@ Screens rendered at 375 px in Chrome with sample data: no errors, no overflow.
 - `cron/industry-benchmarks` already pools weekly sales figures across customers **without asking them** (shown from 5 businesses; the table holds 0 rows today). Not touched. Founder decision: put it behind the same yes?
 - Open-Meteo's page lists commercial use under a paid key. Aria already used the free address in several places. The rain plan uses a paid key when `OPEN_METEO_API_KEY` is set; the older callers do not.
 - The peer comparison names "shops in your group" by kind only, not by size.
+
+# BEAT-THEM-2 (2 to 3 Jan 2027, same branch)
+
+The founder asked whether the four beat their direct rivals. They did not all. Three were upgraded. Still not merged, not live, no DDL, no AI calls (+$0.0000/business/day).
+
+| upgrade | rival it answers | what is new |
+|---|---|---|
+| Table shuffle by itself | SevenRooms, OpenTable | Owner's choice, default "Ask me". On "by itself" the booking page, website chat and phone offer a time that looks full when up to 3 others can move, and move them as the booking is taken. Put back if the booking fails. Only where Aria picks the table. Nobody within an hour of their time. |
+| Markdown by the minute | Wasteless | For items that go tonight: leave it, start small, keep, go lower, or stop, from what usually sells between now and closing on this weekday, what is left, and the speed since it was marked. Staff press "I marked it down"; a markdown rung at the till counts too. |
+| Rain plan: orders and roster | nobody found doing both | Changes a DRAFT order line by the rainy day's own difference only. One shift on a DRAFT roster may end 1 or 2 hours sooner (two others stay, still three hours long, rainy hours at least 20% down over 5 or more wet days). Published roster: a message to ask instead. Owner only. Each has Undo. |
+
+Fixed from BEAT-THEM-1: the move log kept a guest's name as its label, outside the reach of a privacy deletion. It now keeps "a party of 6".
+
+Gates: tsc 0 · build 0 (`BENCH_BUILD=1`, types and lint apart) · canon rail pass · vitest by the pre-push hook. Mutations red: guests not put back; pace ignored; two-stay-on ignored.
+
+Not done: joining two tables for one party (a booking holds one table: DDL) · Canopy and phone screens · the order changes read `pos_purchase_order_items` only, so a draft built on the order page (`pos_purchase_order_lines`) is not in them · weather and local events in the markdown · three hours as the shortest shift is our own guard, not award advice.
+Not checked: signed-in browser, real forecast, `check:live`, a real shop's figures. The live data has 1 discounted sale line, so markdown timing has almost nothing to learn from yet.

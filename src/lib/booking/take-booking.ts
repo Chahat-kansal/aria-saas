@@ -7,7 +7,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { sendConfirmationEmail } from '@/lib/booking/guest-email'
 import { askFor, depositFor, type Asked } from '@/lib/bookings/deposit-pay'
 import { endHolds } from '@/lib/bookings/deposit-store'
-import { dayAvailability } from '@/lib/booking/availability'
+import { openTimes, roomFor } from '@/lib/bookings/open-times'
+import { undoMoves } from '@/lib/bookings/make-room'
 import { addExtraToBooking } from '@/lib/booking/booking-extra-store'
 import { rememberPlaced } from '@/lib/bookings/table-moves'
 
@@ -38,13 +39,18 @@ export async function takeBooking(w: Wanted, source: 'public_form' | 'website' |
   if (!w.booking_time) return no('Please choose a time.', 400)
   const time = String(w.booking_time).slice(0, 5)
   await endHolds(w.business_id)
-  const day = await dayAvailability({ businessId: w.business_id, date: String(w.booking_date), serviceId: (w.service_id as string) || null, partySize: party })
+  const day = await openTimes({ businessId: w.business_id, date: String(w.booking_date), serviceId: (w.service_id as string) || null, partySize: party })
   if (!day.ok) return no(day.error, day.status)
   if (!day.open) return no('The venue is not taking bookings on that day. Please choose another date.', 409)
   if (!day.times.some(t => t.time === time && t.available)) return no('That time is not available. Please choose another one.', 409)
   // MS-BOOK (M198) — the guest must have read and agreed to this very amount. A page opened before the owner changed it is told, and shown the new one.
   const deposit = await depositFor(w.business_id, party, (biz as { name: string }).name)
   if (deposit && Math.round(Number(w.deposit_cents)) !== deposit.cents) return no('This booking needs a deposit. Please read the terms below, then confirm again. If you do not see them, reload the page.', 409, deposit)
+
+  // BEAT-THEM-2 — a time that is open only because others can move: they move now, after everything else about the booking is right.
+  const room = day.hasTables && day.mode === 'auto' && !w.table_id && !w.seating_area ? await roomFor(w.business_id, String(w.booking_date), time, party, day.duration).catch((e: Error) => { console.error('[take-booking] no room made:', e.message); return { ok: false as const } }) : null
+  const moved = room?.ok ? room.move_id : null
+  const back = async () => { if (moved) await undoMoves(w.business_id, moved).then(r => { if (!r.ok) console.error('[take-booking] moved guests not put back:', moved, r.error) }, (e: Error) => console.error('[take-booking] moved guests not put back:', moved, e.message)) }
 
   // FLOOR-1 — atomic table assignment + insert in one Postgres function (same discipline as the
   // sale-path atomics: row-locks candidate tables FOR UPDATE SKIP LOCKED so two concurrent
@@ -65,7 +71,8 @@ export async function takeBooking(w: Wanted, source: 'public_form' | 'website' |
     p_table_id: w.table_id || null,
     p_seating_area: w.seating_area || null,
   } as never)
-  if (rpcError) return no(rpcError.message, 500)
+  if (rpcError) { await back(); return no(rpcError.message, 500) }
+  if (!rpcData) await back()
   if (!rpcData) return no('That time was just taken — please choose another slot.', 409)
   const data = rpcData as unknown as Record<string, unknown>
 

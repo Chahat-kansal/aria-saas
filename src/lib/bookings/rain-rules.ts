@@ -25,6 +25,40 @@ export function planRain(tables: Array<RoomTable & { outdoors: boolean }>, booki
   }
   return { moves, stay, outside: wetOnes.length }
 }
+/** The same question for the rainy hours only: takings between two hours, wet days beside dry ones of the same weekday. */
+export const hoursOnly = (days: Array<{ date: string; by_hour: Record<number, number> }>, from: number, to: number) => days.map(d => ({ date: d.date, revenue: Object.entries(d.by_hour).reduce((n, [h, v]) => n + (Number(h) * 60 < to && (Number(h) + 1) * 60 > from ? v : 0), 0) }))
+
+// ── the next order ───────────────────────────────────────────────────────────────────────────────
+export interface OrderLine { id: string; order_id: string; order: string; product_id: string; name: string; qty: number }
+export interface OrderChange { line_id: string; order_id: string; order: string; name: string; from: number; to: number; wet: number; dry: number; wet_days: number }
+/** What sells on a wet day of this weekday against a dry one, in units. A day the shop traded and sold none counts as none. Null = too few wet days. */
+export function wetUnits(date: string, traded: string[], sold: Record<string, number>, rain: Record<string, number | null | undefined>): { wet: number; dry: number; wet_days: number } | null {
+  const dow = (d: string) => new Date(d + 'T12:00:00Z').getUTCDay(), known = traded.filter(d => typeof rain[d] === 'number'), dry = known.filter(d => rain[d]! <= WET_DAY_MM), wet = known.filter(d => rain[d]! > WET_DAY_MM)
+  const dryOf = (k: number) => dry.filter(d => dow(d) === k).map(d => sold[d] ?? 0), pairs = wet.map(d => ({ n: sold[d] ?? 0, usual: dryOf(dow(d)) })).filter(p => p.usual.length >= 2 && middle(p.usual) > 0), usual = dryOf(dow(date))
+  if (pairs.length < MIN_WET_DAYS || usual.length < 2) return null
+  const share = middle(pairs.map(p => p.n / middle(p.usual))), d = middle(usual); return { dry: Math.round(d), wet: Math.round(d * share), wet_days: pairs.length }
+}
+/** Only the rainy day's own difference comes off or goes on: the rest of an order is for other days. */
+export function orderChanges(lines: OrderLine[], units: Map<string, ReturnType<typeof wetUnits>>): OrderChange[] {
+  return lines.flatMap(l => { const u = units.get(l.product_id); if (!u) return []; const by = u.wet - u.dry, to = Math.max(0, l.qty + by); return Math.abs(by) < 2 || Math.abs(by) < u.dry * 0.15 || to === l.qty ? [] : [{ line_id: l.id, order_id: l.order_id, order: l.order, name: l.name, from: l.qty, to, ...u }] })
+}
+
+// ── the roster ───────────────────────────────────────────────────────────────────────────────────
+export interface RosterShift { id: string; staff_member_id: string; name: string; start: string; end: string; locked: boolean; absent: boolean }
+export interface ShiftChange { shift_id: string; name: string; from: string; to: string; hours: number }
+export const QUIET = -20, LEAST_ON = 2, LEAST_SHIFT = 180
+const min = (iso: string, day: string) => (iso.slice(0, 10) > day ? 1440 : 0) + Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16))
+/** One shift that could end up to two hours sooner: it ends while it rains, two others stay on, and it is still three hours long. `pct` is for the rainy hours. */
+export function shorterShift(day: string, shifts: RosterShift[], from: number, to: number, pct: number | null): ShiftChange | null {
+  if (pct === null || pct > QUIET) return null
+  const on = shifts.filter(s => !s.absent).map(s => ({ ...s, a: min(s.start, day), z: min(s.end, day) })), rain = to - from
+  for (const s of [...on].filter(x => !x.locked && x.z > from && x.z <= to + 60).sort((a, b) => b.a - a.a || a.id.localeCompare(b.id))) for (const cut of [120, 60]) {
+    const z = s.z - cut; if (cut > rain || z < from || z - s.a < LEAST_SHIFT) continue
+    let ok = true; for (let m = z; m < s.z; m += 15) if (new Set(on.filter(o => o.staff_member_id !== s.staff_member_id && o.a <= m && o.z > m).map(o => o.staff_member_id)).size < LEAST_ON) { ok = false; break }
+    if (ok) { const e = z % 1440, d = z >= 1440 ? s.end.slice(0, 10) : day; return { shift_id: s.id, name: s.name, from: s.end, to: `${d}T${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}:00`, hours: cut / 60 } }
+  }
+  return null
+}
 export const rainKey = (m: Array<Pick<Move, 'booking_id' | 'from' | 'to'>>) => m.map(x => `${x.booking_id}:${x.from}>${x.to}`).join('|')
 
 export interface WetTrade { /** Takings on wet days against dry ones of the same weekday. Null = too few to say. */ pct: number | null; wet_days: number }

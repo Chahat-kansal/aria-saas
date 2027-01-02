@@ -5,11 +5,13 @@ import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { addDaysYmd, businessToday, toAESTEnd, toAESTStart, wallClockReader } from '@/lib/date-au'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
+import { nextStep, type Mark, type Step } from './markdown-steps'
+import { daySpan } from '@/lib/trading-hours'
 import { markdownDays, normaliseLearning, type LastNight, type LearningDoc, type MarkdownDay, type SoldLine } from './markdown-learning-rules'
 
 export const LOOK_BACK = 90
 export const loadLearning = async (bid: string): Promise<LearningDoc> => normaliseLearning((await loadDoc(bid, 'markdown_learning')).config)
-export const saveFloor = (bid: string, floor_pct: number | null) => mutateDoc<LearningDoc>(bid, 'markdown_learning', normaliseLearning, () => ({ doc: { floor_pct } }))
+export const saveFloor = (bid: string, floor_pct: number | null) => mutateDoc<LearningDoc>(bid, 'markdown_learning', normaliseLearning, d => ({ doc: { ...d, floor_pct } }))
 
 export interface Rule { discount_pct: number; trigger_time: string | null; category_id: string | null }
 const minuteOf = (t: string | null) => { const [h, m] = String(t ?? '').split(':').map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : 0 }
@@ -44,4 +46,40 @@ export async function lastNight(bid: string, now = new Date()): Promise<{ date: 
     let taken = 0, n = 0; for (const l of mine) { taken += Number(l.line_total) || 0; n += Number(l.quantity) || 0 }
     return { product_id: d.product_id, name: p?.name ?? 'Item', pct: d.pct, sold: d.sold, wasted: d.wasted, taken: Math.round(taken * 100) / 100, kept: cost === null ? null : Math.round((taken / (p?.gst_exempt ? 1 : 1.1) - cost * (n + d.wasted)) * 100) / 100 }
   }) }
+}
+
+/** Staff put a markdown on. Kept for today only, so Aria can see what it does. */
+export async function markDown(bid: string, product_id: string, pct: number, now = new Date()): Promise<void> {
+  const tz = await resolveBusinessTimezone(bid), w = wallClockReader(tz)(now.toISOString()), date = businessToday(tz, now), m: Mark = { product_id, date, pct, minute: w.getUTCHours() * 60 + w.getUTCMinutes() }
+  await mutateDoc<LearningDoc>(bid, 'markdown_learning', normaliseLearning, d => ({ doc: { ...d, marks: [...d.marks.filter(x => x.date === date && x.product_id !== product_id), m].slice(-300) } }))
+}
+const WEEKS = 8
+export interface ForStep { product_id: string; left: number; most: number; rule: string | null }
+/** For items that go tonight: what to do with each of them at this minute. Throws when a read fails; an item without enough to go on is left out. */
+export async function stepsNow(bid: string, items: ForStep[], marks: Mark[], tz: string, now = new Date()): Promise<Map<string, Step>> {
+  const out = new Map<string, Step>(), ids = [...new Set(items.map(i => i.product_id))]; if (!ids.length) return out
+  const wall = wallClockReader(tz), w = wall(now.toISOString()), today = businessToday(tz, now), minute = w.getUTCHours() * 60 + w.getUTCMinutes(), dow = new Date(today + 'T12:00:00Z').getUTCDay(), past = Array.from({ length: WEEKS }, (_, i) => addDaysYmd(today, -7 * (i + 1)))
+  const from = toAESTStart(past[WEEKS - 1], tz)
+  const [hours, traded, lines, stock] = await Promise.all([
+    supabaseAdmin.from('business_hours').select('open_time, close_time, is_closed').eq('business_id', bid).eq('day_of_week', dow).limit(1).maybeSingle(),
+    // The days the shop was open at all: a day this item sold none of still counts as none.
+    Promise.all(past.map(async d => { const r = await supabaseAdmin.from('pos_sales').select('id').eq('business_id', bid).eq('status', 'completed').gte('created_at', toAESTStart(d, tz)).lte('created_at', toAESTEnd(d, tz)).limit(1).maybeSingle(); if (r.error) throw new Error('steps read failed: ' + r.error.message); return r.data ? d : null })),
+    readAllFor<{ product_id: string; quantity: number | null; discount_percent: number | null; pos_sales: { created_at: string } | Array<{ created_at: string }> }>(ids, (some, x, y) => supabaseAdmin.from('pos_sale_items').select('product_id, quantity, discount_percent, pos_sales!inner(business_id, status, created_at)').eq('pos_sales.business_id', bid).eq('pos_sales.status', 'completed').gte('pos_sales.created_at', from).in('product_id', some).order('id').range(x, y)),
+    allRowsFor(ids, some => supabaseAdmin.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', bid).in('product_id', some).order('id')),
+  ])
+  if (hours.error ?? stock.error) throw new Error('steps read failed: ' + (hours.error ?? stock.error)!.message)
+  const span = hours.data && !(hours.data as { is_closed: boolean | null }).is_closed ? daySpan(hours.data as { open_time: string | null; close_time: string | null; is_closed: boolean }) : null, shelf = new Map<string, number>()
+  for (const s of (stock.data ?? []) as Array<{ product_id: string; items_on_hand: number | null }>) shelf.set(s.product_id, (shelf.get(s.product_id) ?? 0) + (Number(s.items_on_hand) || 0))
+  const sold = lines.map(l => { const t = wall((Array.isArray(l.pos_sales) ? l.pos_sales[0] : l.pos_sales).created_at); return { id: l.product_id, n: Number(l.quantity) || 0, off: Number(l.discount_percent) || 0, date: t.toISOString().slice(0, 10), minute: t.getUTCHours() * 60 + t.getUTCMinutes() } }).filter(l => l.n > 0)
+  for (const i of items) {
+    const mine = sold.filter(l => l.id === i.product_id), first = mine.reduce((a, l) => (l.date < a ? l.date : a), today), days = past.filter(d => d >= first && traded.includes(d)), usual = days.length ? mine.filter(l => days.includes(l.date) && l.minute >= minute && l.off <= 0).reduce((n, l) => n + l.n, 0) / days.length : null
+    // A markdown rung up at the till counts as on, even when nobody pressed the button.
+    const rung = mine.filter(l => l.date === today && l.off > 0).sort((a, b) => a.minute - b.minute), said = marks.find(m => m.product_id === i.product_id && m.date === today) ?? null
+    const mark: Mark | null = said ?? (rung.length ? { product_id: i.product_id, date: today, pct: Math.round(Math.max(...rung.map(r => r.off))), minute: rung[0].minute } : null), on = shelf.get(i.product_id)
+    // The dated batch says what goes off tonight; the shelf count catches sales that were not taken off the batch.
+    const left = on !== undefined && on > 0 ? Math.min(i.left, on) : i.left, [h, m] = String(i.rule ?? '').split(':').map(Number)
+    const s = nextStep({ minute, close: span ? span.close : null, left, usual, usualDays: days.length, mark, since: mark ? mine.filter(l => l.date === today && l.minute >= mark.minute).reduce((n, l) => n + l.n, 0) : 0, most: i.most, rule: Number.isFinite(h) ? h * 60 + (m || 0) : 0 })
+    if (s) out.set(i.product_id, s)
+  }
+  return out
 }

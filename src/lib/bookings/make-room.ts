@@ -55,8 +55,9 @@ export const shown = (f: Floor, p: RoomPlan): RoomAnswer => {
 }
 export type Looked = { state: 'free' | 'none' | 'no_tables' | 'past' } | { state: 'moves'; plan: RoomAnswer; floor: Floor }
 /** Is there room as it stands, could there be, or neither? */
-export async function look(bid: string, date: string, want: RoomWant, now = new Date()): Promise<Looked> {
-  const f = await loadFloor(bid, date, now); if (!f) return { state: 'no_tables' }
+export async function look(bid: string, date: string, want: RoomWant, now = new Date(), view: (f: Floor, date: string) => Floor = f => f): Promise<Looked> {
+  const raw = await loadFloor(bid, date, now); if (!raw) return { state: 'no_tables' }
+  const f = view(raw, date)
   if (date < f.today || (date === f.today && want.start < f.minute - 5)) return { state: 'past' }
   const p = planRoom(want, f.tables, f.bookings, f.buffer)
   return !p ? { state: 'none' } : !p.moves.length ? { state: 'free' } : { state: 'moves', plan: shown(f, p), floor: f }
@@ -88,8 +89,8 @@ export async function carryOut(bid: string, date: string, steps: Step[], entry: 
 }
 
 /** Moves them, if the plan is still the one they saw. */
-export async function makeRoom(bid: string, date: string, want: RoomWant, key: string, label: string, now = new Date()): Promise<{ ok: true; id: string; plan: RoomAnswer } | { ok: false; error: string }> {
-  const r = await look(bid, date, want, now)
+export async function makeRoom(bid: string, date: string, want: RoomWant, key: string, label: string, now = new Date(), view?: (f: Floor, date: string) => Floor): Promise<{ ok: true; id: string; plan: RoomAnswer } | { ok: false; error: string }> {
+  const r = await look(bid, date, want, now, view)
   if (r.state !== 'moves' || r.plan.key !== key) return { ok: false, error: r.state === 'free' ? 'A table is free now, so nobody needs to move.' : 'The bookings changed just now, so nothing was moved. Look again.' }
   const d = await carryOut(bid, date, r.plan.moves, { why: 'room', label }, now)
   return d.ok ? { ...d, plan: r.plan } : d

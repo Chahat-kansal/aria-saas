@@ -9,7 +9,8 @@ import { fractionsOn, STOCK_ITEM_COLUMNS } from '@/lib/inventory/recipe-stock'
 import { lineUnitCost } from '@/lib/inventory/recipe-cost'
 import { toStockUnits, type StockItem } from '@/lib/inventory/recipe-units'
 import { resolveCostBatch, resolveCostFor } from '@/lib/inventory/resolve-cost'
-import { loadLearning, LOOK_BACK, readHistory, type Rule } from '@/lib/inventory/markdown-learning'
+import { loadLearning, LOOK_BACK, stepsNow, readHistory, type Rule } from '@/lib/inventory/markdown-learning'
+import type { Step } from '@/lib/inventory/markdown-steps'
 import { suggestDiscount, type Basis } from '@/lib/inventory/markdown-learning-rules'
 
 // INV-7 — fresh / production. The "sale is the sensor": selling (or prepping) a recipe-linked made-item depletes
@@ -131,7 +132,7 @@ export async function listRecipes(sb: SupabaseClient, businessId: string): Promi
 }
 
 // ── markdown (PROPOSE only) ───────────────────────────────────────────────────────────────────────────────
-export interface MarkdownProposal { product_id: string; name: string; batch_ref: string | null; expiry_date: string; days_left: number; current_price: number; discount_pct: number; marked_price: number; rule_name: string; /** BEAT-THEM-1 — where the percent comes from, in words. */ basis: Basis; why: string; rule_pct: number }
+export interface MarkdownProposal { product_id: string; name: string; batch_ref: string | null; expiry_date: string; days_left: number; current_price: number; discount_pct: number; marked_price: number; rule_name: string; /** BEAT-THEM-1 — where the percent comes from, in words. */ basis: Basis; why: string; rule_pct: number; /** BEAT-THEM-2 — what to do at this minute with an item that goes tonight. Null = no timing known, so discount_pct is for the rule's own time. */ step: Step | null }
 /** Expiring batches (≤ tomorrow) × an active markdown rule (category/day/time) → a grounded proposal. Never
  *  auto-applies; staff applies through the existing pricing flow. No rule match → not proposed (no fabrication). */
 export async function proposeMarkdowns(sb: SupabaseClient, businessId: string, outletIdIn: string | null): Promise<{ proposals: MarkdownProposal[]; rules: number; expiring: number }> {
@@ -157,9 +158,9 @@ export async function proposeMarkdowns(sb: SupabaseClient, businessId: string, o
   const proposals: MarkdownProposal[] = []
   // BEAT-THEM-1 — what earlier markdowns did. When it cannot be read, the shop's own rule stands and says so.
   const learned = await (async () => {
-    const { floor_pct } = await loadLearning(businessId); if (floor_pct === null) return { floor_pct, history: null, costs: null }
+    const { floor_pct, marks } = await loadLearning(businessId); if (floor_pct === null) return { floor_pct, marks, history: null, costs: null }
     const [history, costs] = await Promise.all([readHistory(businessId, activeRules as unknown as Rule[], pids, addDaysYmd(todayKey, -LOOK_BACK), addDaysYmd(todayKey, -1), tz), resolveCostBatch(sb, businessId, outletId, pids)])
-    return { floor_pct, history, costs }
+    return { floor_pct, marks, history, costs }
   })().catch((e: Error) => { console.error('[fresh] markdown history not read:', e.message); return null })
   for (const b of batches ?? []) {
     const p = pmap.get(b.product_id as string); if (!p) continue
@@ -172,7 +173,12 @@ export async function proposeMarkdowns(sb: SupabaseClient, businessId: string, o
     const pct = best.pct
     const expiry = b.expiry_date as string
     const daysLeft = Math.round((new Date(`${expiry}T00:00:00+10:00`).getTime() - new Date(`${todayKey}T00:00:00+10:00`).getTime()) / 86400_000)
-    proposals.push({ product_id: p.id as string, name: (p.name as string) ?? 'Item', batch_ref: (b.batch_ref as string | null) ?? null, expiry_date: expiry, days_left: daysLeft, current_price: round2(price), discount_pct: pct, marked_price: round2(price * (1 - pct / 100)), rule_name: (rule.name as string) ?? 'EOD markdown', basis: best.basis, why: best.why, rule_pct: rulePct })
+    proposals.push({ product_id: p.id as string, name: (p.name as string) ?? 'Item', batch_ref: (b.batch_ref as string | null) ?? null, expiry_date: expiry, days_left: daysLeft, current_price: round2(price), discount_pct: pct, marked_price: round2(price * (1 - pct / 100)), rule_name: (rule.name as string) ?? 'EOD markdown', basis: best.basis, why: best.why, rule_pct: rulePct, step: null })
+  }
+  if (learned && learned.floor_pct !== null) {
+    const tonight = proposals.filter(x => x.days_left <= 0 && x.discount_pct > 0), left = new Map<string, number>(); for (const b of batches ?? []) if (String(b.expiry_date) <= todayKey) left.set(b.product_id as string, (left.get(b.product_id as string) ?? 0) + (Number(b.quantity_remaining) || 0))
+    const steps = await stepsNow(businessId, tonight.map(x => ({ product_id: x.product_id, left: left.get(x.product_id) ?? 0, most: x.discount_pct, rule: (activeRules.find(r => r.category_id && r.category_id === pmap.get(x.product_id)?.category_id) ?? activeRules.find(r => !r.category_id))?.trigger_time as string | null ?? null })), learned.marks, tz).catch((e: Error) => { console.error('[fresh] no timing:', e.message); return new Map<string, Step>() })
+    for (const x of tonight) { const s = steps.get(x.product_id); if (s) Object.assign(x, { step: s, discount_pct: s.pct, marked_price: round2(x.current_price * (1 - s.pct / 100)) }) }
   }
   return { proposals, rules: activeRules.length, expiring: (batches ?? []).length }
 }

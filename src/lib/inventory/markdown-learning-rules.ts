@@ -1,7 +1,8 @@
 /** BEAT-THEM-1 — the smallest discount that has really cleared an item before, and never one that goes under the owner's lowest margin. Pure, no AI: every figure is counted. */
+import type { Mark } from './markdown-steps'
 export interface MarkdownDay { product_id: string; date: string; /** Percent off, to the nearest 5. */ pct: number; sold: number; wasted: number }
-export interface LearningDoc { /** The least share of the price (without GST) that must be left after the cost. null = the owner has not chosen, so nothing is learned. */ floor_pct: number | null }
-export const normaliseLearning = (raw: unknown): LearningDoc => { const f = (raw as LearningDoc | null)?.floor_pct; return { floor_pct: typeof f === 'number' && Number.isFinite(f) && f >= 0 && f <= 90 ? f : null } }
+export interface LearningDoc { /** The least share of the price (without GST) that must be left after the cost. null = the owner has not chosen, so nothing is learned. */ floor_pct: number | null; /** What staff say they have marked down today. */ marks: Mark[] }
+export const normaliseLearning = (raw: unknown): LearningDoc => { const f = (raw as LearningDoc | null)?.floor_pct, m = (raw as LearningDoc | null)?.marks; return { marks: Array.isArray(m) ? m.filter(x => x && typeof x.product_id === 'string' && typeof x.date === 'string' && Number(x.pct) > 0 && Number.isFinite(x.minute)) : [], floor_pct: typeof f === 'number' && Number.isFinite(f) && f >= 0 && f <= 90 ? f : null } }
 /** A discount counts once it was tried on this many days, and if nothing was thrown out on this share of them. */
 export const MIN_TRIES = 3, CLEARS = 0.8
 /** A shop that seldom records waste looks like one where everything sells. */

@@ -8,7 +8,7 @@ vi.mock('@/lib/inventory/outlet-stock', () => ({ resolveOutletId: async () => nu
 vi.mock('@/lib/inventory/resolve-cost', () => ({ resolveCostBatch: async () => new Map([['pie', { cost: 2 }], ['bun', { cost: 1 }]]), resolveCostFor: async () => ({ cost: null }) }))
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { proposeMarkdowns } from './fresh'
-import { lastNight, loadLearning, saveFloor } from './markdown-learning'
+import { lastNight, loadLearning, markDown, saveFloor, stepsNow } from './markdown-learning'
 import { markdownDays, mostOff, suggestDiscount, type MarkdownDay } from './markdown-learning-rules'
 
 const B = '11111111-1111-4111-8111-111111111111'
@@ -33,8 +33,15 @@ describe('from the till and the waste record', () => {
   }) })
   it('until the owner chooses a margin nothing changes; then the pie drops to 20% and the bun does not', async () => {
     const before = (await proposeMarkdowns(supabaseAdmin as never, B, null)).proposals; expect(before.map(p => [p.name, p.discount_pct, p.basis])).toEqual([['Pie', 50, 'rule'], ['Bun', 50, 'rule']])
-    await saveFloor(B, 10); expect(await loadLearning(B)).toEqual({ floor_pct: 10 }); const after = (await proposeMarkdowns(supabaseAdmin as never, B, null)).proposals; expect(after.map(p => [p.name, p.discount_pct, p.marked_price, p.basis])).toEqual([['Pie', 20, 8, 'learned'], ['Bun', 50, 5, 'rule']])
+    await saveFloor(B, 10); expect(await loadLearning(B)).toEqual({ floor_pct: 10, marks: [] }); const after = (await proposeMarkdowns(supabaseAdmin as never, B, null)).proposals; expect(after.map(p => [p.name, p.discount_pct, p.marked_price, p.basis])).toEqual([['Pie', 20, 8, 'learned'], ['Bun', 50, 5, 'rule']])
   })
   it('waste that cannot be read is not read as none', async () => { await saveFloor(B, 10); h.db.fail['pos_waste_log:select'] = 'down'; const p = (await proposeMarkdowns(supabaseAdmin as never, B, null)).proposals; expect(p.map(x => x.discount_pct)).toEqual([50, 50]); expect(p[0].why).toContain('could not be read') })
+  it('this minute: the same weekday decides, a day it sold none of counts, and what staff marked is watched', async () => {
+    const TZ = 'Australia/Melbourne', NOW = new Date('2027-01-08T03:00:00Z') /* Friday 2 pm */, at = (d: string, h: string) => `${d}T${h}:00Z`, line = (d: string, h: string, q: number, off = 0) => ({ product_id: 'pie', product_name: 'Pie', quantity: q, unit_price: 10, discount_percent: off, line_total: 0, pos_sales: { business_id: B, status: 'completed', created_at: at(d, h) } })
+    h.db.tables.business_hours = [{ business_id: B, day_of_week: 5, open_time: '08:00', close_time: '18:00', is_closed: false }]; h.db.tables.pos_outlet_inventory = [{ business_id: B, product_id: 'pie', outlet_id: 'o', items_on_hand: 9 }]
+    h.db.tables.pos_sales = ['2027-01-01', '2026-12-25', '2026-12-18', '2026-12-11'].map(d => ({ business_id: B, status: 'completed', created_at: at(d, '04:00'), total_amount: 1 })); h.db.tables.pos_sale_items = [line('2027-01-01', '04:00', 4), line('2027-01-01', '00:00', 9), line('2026-12-25', '05:00', 4), line('2026-12-11', '04:00', 4)]
+    const ask = async (now: Date) => (await stepsNow(B, [{ product_id: 'pie', left: 12, most: 50, rule: '16:00' }], (await loadLearning(B)).marks, TZ, now)).get('pie'); expect(await ask(NOW)).toMatchObject({ do: 'start', pct: 15, why: expect.stringContaining('About 3 usually sell between now and 6:00 pm, and 9 are left') })
+    await markDown(B, 'pie', 15, NOW); h.db.tables.pos_sale_items.push(line('2027-01-08', '03:30', 1, 15)); expect(await ask(new Date('2027-01-08T03:20:00Z'))).toMatchObject({ do: 'keep' }); expect(await ask(new Date('2027-01-08T04:00:00Z'))).toMatchObject({ do: 'deepen', pct: 35 })
+  })
   it('last night: sold, taken and what was left', async () => expect((await lastNight(B)).items).toEqual([{ product_id: 'pie', name: 'Pie', pct: 20, sold: 2, wasted: 0, taken: 16, kept: 10.55 }]))
 })

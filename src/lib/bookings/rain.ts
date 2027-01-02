@@ -8,7 +8,8 @@ import { geocodeAddress } from '@/lib/aria/signals/geocode'
 import { getRevenueByDay } from '@/lib/aria/revenue-snapshot'
 import { addDaysYmd, businessToday } from '@/lib/date-au'
 import { carryOut, loadFloor, type Floor, type ShownMove } from './make-room'
-import { planRain, rainKey, wetHours, wetTrade, type WetHour, type WetTrade } from './rain-rules'
+import { changeOrder, changeShift, orderPlan, shiftPlan, type ShiftPlan } from './rain-changes'
+import { hoursOnly, planRain, rainKey, wetHours, wetTrade, type OrderChange, type WetHour, type WetTrade } from './rain-rules'
 import { clock } from './waitlist-rules'
 
 export interface Forecast { hours: Record<string, WetHour[]>; rain: Record<string, number | null> }
@@ -48,6 +49,8 @@ export interface RainDay {
   date: string; from: number; to: number; mm: number; chance: number; outside: number; key: string; moves: ShownMove[]; floor: Floor | null
   stay: Array<{ id: string; name: string; party: number; time: string; table: string; why: 'chose' | 'no_room'; message: string }>
   rostered: { people: number; hours: number } | null; deliveries: number
+  /** BEAT-THEM-2 — changes to press one at a time. `quiet` is for these hours only. */
+  orders: OrderChange[]; shift: ShiftPlan | null; quiet: WetTrade | null
 }
 export interface RainAnswer { state: 'ok' | 'no_address' | 'no_forecast'; days: RainDay[]; trade: WetTrade | null }
 const hhmm = (m: number) => clock(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`)
@@ -70,7 +73,7 @@ async function dayPlan(bid: string, date: string, today: string, shop: string, f
     date, from: ahead[0].hour * 60, to: (ahead[ahead.length - 1].hour + 1) * 60, mm: Math.round(ahead.reduce((n, h) => n + h.mm, 0) * 10) / 10, chance: peak.chance, outside: p.outside, key: rainKey(p.moves), floor: p.moves.length ? floor : null,
     moves: p.moves.map(m => ({ ...m, from_name: name.get(m.from) ?? 'Table', to_name: name.get(m.to) ?? 'Table' })),
     stay: p.stay.map(({ booking: b, why }) => ({ id: b.id, name: b.name, party: b.party, time: hhmm(b.start), table: name.get(b.table_id) ?? 'Table', why, message: words(shop, b.name.split(' ')[0], hhmm(b.start), date === today ? 'today' : 'on ' + new Date(date + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', timeZone: 'UTC' })) })),
-    rostered: shifts.error ? null : { people: new Set(on.map(s => s.staff_member_id ?? s.staff_name)).size, hours: Math.round(hours * 10) / 10 }, deliveries: due.error ? 0 : ((due.data ?? []) as Array<{ status: string | null }>).filter(o => !['received', 'cancelled'].includes(o.status ?? '')).length,
+    rostered: shifts.error ? null : { people: new Set(on.map(s => s.staff_member_id ?? s.staff_name)).size, hours: Math.round(hours * 10) / 10 }, deliveries: due.error ? 0 : ((due.data ?? []) as Array<{ status: string | null }>).filter(o => !['received', 'cancelled'].includes(o.status ?? '')).length, orders: [], shift: null, quiet: null,
   }
 }
 
@@ -82,6 +85,12 @@ export async function rainPlan(bid: string, now = new Date()): Promise<RainAnswe
   for (let i = 0; i < DAYS_ON; i++) { const d = await dayPlan(bid, addDaysYmd(today, i), today, place.name, f, now); if (d) days.push(d) }
   if (!days.length) return { state: 'ok', days, trade: null }
   const sold = await getRevenueByDay(bid, addDaysYmd(today, -DAYS_BACK), addDaysYmd(today, -1), place.tz).catch((e: Error) => { console.error('[rain] takings:', e.message); return null })
+  if (sold?.length) for (const d of days) {
+    d.quiet = wetTrade(hoursOnly(sold, d.from, d.to), f.rain)
+    const say = (what: string) => (e: Error) => { console.error(`[rain] ${what}:`, e.message); return null }
+    const [orders, shift] = await Promise.all([orderPlan(bid, d.date, sold.map(s => s.date), f.rain, place.tz).catch(say('order plan')), shiftPlan(bid, d.date, d.from, d.to, d.quiet.pct, place.tz, place.name).catch(say('roster plan'))])
+    d.orders = orders ?? []; d.shift = shift
+  }
   return { state: 'ok', days, trade: sold ? wetTrade(sold, f.rain) : null }
 }
 
@@ -92,3 +101,11 @@ export async function bringIn(bid: string, date: string, key: string, now = new 
   const r = await carryOut(bid, date, d.moves, { why: 'rain', label: '' }, now)
   return r.ok ? { ...r, moved: d.moves.length } : r
 }
+
+/** One change to an order or the roster, if it is still what was on the screen. */
+export async function approveRain(bid: string, date: string, what: { line_id: string; to: number } | { shift_id: string; to: string }, by: { user_id: string | null; name: string }, now = new Date()): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const d = (await rainPlan(bid, now)).days.find(x => x.date === date), gone = { ok: false as const, error: 'The forecast or the plan changed just now, so nothing was done. Look again.' }; if (!d) return gone
+  if ('line_id' in what) { const c = d.orders.find(o => o.line_id === what.line_id && o.to === what.to); return c ? changeOrder(bid, date, c) : gone }
+  return d.shift && d.shift.shift_id === what.shift_id && d.shift.to === what.to ? changeShift(bid, date, d.shift, (await placeOf(bid)).tz, by) : gone
+}
+export const shopZone = async (bid: string) => (await placeOf(bid)).tz

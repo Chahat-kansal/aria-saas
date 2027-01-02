@@ -8,15 +8,16 @@ import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-
 import { resolveMembership } from '@/lib/access/membership'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { proposeMarkdowns } from '@/lib/inventory/fresh'
-import { lastNight, loadLearning, saveFloor } from '@/lib/inventory/markdown-learning'
+import { lastNight, loadLearning, markDown, saveFloor } from '@/lib/inventory/markdown-learning'
 
-const Body = z.object({ floor_pct: z.number().min(0).max(90).nullable() })
+const Body = z.union([z.object({ floor_pct: z.number().min(0).max(90).nullable() }), z.object({ mark: z.string().uuid(), pct: z.number().min(1).max(100) })])
 async function _GET(_req: Request, _c: unknown, { businessId: bid, userId }: BusinessContext) {
   const [doc, today, night, m] = await Promise.all([loadLearning(bid), proposeMarkdowns(supabaseAdmin, bid, null), lastNight(bid), resolveMembership(userId, bid)])
-  return NextResponse.json({ ...doc, proposals: today.proposals, expiring: today.expiring, last_night: night, owner: !!m?.is_owner })
+  return NextResponse.json({ floor_pct: doc.floor_pct, proposals: today.proposals, expiring: today.expiring, last_night: night, owner: !!m?.is_owner })
 }
 async function _POST(req: Request, _c: unknown, { businessId: bid, userId }: BusinessContext) {
   const p = await validateBody(req, Body); if ('error' in p) return p.error
+  if ('mark' in p.data) { await markDown(bid, p.data.mark, p.data.pct); return NextResponse.json({ ok: true }) }
   // How little may be earned on an item is the owner's to say.
   if (!(await resolveMembership(userId, bid))?.is_owner) return NextResponse.json({ error: 'Only the owner can change this.' }, { status: 403 })
   await saveFloor(bid, p.data.floor_pct); return NextResponse.json({ ok: true })

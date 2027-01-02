@@ -10,8 +10,9 @@ import type { LastNight } from '@/lib/inventory/markdown-learning-rules'
 interface Answer { floor_pct: number | null; proposals: MarkdownProposal[]; expiring: number; last_night: { date: string; items: LastNight[] }; owner: boolean }
 const URL_ = '/api/pos/eod-markdown/learning', $ = (n: number) => (n < 0 ? '-$' : '$') + Math.abs(n).toFixed(2)
 export function MarkdownLearning() {
-  const { data, error, reload } = useRead<Answer>(URL_, { what: 'the markdown suggestions' }), [floor, setFloor] = useState(''), [busy, setBusy] = useState(false), [said, setSaid] = useState('')
+  const { data, error, reload } = useRead<Answer>(URL_, { what: 'the markdown suggestions', every: 300_000 }), [floor, setFloor] = useState(''), [busy, setBusy] = useState(false), [said, setSaid] = useState('')
   const kept = data?.floor_pct; useEffect(() => { setFloor(kept == null ? '' : String(kept)) }, [kept])
+  async function mark(m: MarkdownProposal) { setBusy(true); setSaid(''); const r = await saveFetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mark: m.product_id, pct: m.discount_pct }) }); setBusy(false); if (r.ok) { setSaid(`${m.name} is marked at ${m.discount_pct}% off. Aria watches how it sells.`); void reload() } }
   async function save(v: number | null) { setBusy(true); setSaid(''); const r = await saveFetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ floor_pct: v }) }); setBusy(false); if (r.ok) { setSaid(v === null ? 'Aria will use your own rules only.' : 'Saved.'); void reload() } }
   const p = { margin: '6px 0 0', fontSize: 15, lineHeight: 1.5 } as const, quiet = { ...p, fontSize: 14, color: C.muted } as const, h = { fontSize: 15, fontWeight: 700, margin: '18px 0 0' } as const
   if (!data) return <p style={{ ...quiet, marginBottom: 20 }}>{error ?? 'Loading…'}</p>
@@ -29,8 +30,10 @@ export function MarkdownLearning() {
       <h3 style={h}>Today</h3>
       {data.proposals.length ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{data.proposals.map((m, i) => (
         <li key={m.product_id + i} style={{ padding: '10px 0', borderBottom: '1px solid ' + C.line }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 15 }}><b>{m.name}</b><span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{m.discount_pct > 0 ? <><b>{m.discount_pct}% off</b>, {$(m.marked_price)}</> : <b>Leave the price</b>}</span></div>
-          <p style={{ ...quiet, marginTop: 3 }}>{m.why}{m.basis !== 'rule' ? ` Your rule says ${m.rule_pct}%.` : ''}</p></li>))}</ul>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 15 }}><b>{m.name}</b><span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{m.discount_pct > 0 ? <><b>{m.discount_pct}% off</b>, {$(m.marked_price)}</> : <b>{m.step?.do === 'rule' ? 'Wait' : 'Leave the price'}</b>}</span></div>
+          <p style={{ ...quiet, marginTop: 3 }}>{m.step?.why ?? m.why}{m.step ? '' : m.basis !== 'rule' ? ` Your rule says ${m.rule_pct}%.` : ''}</p>
+          {m.step && m.step.do !== 'rule' && m.discount_pct > 0 && m.basis !== 'rule' && <p style={{ ...quiet, marginTop: 2 }}>{m.why}</p>}
+          {(m.step?.do === 'start' || m.step?.do === 'deepen') && <button type="button" disabled={busy} style={{ ...btn(true), marginTop: 8 }} onClick={() => void mark(m)}>{m.step.do === 'start' ? 'I marked it down' : `I took it to ${m.discount_pct}%`}</button>}</li>))}</ul>
         : <p style={quiet}>{data.expiring ? 'Items are close to their date, but none of your rules covers them today.' : 'Nothing with a recorded date is about to expire.'}</p>}
       <h3 style={h}>Last night</h3>
       {data.last_night.items.length ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{data.last_night.items.map(x => (

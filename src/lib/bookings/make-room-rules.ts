@@ -50,10 +50,12 @@ export const planKey = (p: RoomPlan) => [p.table_id, ...p.moves.map(m => `${m.bo
 // ── what is kept ─────────────────────────────────────────────────────────────────────────────────
 export interface Placed { id: string; date: string; area: string | null }
 export interface MoveEntry { id: string; at: string; why: 'room' | 'rain'; label: string; date: string; moves: Array<Pick<Move, 'booking_id' | 'from' | 'to'>>; undone_at: string | null }
-export interface MovesDoc { placed: Placed[]; log: MoveEntry[] }
+/** What the owner approved on a rainy day besides tables, so it can be put back. */
+export interface RainChange { id: string; date: string; kind: 'order' | 'shift'; /** The order line, or the shift. */ ref: string; was: string; now: string; undone_at: string | null }
+export interface MovesDoc { placed: Placed[]; log: MoveEntry[]; /** Make room by itself when a guest books. */ auto: boolean; rain: RainChange[] }
 export function normaliseMoves(raw: unknown): MovesDoc {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<MovesDoc>
-  return { placed: Array.isArray(r.placed) ? r.placed.filter(p => p && typeof p.id === 'string' && typeof p.date === 'string') : [], log: Array.isArray(r.log) ? r.log.filter(e => e && typeof e.id === 'string' && Array.isArray(e.moves)) : [] }
+  return { placed: Array.isArray(r.placed) ? r.placed.filter(p => p && typeof p.id === 'string' && typeof p.date === 'string') : [], log: Array.isArray(r.log) ? r.log.filter(e => e && typeof e.id === 'string' && Array.isArray(e.moves)) : [], auto: r.auto === true, rain: Array.isArray(r.rain) ? r.rain.filter(c => c && typeof c.id === 'string') : [] }
 }
 /** Days that are over need neither. */
-export const tidyMoves = (d: MovesDoc, today: string): MovesDoc => ({ placed: d.placed.filter(p => p.date >= today), log: d.log.filter(e => e.date >= today).slice(-40) })
+export const tidyMoves = (d: MovesDoc, today: string): MovesDoc => ({ ...d, rain: d.rain.filter(c => c.date >= today).slice(-40), placed: d.placed.filter(p => p.date >= today), log: d.log.filter(e => e.date >= today).slice(-40) })
