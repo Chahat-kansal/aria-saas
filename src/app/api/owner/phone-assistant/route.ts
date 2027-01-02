@@ -19,7 +19,7 @@ import { jsonIn, parse, planPrompt, readPlan, type Plan } from '@/lib/owner-phon
 // ARIA-PHONE-7 — POST /api/owner/phone-assistant { business_id, text, before?[] } → { plan }
 // Turns one request into steps. It carries out NOTHING: the phone does, and each step has its own door (Ask Aria, jobs, errands).
 // What the phone understands by itself never comes here. Owner only. The names of the apps on the phone are never sent.
-const Body = z.object({ business_id: z.string(), text: z.string().min(1).max(1200), before: z.array(z.object({ who: z.enum(['owner', 'aria']), text: z.string().max(1200) })).max(8).optional(), site: z.boolean().optional() }).passthrough()
+const Body = z.object({ business_id: z.string(), text: z.string().min(1).max(1200), before: z.array(z.object({ who: z.enum(['owner', 'aria']), text: z.string().max(1200) })).max(8).optional(), site: z.boolean().optional(), open: z.object({ title: z.string().max(300), url: z.string().max(3000) }).optional() }).passthrough()
 
 async function _POST(req: Request) {
   const v = await validateBody(req, Body)
@@ -41,7 +41,7 @@ async function _POST(req: Request) {
   // the Android app has a website view of its own, in front of him: no account and no switch needed
   const canErrand = v.data.site === true || !!resolveBrowserProvider() && await capabilityAllowed(c.businessId, 'errands')
   const said = (v.data.before ?? []).map(x => (x.who === 'owner' ? 'Owner: ' : 'You: ') + x.text).join('\n')
-  const r = await callModel({ businessId: c.businessId, agentKey: 'intent_classifier', role: 'chat', model: 'haiku', systemPrompt: planPrompt({ shop: String(b?.name ?? 'the shop'), place: [b?.suburb, b?.city].filter(Boolean).join(', '), now, canErrand, lessons: book?.lessons.map(l => l.name) }), userPrompt: (said ? 'Earlier:\n' + said + '\n\n' : '') + 'Request: ' + text, maxTokens: 1100, temperature: 0, requestSummary: 'phone_assistant' })
+  const r = await callModel({ businessId: c.businessId, agentKey: 'intent_classifier', role: 'chat', model: 'haiku', systemPrompt: planPrompt({ shop: String(b?.name ?? 'the shop'), place: [b?.suburb, b?.city].filter(Boolean).join(', '), now, canErrand, lessons: book?.lessons.map(l => l.name), open: v.data.open }), userPrompt: (said ? 'Earlier:\n' + said + '\n\n' : '') + 'Request: ' + text, maxTokens: 1100, temperature: 0, requestSummary: 'phone_assistant' })
   const plan: Plan | null = readPlan(jsonIn(r.raw ?? ''))
   // when the model is away or unclear the question still goes somewhere useful: to Ask Aria, as he wrote it
   return NextResponse.json({ plan: plan ?? { say: '', question: null, steps: [{ do: 'ask', question: text }] }, unsure: !plan || undefined }, { headers: { 'Cache-Control': 'private, no-store' } })

@@ -5,7 +5,7 @@
  * tells him how it went, then listens again. Tapping her, or the strip, interrupts. Nothing here decides what she may press: lib/owner-phone/pilot does.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ExternalLink, Keyboard, Mic, Square, X } from 'lucide-react'
+import { ArrowUp, ChevronLeft, RotateCw, ExternalLink, Keyboard, Mic, Square, X } from 'lucide-react'
 import AnswerMarkdown from '@/components/ask-aria-ax/AnswerMarkdown'
 import StagedActionCard from '@/components/aria/StagedActionCard'
 import { proposalFrom, type ActionProposal } from '@/lib/aria/action-approval'
@@ -14,7 +14,7 @@ import type { Option } from '@/lib/errands/guard'
 import { ENOUGH, trustKey, type Rope, type Trusted } from '@/lib/owner-phone/trust'
 import { asGoal, fromLesson, hasDetails, inWords, keep, lessonIn, pathOf, readName, type Lesson, type Shown } from '@/lib/owner-phone/teach'
 import { watchHim } from '@/lib/owner-phone/teach-record'
-import { describe as words, goAhead, opens, parse, reaches, searchLink, type Plan, type Step } from '@/lib/owner-phone/do-it'
+import { addressFor, describe as words, goAhead, isAddress, opens, parse, reaches, searchLink, type Plan, type Step } from '@/lib/owner-phone/do-it'
 import { buzz } from '@/lib/owner-phone/motion'
 import { native } from '@/lib/owner-phone/native'
 import type { Link, PilotMove, Where } from '@/lib/owner-phone/pilot'
@@ -46,6 +46,7 @@ export function Live(p: LiveProps) {
   const pup = useRef<Puppet>(null), bar = useRef<HTMLDivElement>(null), getBar = useCallback(() => bar.current, [])
   const live = useRef(true), job = useRef(0), ear = useRef<{ stop: () => void } | null>(null), reply = useRef<((r: Reply) => void) | null>(null), talk = useRef<string | null>(null), said = useRef<{ who: 'owner' | 'aria'; text: string }[]>([]), silent = useRef(0), talking = useRef(false), deafNow = useRef(false)
   const notes = useRef<Notes | null>(null), left = useRef<Left | null>(null), shownNow = useRef<Shown[]>([]), stopWatching = useRef<(() => void) | null>(null), doneShowing = useRef<((keep: boolean) => void) | null>(null), [count, setCount] = useState(0)
+  const at = useRef<{ url: string; title: string } | null>(null), [address, setAddress] = useState<string | null>(null), [typed, setTyped] = useState<string | null>(null)
   const mood = (m: Mode, f: Mood) => { if (!live.current) return; setMode(m); pup.current?.mood(f) }
   const hole = useCallback((): Spot => { const b = bar.current?.getBoundingClientRect(), t = document.querySelector('.as-site')?.getBoundingClientRect(); return { l: 0, t: Math.round(t?.bottom ?? 60), w: window.innerWidth, h: Math.max(200, Math.round((b?.top ?? window.innerHeight) - (t?.bottom ?? 60))) } }, [])
 
@@ -110,18 +111,19 @@ export function Live(p: LiveProps) {
   const perform = useCallback(async (s: Extract<Step, { do: 'show' | 'errand' }>, me: number, more: { before?: string[]; lesson?: Lesson | null; change?: string } = {}) => {
     const web = s.do === 'errand', link = web ? searchLink(s) : null
     setCard(null); mood('work', 'think')
-    if (web) { document.documentElement.classList.add('as-web'); setSite(link!.site); await new Promise(r => setTimeout(r, 120)) }
+    const here = web && !!at.current && (s.here === true || !!more.before)
+    if (web) { document.documentElement.classList.add('as-web'); if (!here) setSite(link!.site); await new Promise(r => setTimeout(r, 120)) }
     else if (!now.current.frame()) { now.current.openPage('/dashboard'); await new Promise(r => setTimeout(r, 700)) }
-    let site0 = '', at = more.before?.length ?? 0, earned: { key: string; words: string } | null = null
+    let site0 = '', nth = more.before?.length ?? 0, earned: { key: string; words: string } | null = null
     const b = await book(), lesson = more.lesson ?? null, asked: Promise<unknown>[] = []
-    const goal = web ? s.ask + ' ' + JSON.stringify({ from: s.from, to: s.to, date: s.date, back: s.back, people: s.people, place: s.place }) : s.goal
+    const goal = web ? s.ask + ' ' + (here ? '(On the page that is open now, unless it clearly needs another.)' : JSON.stringify({ from: s.from, to: s.to, date: s.date, back: s.back, people: s.people, place: s.place })) : s.goal
     try {
       const r = await pilot({
-        goal, where: web ? 'web' : 'aria', start: link?.url, surface: web ? siteSurface(hole) : ariaSurface({ frame: now.current.frame, go: now.current.openPage }), think: lesson && !more.change ? fromLesson(lesson, think('aria')) : think(web ? 'web' : 'aria'), shown: !!lesson, before: more.before,
+        goal, where: web ? 'web' : 'aria', start: here ? undefined : link?.url, surface: web ? siteSurface(hole) : ariaSurface({ frame: now.current.frame, go: now.current.openPage }), think: lesson && !more.change ? fromLesson(lesson, think('aria')) : think(web ? 'web' : 'aria'), shown: !!lesson, before: more.before,
         // when her notes cannot be read she asks about everything that could matter, as on the first day
         rope: b?.rope ?? 'usual', trusted: (u, w) => { const k = trustKey(u, w); return !!k && !!notes.current?.trust.some(t => t.key === k && t.always) },
         said: (u, w, yes) => { asked.push(note<{ key: string | null; n: number; always: boolean }>({ op: 'said', at: u.slice(0, 600), words: w.slice(0, 200), yes }).then(r => { if (r?.key && yes && !r.always && (r.n === ENOUGH || r.n === ENOUGH * 3)) earned = { key: r.key, words: w }; if (r?.key) notes.current = null })) }, on: () => live.current && me === job.current,
-        body: { to: async at => { await pup.current?.to(at) }, hit: () => pup.current?.hit(), note: (w, h) => { setCount(++at); setLine(w); pup.current?.say(w, 2600); setMode('work'); if (web && h && h !== site0) { site0 = h; setSite(h) } } },
+        body: { to: async at => { await pup.current?.to(at) }, hit: () => pup.current?.hit(), note: (w, h) => { setCount(++nth); setLine(w); pup.current?.say(w, 2600); setMode('work'); if (web && h && h !== site0) { site0 = h; setSite(h) } } },
         talk: { ask: t => wait(t, 'ask'), his: t => wait(t, 'his'), tell: t => wait(t, web ? 'his' : 'ask', true) /* a question about the job, or a sign-in he does on the website himself */ },
       })
       left.current = r.how === 'done' ? null : { s, did: r.did, lesson }
@@ -138,7 +140,13 @@ export function Live(p: LiveProps) {
       }
     } catch (e) { console.error('[aria-live]', e); await pup.current?.home(); await tell('That didn’t work. Nothing else was changed.', 'talk', 'sorry') }
   }, [book, hole, note, tell, think, wait])
-  const shutSite = useCallback(() => { document.documentElement.classList.remove('as-web'); setSite(null); void native('siteClose') }, [])
+  const shutSite = useCallback(() => { document.documentElement.classList.remove('as-web'); setSite(null); at.current = null; void native('siteClose') }, [])
+  /** His browser: the page, and her waiting beside it. */
+  const browse = useCallback(async (a: string) => {
+    const url = addressFor(a); document.documentElement.classList.add('as-web'); setSite(new URL(url).hostname.replace(/^www\./, '')); setCard(null); setLine(''); await new Promise(r => setTimeout(r, 140))
+    const ok = await native<boolean>('siteOpen', { url, ...hole() }, 35_000)
+    if (ok !== true) await tell('That address can’t be opened here.', 'talk', 'sorry')
+  }, [hole, tell])
 
   /* ── show her once ── */
   const teach = useCallback(async (given: string, me: number) => {
@@ -210,6 +218,7 @@ export function Live(p: LiveProps) {
     const h = now.current.hands
     if (s.do === 'ask') { await answer(s.question); return }
     if (s.do === 'show') { await perform(s, me); return }
+    if (s.do === 'browse') { if (h.site) { await browse(s.address); return } const u = addressFor(s.address); setCard({ link: { url: u, site: isAddress(s.address) ? s.address : 'Google' } }); await tell('My own browser is in the Android app. Here is the page.'); return }
     if (s.do === 'teach') { await teach(s.name, me); return }
     if (s.do === 'routine') { const l = (await book())?.lessons.find(x => plain(x.name) === plain(s.name)); if (l) await routine(l, s.change, me); else await tell('I don’t know a job called ' + s.name + '. Say “let me show you”, and I’ll learn it.', 'talk', 'sorry'); return }
     if (s.do === 'missed') { await missed(); return }
@@ -227,7 +236,7 @@ export function Live(p: LiveProps) {
       setCard(null); if (!hit) { await tell('I didn’t catch which one, so I’ve left it.', 'talk', 'sorry'); return } r = await run({ ...s, to: hit.number } as Step, h)
     }
     buzz(8); await pup.current?.home(); await tell(r.said.replace(/[.]*$/, '') + '.', 'talk', r.ok ? 'glad' : 'sorry')
-  }, [answer, book, missed, perform, ring, routine, rule, teach, tell, wait])
+  }, [answer, book, browse, missed, perform, ring, routine, rule, teach, tell, wait])
 
   const handle = useCallback(async (t: string) => {
     const me = ++job.current; said.current = [...said.current, { who: 'owner' as const, text: t.slice(0, 1200) }].slice(-7); setHeard(t); setCard(null); mood('think', 'think'); setLine('')
@@ -236,7 +245,7 @@ export function Live(p: LiveProps) {
     const mine = lessonIn(t, (await book())?.lessons ?? []); if (!live.current || me !== job.current) return
     if (mine) { await routine(mine.lesson, mine.change, me); return }
     let plan: Plan | null = said.current.length > 1 && said.current.at(-2)?.text.endsWith('?') ? null : parse(t)
-    if (!plan) try { const r = await saveFetch('/api/owner/phone-assistant', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: now.current.businessId, text: t, before: said.current.slice(0, -1).slice(-6), ...(now.current.hands.site ? { site: true } : {}) }) }); plan = r.ok ? ((await r.json()) as { plan?: Plan }).plan ?? null : null } catch { /* said below */ }
+    if (!plan) try { const r = await saveFetch('/api/owner/phone-assistant', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: now.current.businessId, text: t, before: said.current.slice(0, -1).slice(-6), ...(now.current.hands.site ? { site: true } : {}), ...(at.current ? { open: { title: at.current.title.slice(0, 300), url: at.current.url.slice(0, 3000) } } : {}) }) }); plan = r.ok ? ((await r.json()) as { plan?: Plan }).plan ?? null : null } catch { /* said below */ }
     if (!live.current || me !== job.current) return
     if (!plan) { await tell('I couldn’t get through just then. Say it again?', 'talk', 'sorry'); return }
     if (plan.question) { await tell(plan.question, 'talk', 'ask'); return }
@@ -260,17 +269,34 @@ export function Live(p: LiveProps) {
     }
   }, [handle, listenOnce, tell])
   const interrupt = useCallback(() => { buzz(12); job.current++; round.current++; hush(); ear.current?.stop(); reply.current?.('no'); doneShowing.current?.(false); window.setTimeout(() => { if (live.current) void pup.current?.home().then(() => converse()) }, 140) }, [converse])
+  /** Stops whatever she was doing, without starting to listen: he is going somewhere himself. */
+  const interruptOnly = () => { job.current++; round.current++; hush(); ear.current?.stop(); reply.current?.('no'); doneShowing.current?.(false); mood('idle', 'rest') }
   const tapStrip = () => { if (mode === 'hear') { ear.current?.stop(); return } if (mode === 'watch') return; if (mode === 'talk' && !reply.current) { hush(); return } interrupt() }
 
   useEffect(() => {
     live.current = true; const s = now.current.first
-    const t = window.setTimeout(() => { if (s) { const me = ++job.current; void tell(s.do === 'show' ? 'Watch me.' : s.do === 'errand' ? 'Let me look.' : '').then(() => step(s, me, true)).then(() => { if (live.current && me === job.current) void converse() }) } else if (!canHear(now.current.hands.system)) now.current.type(); else void converse() }, 350)
+    const t = window.setTimeout(() => { if (s) { const me = ++job.current; void tell(s.do === 'show' ? 'Watch me.' : s.do === 'errand' ? 'Let me look.' : '').then(() => step(s, me, true)).then(() => { if (!live.current || me !== job.current) return; if (s.do === 'browse' && at.current) mood('idle', 'rest'); else void converse() }) } else if (!canHear(now.current.hands.system)) now.current.type(); else void converse() }, 350)
     return () => { live.current = false; window.clearTimeout(t); job.current++; round.current++; hush(); ear.current?.stop(); reply.current?.('no'); stopWatching.current?.(); doneShowing.current?.(false); document.documentElement.classList.remove('as-web'); void native('siteClose'); document.querySelectorAll<HTMLIFrameElement>('.ap-win iframe').forEach(f => { try { delete f.contentDocument!.documentElement.dataset.ariaLive } catch { /* gone */ } }) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, when it opens
 
+  /* ── the website view says where it is, and keeps to the room there is: the keyboard and her strip both change it ── */
+  useEffect(() => {
+    const on = (e: Event) => { const d = (e as CustomEvent<{ url: string; title: string; busy?: boolean }>).detail; if (!d?.url) return; at.current = { url: d.url, title: d.title ?? '' }; try { setSite(new URL(d.url).hostname.replace(/^www\./, '')) } catch { /* between pages */ } }
+    window.addEventListener('aria-site', on); return () => window.removeEventListener('aria-site', on)
+  }, [])
+  useEffect(() => {
+    if (site === null || !bar.current) return
+    let t = 0; const place = () => { window.clearTimeout(t); t = window.setTimeout(() => { void native('sitePlace', hole()) }, 180) }, o = new ResizeObserver(place); o.observe(bar.current); window.addEventListener('resize', place); place()
+    return () => { o.disconnect(); window.clearTimeout(t); window.removeEventListener('resize', place) }
+  }, [site === null, hole]) // eslint-disable-line react-hooks/exhaustive-deps -- while a website is open
+
   const top = mode === 'hear' ? (heard || 'I’m listening') : line || (mode === 'think' ? 'Thinking' : mode === 'idle' ? 'Tap me and say what you need' : '')
-  return <div className="as-live" data-mode={mode} role="region" aria-label="Talking with Aria">
-    {site !== null && <div className="as-site"><span><b>{site}</b><small>The real website, on this phone. You can touch it too</small></span><button type="button" aria-label="Close the website" onClick={() => { interrupt(); shutSite() }}><X size={20} aria-hidden="true" /></button></div>}
+  return <div className="as-live" data-mode={mode} data-site={site !== null || undefined} role="region" aria-label="Talking with Aria">
+    {site !== null && <form className="as-site" onSubmit={e => { e.preventDefault(); const a = (address ?? '').trim(); (document.activeElement as HTMLElement | null)?.blur(); setAddress(null); if (a) { interruptOnly(); void browse(a) } }}>
+      <button type="button" aria-label="Back one page" onClick={() => void native('siteBack')}><ChevronLeft size={22} aria-hidden="true" /></button>
+      <input value={address ?? site} onFocus={e => { setAddress(at.current?.url ?? site); const t = e.currentTarget; window.setTimeout(() => t.select(), 30) }} onBlur={() => setAddress(null)} onChange={e => setAddress(e.target.value)} aria-label="Address or search" inputMode="url" enterKeyHint="go" autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false} />
+      <button type="button" aria-label="Load the page again" onClick={() => void native('siteReload')}><RotateCw size={19} aria-hidden="true" /></button>
+      <button type="button" aria-label="Close the website" onClick={() => { const quiet = mode === 'idle'; interrupt(); shutSite(); if (quiet || now.current.first?.do === 'browse') now.current.close() }}><X size={20} aria-hidden="true" /></button></form>}
     <AriaPuppet ref={pup} bar={getBar} poke={interrupt} />
     <div ref={bar} className="as-strip">
       {card && <div className="as-card">
@@ -281,11 +307,15 @@ export function Live(p: LiveProps) {
         {card.link && <a className="as-b main wide" href={card.link.url} target="_blank" rel="noopener noreferrer">Open {card.link.site}</a>}
         {card.pick && <div className="as-pick">{card.pick.map(x => <button type="button" key={x.name + x.number} onClick={() => reply.current?.({ said: x.number })}><b>{x.name}</b><small>{x.number}</small></button>)}</div>}
       </div>}
+      {site !== null && mode === 'idle' && typed === null && <button type="button" className="as-key" aria-label="Type to Aria" onClick={() => setTyped('')}><Keyboard size={21} aria-hidden="true" /></button>}
       <button type="button" className="as-line" onClick={tapStrip} aria-live="polite"><span>{mode === 'hear' && heard ? heard : top}</span>{mute && mode !== 'hear' && <small>Your phone has no voice for me, so read along</small>}{(mode === 'work' || mode === 'watch') && count > 0 && <small>{mode === 'watch' ? count + (count === 1 ? ' step so far' : ' steps so far') : 'Step ' + count}</small>}</button>
       {mode === 'watch' && <div className="as-yn"><button type="button" className="as-b main" onClick={() => doneShowing.current?.(true)}>Done</button><button type="button" className="as-b" onClick={() => doneShowing.current?.(false)}>Forget it</button></div>}
       {(mode === 'ask' || mode === 'his') && !card?.pick && <div className="as-yn">{mode === 'ask' ? <><button type="button" className="as-b main" onClick={() => reply.current?.('yes')}>Yes</button><button type="button" className="as-b" onClick={() => reply.current?.('no')}>No</button></> : <><button type="button" className="as-b main" onClick={() => reply.current?.('yes')}>I’ve done it</button><button type="button" className="as-b" onClick={() => reply.current?.('no')}>Leave it</button></>}</div>}
+      {typed !== null && site !== null && <form className="as-type" onSubmit={e => { e.preventDefault(); const t = typed.trim(); setTyped(null); if (!t) return; (document.activeElement as HTMLElement | null)?.blur(); interruptOnly(); void handle(t).then(() => { if (live.current) mood('idle', 'rest') }) }}>
+        <input autoFocus value={typed} onChange={e => setTyped(e.target.value)} placeholder="What shall I do on this page?" aria-label="Tell Aria what to do on this page" enterKeyHint="go" autoComplete="off" />
+        <button type="submit" aria-label="Send">{typed.trim() ? <ArrowUp size={20} aria-hidden="true" /> : <X size={20} aria-hidden="true" />}</button></form>}
       <div className="as-ctl">
-        <button type="button" aria-label="Type instead" onClick={() => now.current.type()}><Keyboard size={22} aria-hidden="true" /></button>
+        <button type="button" aria-label="Type instead" onClick={() => { if (site === null) { now.current.type(); return } interruptOnly(); setTyped('') /* the page stays where it is */ }}><Keyboard size={22} aria-hidden="true" /></button>
         <button type="button" className="big" aria-label={mode === 'hear' ? 'Finish speaking' : mode === 'idle' ? 'Talk' : 'Stop and listen'} onClick={tapStrip}>{mode === 'hear' ? <i className="as-wave" aria-hidden="true"><b /><b /><b /><b /></i> : mode === 'idle' ? <Mic size={26} aria-hidden="true" /> : <Square size={18} fill="currentColor" aria-hidden="true" />}</button>
         <button type="button" aria-label="End" onClick={() => now.current.close()}><X size={22} aria-hidden="true" /></button>
       </div>

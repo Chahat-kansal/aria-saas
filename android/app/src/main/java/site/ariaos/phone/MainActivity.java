@@ -106,7 +106,10 @@ public class MainActivity extends Activity {
       return WindowInsetsCompat.CONSUMED;
     });
     voice = new PhoneVoice(this, words -> web.evaluateJavascript("window.dispatchEvent(new CustomEvent('aria-part',{detail:" + JSONObject.quote(words) + "}))", null));
-    site = new PhoneSite(this, root, web);
+    site = new PhoneSite(this, root, web, new PhoneSite.Host() {
+      @Override public boolean pick(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams p) { return pickFile(cb, p); }
+      @Override public void save(String url, String ua, String disposition, String mime) { download(url, ua, disposition, mime, true); }
+    });
     setUpWeb();
     if (Aria.prefs(this).getBoolean("awake", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     assistWaiting = b == null && Intent.ACTION_ASSIST.equals(getIntent().getAction());
@@ -172,17 +175,7 @@ public class MainActivity extends Activity {
     });
 
     web.setWebChromeClient(new WebChromeClient() {
-      @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
-        if (files != null) files.onReceiveValue(null);
-        files = cb;
-        if (p.isCaptureEnabled()) {
-          if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) shoot();
-          else requestPermissions(new String[]{Manifest.permission.CAMERA}, PERM_SHOOT);
-        } else {
-          try { startActivityForResult(p.createIntent(), PICK); } catch (RuntimeException e) { done(null); }
-        }
-        return true;
-      }
+      @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) { return pickFile(cb, p); }
       @Override public void onPermissionRequest(PermissionRequest r) {
         runOnUiThread(() -> {
           if (!Aria.isOurs(r.getOrigin())) { r.deny(); return; }
@@ -202,15 +195,30 @@ public class MainActivity extends Activity {
       @Override public void onGeolocationPermissionsShowPrompt(String o, GeolocationPermissions.Callback cb) { cb.invoke(o, false, false); }
     });
 
-    web.setDownloadListener((url, ua, disposition, mime, len) -> {
-      Uri u = Uri.parse(url);
-      if (!"https".equals(u.getScheme())) return;
-      DownloadManager.Request q = new DownloadManager.Request(u).setMimeType(mime)
-          .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-      if (Aria.isOurs(u)) q.addRequestHeader("Cookie", String.valueOf(CookieManager.getInstance().getCookie(url)));
-      q.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(url, disposition, mime));
-      getSystemService(DownloadManager.class).enqueue(q);
-    });
+    web.setDownloadListener((url, ua, disposition, mime, len) -> download(url, ua, disposition, mime, Aria.isOurs(Uri.parse(url))));
+  }
+  private boolean pickFile(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams p) {
+    if (files != null) files.onReceiveValue(null);
+    files = cb;
+    if (p.isCaptureEnabled()) {
+      if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) shoot();
+      else requestPermissions(new String[]{Manifest.permission.CAMERA}, PERM_SHOOT);
+    } else {
+      try { startActivityForResult(p.createIntent(), PICK); } catch (RuntimeException e) { done(null); }
+    }
+    return true;
+  }
+  /** The website's own sign-in goes along only to that same address, so an invoice behind a login arrives as the invoice. */
+  private void download(String url, String ua, String disposition, String mime, boolean signedIn) {
+    Uri u = Uri.parse(url);
+    if (!"https".equals(u.getScheme())) return;
+    DownloadManager.Request q = new DownloadManager.Request(u).setMimeType(mime)
+        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+    String cookie = signedIn ? CookieManager.getInstance().getCookie(url) : null;
+    if (cookie != null) q.addRequestHeader("Cookie", cookie);
+    if (ua != null) q.addRequestHeader("User-Agent", ua);
+    q.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(url, disposition, mime));
+    getSystemService(DownloadManager.class).enqueue(q);
   }
 
   /* ── what the page may ask for ── */

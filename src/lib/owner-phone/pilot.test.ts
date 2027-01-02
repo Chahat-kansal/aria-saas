@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Item, Snapshot } from '@/lib/errands/guard'
 import { LOOK } from '@/lib/errands/look'
-import { planPrompt, readPlan } from './do-it'
-import { gate, MOVES, noteOf, ownPage, pilotRules, readPilot, stuck, type PilotMove } from './pilot'
+import { addressFor, parse, planPrompt, readPlan, readStep, searchLink } from './do-it'
+import { gate, isBank, strange, MOVES, noteOf, ownPage, pilotRules, readPilot, stuck, type PilotMove } from './pilot'
 import { pilot, type Reply } from './pilot-run'
 import type { Surface } from './surface'
 
@@ -52,4 +52,18 @@ describe('the job, in sight', () => {
   it('stop means stop: nothing after it', async () => { const s = stage([click, click, done], { offAfter: 0 }); expect((await s.run()).how).toBe('stopped'); expect(s.log).toEqual([]) })
   it('round in circles ends, and so does a job with no end', async () => { expect((await stage([click]).run()).how).toBe('stuck'); let k = 0; const s = stage([click]); void s; const r = await pilot({ goal: 'g', where: 'aria', surface: { read: async () => page([]), scroll: async () => undefined, open: async () => undefined } as unknown as Surface, body: { to: async () => undefined, hit: () => undefined, note: () => undefined }, talk: {} as never, on: () => true, think: async () => ({ move: { do: 'go', page: '/dashboard/p' + k++ }, note: '' }) }); expect(r.how).toBe('stuck'); expect(k).toBe(MOVES) })
   it('a figure that was on no page is not said', async () => { const r = await stage([{ do: 'done', say: 'You sold $912 today.', options: [] } as unknown as PilotMove]).run(); expect(r.say).not.toContain('912') })
+})
+
+describe('ARIA-PHONE-10 · any website', () => {
+  const web = (items: Partial<Item>[], url: string) => page(items, url)
+  it.each(['https://www.commbank.com.au/login', 'https://ib.nab.com.au', 'https://www.paypal.com/x', 'https://my.bankfirst.com.au', 'https://www.anz.com.au'])('presses and types nothing on %s', u => { expect(gate(click, web([{ text: 'Next' }], u), 'web').is).toBe('no'); expect(gate({ do: 'type', n: 0, text: 'x', enter: false }, web([{ tag: 'input', name: 'Search', search: true }], u), 'web').is).toBe('no') })
+  it('an ordinary shop is not a bank', () => { for (const u of ['https://www.bidfood.com.au', 'https://riverbankcafe.com.au', 'https://www.officeworks.com.au', 'https://bookings.com']) expect(isBank(u), u).toBe(false) })
+  it('a website he did not name is asked about once, and one he did is not', () => {
+    const s = web([{ tag: 'a', text: 'Bidfood', href: 'https://www.bidfood.com.au/x' }], 'https://www.google.com/search?q=a'), other = web([{ tag: 'a', text: 'x', href: 'https://evil.test.com' }], 'https://news.example.com')
+    expect(strange('https://www.bidfood.com.au', 'order milk on Bidfood', other, new Set())).toBeNull(); expect(strange('https://www.bidfood.com.au', 'order milk', s, new Set())).toBeNull(); expect(strange('https://www.google.com/search?q=x', 'x', other, new Set())).toBeNull()
+    expect(strange('https://evil.test.com', 'read this page', other, new Set())).toBe('evil.test.com'); expect(strange('https://mail.google.com', 'read this page', other, new Set())).toBe('mail.google.com'); expect(strange('https://a.com', 'x', other, new Set(['a.com']))).toBeNull()
+  })
+  it('no to the website stops there', async () => { const log: string[] = []; const r = await pilot({ goal: 'read this', where: 'web', surface: { read: async () => page([], 'https://news.example.com/a'), open: async (u: string) => { log.push(u) } } as unknown as Surface, body: { to: async () => undefined, hit: () => undefined, note: () => undefined }, talk: { ask: async t => { log.push(t); return 'no' }, his: async () => 'no', tell: async () => 'no' }, on: () => true, think: async () => ({ move: { do: 'goto', url: 'https://mail.google.com/' }, note: '' }) }); expect(r.how).toBe('stopped'); expect(log).toEqual(['I’d like to open mail.google.com. Is that okay?']) })
+  it('an address is an address however it is said, and anything else is a search', () => { expect(addressFor('bidfood dot com dot au')).toBe('https://bidfood.com.au/'); expect(addressFor('https://www.ato.gov.au/a')).toBe('https://www.ato.gov.au/a'); expect(addressFor('coffee cups')).toBe('https://www.google.com/search?q=coffee%20cups'); expect(addressFor('192.168.0.1')).toContain('google.com/search'); expect(parse('go to bidfood dot com dot au')?.steps).toEqual([{ do: 'browse', address: 'bidfood.com.au' }]); expect(parse('open the browser')?.steps).toEqual([{ do: 'browse', address: '' }]); expect(parse('open stock')?.steps[0].do).toBe('open') })
+  it('a job on the open page says so, and a made-up address is dropped', () => { expect(readStep({ do: 'errand', ask: 'fill it in', here: true })).toMatchObject({ here: true }); expect(readStep({ do: 'errand', ask: 'x', site: 'javascript:alert(1)' })).not.toHaveProperty('site'); const e = readStep({ do: 'errand', ask: 'x', site: 'bidfood.com.au' }) as never; expect(searchLink(e).url).toBe('https://bidfood.com.au/') })
 })

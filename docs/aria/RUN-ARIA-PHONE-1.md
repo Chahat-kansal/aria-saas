@@ -171,3 +171,15 @@ Already in Aria before this, and now within reach of the phone assistant instead
 - Found by the tests and fixed: on a small phone she could not find a button above where the page was scrolled to. She now looks from the top.
 - Not built, on purpose: paying with a stored or one-time card (money is his); tapping inside other Android apps (the permission is only given to system assistants such as Gemini); a computer of her own in the cloud needs a browser key (ARIA-PHONE-7, inert); several named bots (the specialists in Aria already are that).
 - Not done: a physical phone, a real voice, a real call, a real email, a real model answer, `check:live`.
+
+## ARIA-PHONE-10: a browser on the phone that she can use on any page (3 Jan 2027, branch `phone-os-7`)
+
+He asked: "all we need is for aria to be able to access and control every web page. Especially in phone like muse can control everything". (Muse works in a browser of its own in the cloud, not in the apps on the phone.)
+
+- **Aria browser**: its own icon, "go to bidfood dot com dot au", or words to search for. Address bar, back, reload, file upload (he picks the file), downloads with the site's own sign-in. Cookies stay, so he stays signed in where the site allows it. Android app only; elsewhere the page opens in the ordinary browser.
+- **On the page that is open**: said or typed, she works there without leaving it. The planner gets the title and address of the open page, as information.
+- **More of a page within reach** (`look.js`, `PhoneSite.java`): frames of the same site and open web components. Frames of ANOTHER site stay closed on purpose: that is where cards and sign-ins live.
+- **Two new lines in code** (`pilot.ts`): on bank and payment sites she presses and types nothing; a website he did not name, that is not linked from a search, is asked about once. Words on a page must not be able to send her to an account of his.
+- Checks: the view's own programs run in Chromium against a page with a frame, a web component and a card frame (10 of 10), the phone flow at two sizes, unit tests, Android build and lint.
+- Not done: a physical phone, a real website in the Android view, `check:live`. Known limits: one page at a time; Google refuses sign-in inside an app's web view; pages drawn as one picture (Google Docs, maps) cannot be read; some sites block assistants; nothing runs while the phone is off (that needs the cloud browser key from ARIA-PHONE-7).
+- A computer: not built. A small Chrome extension with the same rules is the next step there.

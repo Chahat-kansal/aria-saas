@@ -265,7 +265,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
     ...HOME_APPS.flatMap(a => (a.id === 'stock' ? [a, ...(isOwner ? spaces : [])] : [a])).filter(a => allowed(a) && !arr.hidden.includes(a.id)).map(tile),
     ...(isOwner ? arr.added : []).map(a => tile({ id: 'added:' + a.href, label: a.label, href: a.href })),
   ]
-  const phoneTiles = sys.filter(a => !(isNative() && ['sys-calendar', 'sys-maps', 'sys-web'].includes(a.id) && installed.length)).map(tile)
+  const phoneTiles = sys.filter(a => !(isNative() && ['sys-calendar', 'sys-maps', 'sys-web'].includes(a.id) && installed.length && !(a.id === 'sys-web' && isOwner && can.includes('site')))).map(a => (a.id === 'sys-web' && isOwner && can.includes('site') ? { ...tile(a), label: 'Aria browser', app: undefined, run: () => setTalking({ first: { do: 'browse', address: '' } }) } : tile(a)))
   const realTiles: Tile[] = installed.map(a => ({ key: 'pkg:' + a.pkg, label: a.label, tone: 'Phone', img: a.icon, run: () => { void native('open', a.pkg) } }))
   const own = [...phoneTiles.filter(t => !dockIds.includes(t.key)), ...realTiles].filter(t => !arr.hidden.includes(t.key))
   const tiles = new Map([...homeTiles, ...own].map(t => [t.key, t]))

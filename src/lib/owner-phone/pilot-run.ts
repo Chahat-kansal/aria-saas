@@ -1,7 +1,7 @@
 /** ARIA-PHONE-8 — one job, done in sight: look, choose, go to it, press it, look again. Apart from the drawing and the voice, so it can be tested. */
 import { dropUnread, flatSeen, honest, type Option, type Snapshot } from '@/lib/errands/guard'
 import type { Rope } from './trust'
-import { gateAt, MOVES, stuck, type PilotMove, type Where } from './pilot'
+import { gateAt, strange, MOVES, stuck, type PilotMove, type Where } from './pilot'
 import type { Spot, Surface } from './surface'
 
 export interface Body {
@@ -19,7 +19,7 @@ export interface Look { goal: string; where: Where; page: Snapshot; did: string[
 export type Think = (l: Look) => Promise<{ move: PilotMove | null; note: string } | null>
 
 export async function pilot(o: { goal: string; where: Where; start?: string; surface: Surface; body: Body; talk: Talk; think: Think; on: () => boolean; rope?: Rope; /** He said to stop asking about this button (trust.ts). */ trusted?: (at: string, words: string) => boolean; /** He was asked about this button, and answered. */ said?: (at: string, words: string, yes: boolean) => void; /** What was already done, when this carries on from before. */ before?: string[]; /** He showed her this one, so doing the same thing three times is not being stuck. */ shown?: boolean }): Promise<Ended> {
-  const { surface: f, body, talk } = o, did: string[] = [...(o.before ?? [])], seen: string[] = [], links = new Set<string>()
+  const { surface: f, body, talk } = o, did: string[] = [...(o.before ?? [])], seen: string[] = [], links = new Set<string>(), been = new Set<string>()
   const end = (how: Ended['how'], say: string, options: Option[] = []): Ended => ({ how, say: dropUnread(say, flatSeen(seen.join(' ') + ' ' + o.goal)), options: honest(options, seen.join(' '), links), did })
   const halted = () => end('stopped', 'Okay, I’ve stopped.')
   if (o.start) await f.open(o.start)
@@ -28,6 +28,7 @@ export async function pilot(o: { goal: string; where: Where; start?: string; sur
     if (!o.on()) return halted()
     let s: Snapshot
     try { s = await f.read() } catch { if (++wrong > 2) return end('lost', 'That page stopped answering me.'); continue }
+    try { been.add(new URL(s.url).hostname.replace(/^www\./, '')) } catch { /* not a page yet */ }
     seen.push(s.text, ...s.items.map(i => i.text)); links.add(s.url); for (const i of s.items) if (i.href) links.add(i.href)
     const t = await o.think({ goal: o.goal, where: o.where, page: s, did: did.slice(-14), left: MOVES - k })
     if (!o.on()) return halted()
@@ -42,6 +43,8 @@ export async function pilot(o: { goal: string; where: Where; start?: string; sur
     }
     const was = 'n' in m ? s.items.find(i => i.n === m.n) : undefined, its = was?.text || was?.name || '', may = m.do === 'click' && o.where === 'aria' && !!o.trusted?.(s.url, its)
     let g = gateAt(o.rope ?? 'usual', m, s, o.where)
+    const far = m.do === 'goto' && o.where === 'web' && g.is === 'go' ? strange(m.url, o.goal, s, been) : null
+    if (far) { g = { is: 'ask', say: 'I’d like to open ' + far + '. Is that okay?' }; been.add(far) }
     // trust shortens the asking and nothing else; the words are read again first, and the page's own "are you sure?" still comes to him
     if (may && g.is === 'ask' && o.rope !== 'careful' && o.rope !== 'look' && 'n' in m && (await f.words(m.n)).replace(/\s+/g, ' ').trim().toLowerCase() === its.toLowerCase()) g = { is: 'go' }
     const site = (() => { try { return new URL(s.url).hostname.replace(/^www\./, '') } catch { return '' } })()
