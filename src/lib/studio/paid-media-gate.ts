@@ -72,6 +72,8 @@ export const PAID_MEDIA_LIMITS = {
   'reel-cutout': { perDay: 30, name: 'picture cutouts' },
   'project-image': { perDay: 30, name: 'AI images' },
   'voiceover': { perDay: 20, name: 'voiceovers' },
+  'social-image': { perDay: 30, name: 'AI post images' },
+  'social-reel': { perDay: 5, name: 'AI reels' },
 } as const
 
 /** null = go ahead. Counts the attempt, so call it last, just before the paid request. */
