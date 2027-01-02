@@ -1,5 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { allRowsFor } from '@/lib/pos/read-all'
+import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { computeDrift, PAYMENTS_RECORDED_FROM } from '@/lib/pos/payment-drift'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
 
@@ -40,7 +40,7 @@ async function saleSlice(s: Scope, status: 'completed' | 'refunded', floor: stri
   const cols = 'id, sale_number, created_at, payment_method, total_amount, original_sale_id, parent_sale_id, source'
   const recent = new Date(s.now.getTime() - 1.5 * DAY).toISOString(), settled = new Date(s.now.getTime() - 15 * 60_000).toISOString()
   const base = () => { const q = s.db.from('pos_sales').select(cols).eq('business_id', s.businessId).eq('status', status); return floor ? q.gte('created_at', floor) : q }
-  const fresh = must(await base().gte('created_at', recent).lte('created_at', settled).order('created_at', { ascending: false }).limit(SLICE)) as unknown as SaleRow[]
+  const fresh = must(await allRows(base().gte('created_at', recent).lte('created_at', settled).order('created_at', { ascending: false }).order('id'))) as unknown as SaleRow[]
   const from = s.cursor && s.cursor < recent ? s.cursor : recent
   const older = must(await base().lt('created_at', from).order('created_at', { ascending: false }).limit(SLICE)) as unknown as SaleRow[]
   return { rows: [...fresh, ...older].filter(r => !IMPORTED.has(String(r.source ?? ''))), next: older.length < SLICE ? null : older[older.length - 1].created_at }

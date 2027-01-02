@@ -1,7 +1,8 @@
 'use client'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
+import { useRead } from '@/lib/query/use-read'
 import type { Regular } from '@/lib/staff/casual-pattern'
 
 interface Answer { people: Regular[]; says: string; link: string }
@@ -10,15 +11,14 @@ const btn: React.CSSProperties = { minHeight: 44, padding: '0 14px', borderRadiu
 
 /** MB12 — drawn only when there is somebody. Counts from the roster, and where to ask. Aria decides nothing here. */
 export default function CasualPattern() {
-  const [a, setA] = useState<Answer | null>(null), [busy, setBusy] = useState(false), [note, setNote] = useState('')
-  useEffect(() => { let on = true; fetch('/api/staff/casual-pattern').then(r => (r.ok ? r.json() : null)).then((j: Answer | null) => { if (on && j) setA(j) }).catch(() => {}); return () => { on = false } }, [])
+  const r0 = useRead<Answer>('/api/staff/casual-pattern'), a = r0.data, [busy, setBusy] = useState(false), [note, setNote] = useState('')
   const looked = async (id: string) => {
     setBusy(true); setNote('')
     const r = await saveFetch('/api/staff/casual-pattern', { method: 'POST', inline: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }).catch(() => null)
-    if (r?.ok) setA(await r.json() as Answer); else setNote('That was not saved. Try again.')
+    if (r?.ok) await r0.reload(); else setNote('That was not saved. Try again.')
     setBusy(false)
   }
-  if (!a?.people.length) return null
+  if (!a?.people?.length) return r0.lost ? <p role="status" style={{ margin: '0 0 16px', fontSize: 14, color: soft }}>Casual staff with regular weeks could not be checked just now.</p> : null
   return (
     <section aria-label="Casual staff with regular weeks" style={{ background: 'var(--team-card, rgba(232,237,231,.04))', border: line, borderRadius: 14, padding: '14px 16px', marginBottom: 16, color: ink }}>
       <h2 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>Casual staff with regular weeks</h2>

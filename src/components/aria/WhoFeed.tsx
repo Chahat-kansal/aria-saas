@@ -1,6 +1,8 @@
 'use client'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { useReader } from '@/lib/query/use-read'
 import type { Feed, Item, State } from '@/lib/aria/who-feed'
 
 /** G3 + M11P3 — who is doing what right now, who is waiting for whom, and one button that stops everything Aria does by herself. */
@@ -31,16 +33,16 @@ function Row({ i, today }: { i: Item; today: string }) {
 
 export default function WhoFeed() {
   const [feed, setFeed] = useState<Feed | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [sure, setSure] = useState(false), [all, setAll] = useState<string[]>([])
+  const read = useReader()
   const load = useCallback(async () => {
-    const r = await fetch('/api/aria/who').catch(() => null), j = await r?.json().catch(() => null) as (Feed & { error?: string }) | null
-    if (r?.ok && j) { setFeed(j); setError(null) } else setError(j?.error ?? 'This could not be read. Check your internet.')
-  }, [])
+    try { const j = await read<Feed>('/api/aria/who', { fresh: true }); setFeed(j); setError(null) } catch (e) { setError((e as Error).message || 'This could not be read. Check your internet.') }
+  }, [read])
   useEffect(() => { void load() }, [load])
   const going = (feed?.counts.working ?? 0) > 0
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) void load() }, going ? 5_000 : 30_000); return () => clearInterval(t) }, [going, load])
   const press = async (action: 'stop' | 'start') => {
     setBusy(true); setError(null)
-    const r = await fetch('/api/aria/who', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) }).catch(() => null), j = await r?.json().catch(() => null) as (Feed & { error?: string }) | null
+    const r = await saveFetch('/api/aria/who', { method: 'POST', inline: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) }).catch(() => null), j = await r?.json().catch(() => null) as (Feed & { error?: string }) | null
     if (r?.ok && j) { setFeed(j); setSure(false) } else setError(j?.error ?? (action === 'stop' ? 'No connection. Nothing was stopped.' : 'No connection. Everything is still stopped.'))
     setBusy(false)
   }

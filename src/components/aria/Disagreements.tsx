@@ -1,19 +1,22 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { useReader } from '@/lib/query/use-read'
 import type { Disagreement } from '@/lib/aria/disagree'
 
 /** S8c — two parts of Aria say different things. Both are shown with where they came from; the owner settles it. Nothing is drawn when they agree. */
 export default function Disagreements({ onSettled }: { onSettled?: () => void }) {
   const [items, setItems] = useState<Disagreement[]>([]), [note, setNote] = useState<string | null>(null), [busy, setBusy] = useState(false)
+  const read = useReader()
   const load = useCallback(async () => {
-    const r = await fetch('/api/aria/disagree').catch(() => null), j = await r?.json().catch(() => null) as { items?: Disagreement[]; not_read?: string[] } | null
-    if (!r?.ok || !j) { setNote('Whether any of these disagree could not be checked just now.'); return }
+    const j = await read<{ items?: Disagreement[]; not_read?: string[] }>('/api/aria/disagree', { fresh: true }).catch(() => null)
+    if (!j) { setNote('Whether any of these disagree could not be checked just now.'); return }
     setItems(j.items ?? []); setNote(j.not_read?.length ? `Not everything could be compared: ${j.not_read.join(', ')} could not be read.` : null)
-  }, [])
+  }, [read])
   useEffect(() => { void load() }, [load])
   const pick = async (d: Disagreement, keep: string) => {
     setBusy(true)
-    const r = await fetch('/api/aria/disagree', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: d.key, keep }) }).catch(() => null), j = await r?.json().catch(() => null) as { items?: Disagreement[]; error?: string } | null
+    const r = await saveFetch('/api/aria/disagree', { method: 'POST', inline: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: d.key, keep }) }).catch(() => null), j = await r?.json().catch(() => null) as { items?: Disagreement[]; error?: string } | null
     if (r?.ok && j) { setItems(j.items ?? []); setNote(d.measure === 'takings' ? 'Settled.' : d.measure === 'order' ? 'Settled. Both orders are still waiting: change the amount when you open the one you use.' : 'Settled. The other one is put away. Yours is still waiting for your yes.'); onSettled?.() }
     else { setNote(j?.error ?? 'No connection. Nothing was settled.'); if (r?.status === 409) await load() }
     setBusy(false)

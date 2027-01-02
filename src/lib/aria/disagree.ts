@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { allRows } from '@/lib/pos/read-all'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
 import { addDaysYmd, businessToday } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -90,7 +91,7 @@ export async function readDisagreements(bid: string, now = new Date()): Promise<
   const live = (r: Row) => !r.expires_at || String(r.expires_at) > nowIso
   const [agents, decisions, drafts, doc, facts] = await Promise.all([
     rows('the agents’ cards', supabaseAdmin.from('agent_decisions').select('id, agent_type, decision_data, reasoning, created_at, expires_at').eq('business_id', bid).eq('status', 'pending').gte('created_at', from).order('created_at', { ascending: false }).limit(200)),
-    rows('what is waiting for you', supabaseAdmin.from('aria_autopilot_actions').select('id, agent_type, title, description, reasoning, action_data, outlet_id, created_at, expires_at').eq('business_id', bid).eq('status', 'pending').gte('created_at', from).order('created_at', { ascending: false }).limit(200)),
+    rows('what is waiting for you', allRows(supabaseAdmin.from('aria_autopilot_actions').select('id, agent_type, title, description, reasoning, action_data, outlet_id, created_at, expires_at').eq('business_id', bid).eq('status', 'pending').gte('created_at', from).order('created_at', { ascending: false }).order('id'))),
     rows('draft orders', supabaseAdmin.from('purchase_order_drafts').select('id, supplier_name, items, aria_reasoning, created_at').eq('business_id', bid).eq('draft_type', 'ai_generated').in('status', ['draft', 'pending_approval']).gte('created_at', from).order('created_at', { ascending: false }).limit(50)),
     loadDoc(bid, DOC).then(d => normalise(d.config)).catch((e: Error) => { console.error('[disagree] settled ones not read:', e.message); not_read.push('what you already settled'); return { settled: [] } as Doc }),
     takings(bid, now).catch((e: Error) => { console.error('[disagree] takings not compared:', e.message); not_read.push('the takings in your brief'); return [] as RawClaim[] }),

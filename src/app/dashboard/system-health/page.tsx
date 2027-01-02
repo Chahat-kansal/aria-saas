@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import { useReader } from '@/lib/query/use-read'
 
 interface DepCheck { ok: boolean; ms: number; note?: string }
 interface DeepHealth {
@@ -69,6 +70,7 @@ export default function SystemHealthPage() {
   const [loading, setLoading] = useState(true)
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null)
 
+  const read = useReader()
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
@@ -76,10 +78,10 @@ export default function SystemHealthPage() {
         fetch('/api/health/deep'),
         fetch('/api/cron-runs?limit=20'),
         fetch('/api/integrations/status'),
-        fetch('/api/system/data-checks'),
+        read<NonNullable<typeof dataChecks>>('/api/system/data-checks', { fresh: true }),
       ])
 
-      if (dataRes.status === 'fulfilled' && dataRes.value.ok) { setDataChecks(await dataRes.value.json()); setDataErr(false) } else setDataErr(true)
+      if (dataRes.status === 'fulfilled') { setDataChecks(dataRes.value); setDataErr(false) } else setDataErr(true)
 
       if (healthRes.status === 'fulfilled') {
         const d = await healthRes.value.json()
@@ -101,7 +103,7 @@ export default function SystemHealthPage() {
     } catch { /* handled per-request above */ }
     setLoading(false)
     setLastRefresh(new Date())
-  }, [])
+  }, [read])
 
   useEffect(() => { void refresh() }, [refresh])
 

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { allRowsFor } from '@/lib/pos/read-all'
 import { businessToday, toAESTStart } from '@/lib/date-au'
 
 /**
@@ -54,7 +55,7 @@ export async function heldSince(businessId: string, now = new Date()): Promise<H
   const ids = rows.filter(r => r.subject_type === 'decision').map(r => r.subject_id)
   const open = new Map<string, Record<string, unknown>>()
   if (ids.length) {
-    const { data: d, error: dErr } = await supabaseAdmin.from('aria_autopilot_actions').select('id, kind, action_type, category, priority, status').eq('business_id', businessId).in('id', ids)
+    const { data: d, error: dErr } = await allRowsFor(ids, some => supabaseAdmin.from('aria_autopilot_actions').select('id, kind, action_type, category, priority, status').eq('business_id', businessId).in('id', some).order('id'))
     if (dErr) throw new Error('held decisions not read: ' + dErr.message)
     for (const x of d ?? []) open.set(x.id as string, x)
   }

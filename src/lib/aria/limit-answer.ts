@@ -63,11 +63,11 @@ async function roster(bid: string, d: Days, tz: string): Promise<string> {
   return [`**Roster ${d.says}, ${on.length} ${on.length === 1 ? 'shift' : 'shifts'}:**`, ...on.slice(0, 20).map(s => `- ${day(s.start_time)}${s.staff_name}, ${clock(s.start_time.slice(11, 16))} to ${clock(s.end_time.slice(11, 16))}${s.role ? ', ' + s.role : ''}`), ...more(on.length, 20)].join('\n')
 }
 async function bookings(bid: string, d: Days): Promise<string> {
-  const { data, error } = await supabaseAdmin.from('bookings').select('id, customer_name, visitor_name, booking_date, booking_time, party_size, service, status').eq('business_id', bid).gte('booking_date', d.from).lte('booking_date', d.to).in('status', ['pending', 'confirmed', 'completed']).order('booking_date').order('booking_time').limit(200)
+  const { data, error } = await allRows(supabaseAdmin.from('bookings').select('id, customer_name, visitor_name, booking_date, booking_time, party_size, service, status').eq('business_id', bid).gte('booking_date', d.from).lte('booking_date', d.to).in('status', ['pending', 'confirmed', 'completed']).order('booking_date').order('booking_time').order('id'))
   if (error) throw new Error(error.message)
   const rows = (data ?? []) as Array<{ customer_name: string | null; visitor_name: string | null; booking_date: string; booking_time: string | null; party_size: number | null; service: string | null; status: string }>
   if (!rows.length) return `**Bookings ${d.says}:** none.`
-  return [`**Bookings ${d.says}, ${rows.length}${rows.length === 200 ? ' or more' : ''}:**`, ...rows.slice(0, SHOW).map(b => `- ${d.from === d.to ? '' : dm(b.booking_date) + ' '}${b.booking_time ? clock(b.booking_time) : 'no time set'}, ${b.customer_name || b.visitor_name || 'no name'}${b.party_size ? `, ${b.party_size} ${b.party_size === 1 ? 'person' : 'people'}` : ''}${b.service ? ', ' + b.service : ''}${b.status === 'pending' ? ', not confirmed' : ''}`), ...more(rows.length, SHOW)].join('\n')
+  return [`**Bookings ${d.says}, ${rows.length}:**`, ...rows.slice(0, SHOW).map(b => `- ${d.from === d.to ? '' : dm(b.booking_date) + ' '}${b.booking_time ? clock(b.booking_time) : 'no time set'}, ${b.customer_name || b.visitor_name || 'no name'}${b.party_size ? `, ${b.party_size} ${b.party_size === 1 ? 'person' : 'people'}` : ''}${b.service ? ', ' + b.service : ''}${b.status === 'pending' ? ', not confirmed' : ''}`), ...more(rows.length, SHOW)].join('\n')
 }
 const NAME: Record<Topic, string> = { sales: 'Sales', stock: 'Stock', roster: 'The roster', bookings: 'Bookings' }
 

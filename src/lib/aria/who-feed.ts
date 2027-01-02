@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { allRows } from '@/lib/pos/read-all'
 import { businessNow, toAESTStart, toAESTWallClock } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { loadTeamDays } from '@/lib/staff/rostered'
@@ -52,7 +53,7 @@ export async function readFeed(bid: string, now = new Date()): Promise<Feed> {
   const rows = async <T>(q: PromiseLike<{ data: unknown; error: { message: string } | null }>) => { const r = await q; if (r.error) throw new Error(r.error.message); return (r.data ?? []) as T[] }
   const [tasks, acts, team, stop] = await Promise.all([
     or('Aria’s jobs', [] as Task[], () => rows<Task>(supabaseAdmin.from('aria_user_tasks').select('id, title, status, schedule, enabled, steps, spec, created_at, started_at, completed_at, last_run_at, error_message').eq('business_id', bid).order('created_at', { ascending: false }).limit(100))),
-    or('what the agents raised', [] as Act[], () => rows<Act>(supabaseAdmin.from('aria_autopilot_actions').select('id, title, status, agent_type, created_at, executed_at, resolved_at, expires_at, action_data').eq('business_id', bid).gte('created_at', recent).in('status', ['pending', 'approved', 'executed', 'rejected']).order('created_at', { ascending: false }).limit(200))),
+    or('what the agents raised', [] as Act[], () => rows<Act>(allRows(supabaseAdmin.from('aria_autopilot_actions').select('id, title, status, agent_type, created_at, executed_at, resolved_at, expires_at, action_data').eq('business_id', bid).gte('created_at', recent).in('status', ['pending', 'approved', 'executed', 'rejected']).order('created_at', { ascending: false }).order('id')))),
     or('today’s staff jobs', { lists: [] as ListDay[], own: [] as Array<{ who: string; title: string; done_at: string | null; shift: string }> }, async () => {
       const [t, set] = await Promise.all([loadTeamDays(bid, day, day, tz), readTeamSettings(bid)])
       if (!set.readable) throw new Error('team settings')

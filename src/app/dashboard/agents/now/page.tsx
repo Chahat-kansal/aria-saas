@@ -1,8 +1,4 @@
-import type { Metadata } from 'next'
 import WhoFeed from '@/components/aria/WhoFeed'
-import { PAGE_TITLES } from '@/lib/ui/page-titles'
-
-export const metadata: Metadata = { title: PAGE_TITLES['/dashboard/agents/now'] }
 
 /** G3 — who is doing what: Aria, each agent, and the team. */
 export default function Page() {

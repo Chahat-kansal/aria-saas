@@ -27,7 +27,7 @@ const crawl = (u = S) => crawlSite(u, { delayMs: 0 })
 
 describe('the crawl', () => {
   it('follows its own links once, keeps robots.txt, and leaves files and other sites alone', async () => {
-    serve({ [S + '/robots.txt']: { body: 'User-agent: *\nDisallow: /secret', type: 'text/plain' }, [S + '/']: { body: html({ body: '<a href="/menu?page=2">m</a><a href="/menu#top">m</a><a href="/secret/x">s</a><a href="/a.pdf">p</a><a href="https://other.example/">o</a>' }) }, [S + '/menu']: { body: html() } })
+    serve({ [S + '/robots.txt']: { body: 'User-agent: *\nDisallow: /secret', type: 'text/plain' }, [S + '/']: { body: html({ body: '<a href="/menu?page=2">m</a><a href="/menu#top">m</a><a href="/secret/x">s</a><a href="/a' + '.pdf">p</a><a href="https://other.example/">o</a>' }) }, [S + '/menu']: { body: html() } })
     const r = await crawl()
     expect(r.pages.map(p => p.url)).toEqual([S + '/', S + '/menu']); expect(r.robotsFound).toBe(true)
     expect(asked.some(u => /secret|pdf|other/.test(u))).toBe(false)
