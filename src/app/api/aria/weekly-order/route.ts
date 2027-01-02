@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { countedOrNone, GUESS_NOTE } from '@/lib/inventory/count-baseline'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { allRows } from '@/lib/pos/read-all'
 import { must } from '@/lib/db/saved'
@@ -175,6 +176,11 @@ async function _POST(req: Request) {
     return a.category.localeCompare(b.category);
   });
 
+  // INV-STOCK-BASELINE — an amount worked out from a stock figure nobody has checked says so.
+  const checked = await countedOrNone(supabaseAdmin, business_id, null, (products || []).map(p => String(p.id)));
+  const guess = (id: string) => (checked.has(id) ? '' : ` · ${GUESS_NOTE}`);
+  for (const i of orderItems) i.reason += guess(String(i.product_id));
+
   const totalCost = orderItems.reduce((s, i) => s + i.total_cost_cents, 0);
   const urgentItems = orderItems.filter(i => i.days_of_stock < 3);
 
@@ -197,7 +203,7 @@ async function _POST(req: Request) {
         unit_cost_cents: costCents(p.id),
         total_cost_cents: costCents(p.id) * 10,
         is_estimated_cost: noCost(p.id),
-        reason: `Low stock (${p.stock_quantity ?? 0} units) — no recent sales data`,
+        reason: `Low stock (${p.stock_quantity ?? 0} units) — no recent sales data` + guess(String(p.id)),
         weather_uplift: null,
         supplier_id: p.supplier_id,
       }))

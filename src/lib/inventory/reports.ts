@@ -1,3 +1,4 @@
+import { FIRST_COUNT_SUFFIX, isShrinkage } from '@/lib/inventory/stocktake'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { businessToday, addDaysYmd, toAESTStart, toAESTEnd } from '@/lib/date-au'
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
@@ -140,12 +141,13 @@ export async function reportKpis(sb: SupabaseClient, bid: string, outletId: stri
   // shrinkage = waste $ (cents→$) + |negative adjustments × cost|
   const { data: waste } = await allRows(sb.from('pos_waste_log').select('cost_cents').eq('business_id', bid).gte('recorded_at', range.start).lte('recorded_at', range.end).order('id'))
   const wasteDollars = (waste ?? []).reduce((s, r) => s + (Number(r.cost_cents) || 0), 0) / 100
-  const { data: adj } = await allRows(sb.from('pos_stock_adjustments').select('product_id, adjustment_qty').eq('business_id', bid).lt('adjustment_qty', 0).gte('created_at', range.start).lte('created_at', range.end).order('id'))
+  const { data: adj } = await allRows(sb.from('pos_stock_adjustments').select('product_id, adjustment_qty, reason').eq('business_id', bid).lt('adjustment_qty', 0).gte('created_at', range.start).lte('created_at', range.end).order('id'))
   let adjDollars = 0
-  if ((adj ?? []).length) {
+  const gone = (adj ?? []).filter(a => isShrinkage(a.reason as string))
+  if (gone.length) {
     const sv2 = sv.products
     const costMap = new Map(sv2.map(p => [p.id, p.unit_cost ?? 0]))
-    for (const a of adj!) adjDollars += Math.abs(Number(a.adjustment_qty) || 0) * (Number(costMap.get(a.product_id as string)) || 0)
+    for (const a of gone) adjDollars += Math.abs(Number(a.adjustment_qty) || 0) * (Number(costMap.get(a.product_id as string)) || 0)
   }
   return { stock_at_cost: sv.at_cost, stock_at_retail: sv.at_retail, units_sold: unitsSold, shrinkage_dollars: Math.round((wasteDollars + adjDollars) * 100) / 100 }
 }
@@ -218,7 +220,13 @@ async function rShrinkageWaste(sb: SupabaseClient, bid: string, outletId: string
     const p = byProduct.get(pid) ?? { name, units: 0, dollars: 0 }; p.units += u; p.dollars += d; byProduct.set(pid, p)
     const who = (w.recorded_by as string) ?? 'Unknown'; const s = byStaff.get(who) ?? { units: 0, dollars: 0 }; s.units += u; s.dollars += d; byStaff.set(who, s)
   }
+  // Only what really went missing. This list also holds the copy of every waste entry (already counted above), what recipes used, goods sent to
+  // another shop, and a product's first count, which is where its record starts.
+  let firstCounts = 0
   for (const a of adj ?? []) {
+    const why = String(a.reason ?? '')
+    if (why.endsWith(FIRST_COUNT_SUFFIX)) { firstCounts++; continue }
+    if (!isShrinkage(why)) continue
     const pid = (a.product_id as string) ?? 'x'; const name = nameMap.get(pid) ?? 'Item'
     const u = Math.abs(Number(a.adjustment_qty) || 0); const d = u * (Number(costMap.get(pid)) || 0)
     const p = byProduct.get(pid) ?? { name, units: 0, dollars: 0 }; p.units += u; p.dollars += d; byProduct.set(pid, p)
@@ -245,7 +253,7 @@ async function rShrinkageWaste(sb: SupabaseClient, bid: string, outletId: string
       { title: 'By staff (attribution)', columns: ['Staff', 'Units', 'Value lost'], rows: staffRows, empty: 'No attributed loss this period.' },
       { title: 'By reason code', columns: ['Reason', 'Units', 'Value lost'], rows: reasonRows, empty: 'No waste logged with reason codes this period.' },
     ],
-    note: 'Waste $ from pos_waste_log (cents → dollars); shrinkage from negative stock adjustments valued at resolved cost. Reason codes are free-text; "other: <note>" entries aggregated under "other".',
+    note: 'Waste $ from pos_waste_log (cents → dollars); shrinkage from negative stock adjustments valued at resolved cost. Reason codes are free-text; "other: <note>" entries aggregated under "other".' + (firstCounts ? ` ${firstCounts} first counts are left out: that difference is where the record starts, not a loss.` : ''),
   }
 }
 
@@ -266,15 +274,15 @@ async function rReorder(sb: SupabaseClient, bid: string): Promise<{ sections: Re
   const par = await computeParReadonly(sb, bid)
   const below = par.rows.filter(r => r.below_reorder).sort((a, b) => (a.days_of_cover ?? 999) - (b.days_of_cover ?? 999))
   return {
-    sections: [{ title: 'Below reorder point', columns: ['Product', 'On hand', 'Reorder at', 'Days cover', 'Suggested qty'], rows: below.map(r => [r.name, r.on_hand, r.reorder_point, r.days_of_cover != null ? r.days_of_cover : '—', r.suggested_qty]), empty: 'Nothing below reorder point — stock levels are healthy.' }],
-    note: 'Reorder point + suggested qty are velocity-derived (par), not LLM estimates.',
+    sections: [{ title: 'Below reorder point', columns: ['Product', 'On hand', 'Reorder at', 'Days cover', 'Suggested qty'], rows: below.map(r => [r.name, r.on_hand, r.reorder_point, r.days_of_cover != null ? r.days_of_cover : '—', r.suggested_qty]), empty: par.never_counted ? 'Nothing that has been counted is below its reorder point.' : 'Nothing below reorder point — stock levels are healthy.' }, ...(par.count_first ? [{ title: 'Count these first (never counted)', columns: ['Product', 'The record says', 'Reorder at'], rows: par.rows.filter(r => r.count_first).map(r => [r.name, r.on_hand, r.reorder_point]) }] : [])],
+    note: 'Reorder point + suggested qty are velocity-derived (par), not LLM estimates.' + (par.never_counted ? ` ${par.never_counted} products were never counted: no order is suggested on a guess.` : ''),
   }
 }
 
 async function rDaysCover(sb: SupabaseClient, bid: string): Promise<{ sections: ReportSection[]; note: string | null }> {
   const par = await computeParReadonly(sb, bid)
   const rows = par.rows.filter(r => r.units_per_day > 0).sort((a, b) => (a.days_of_cover ?? 999) - (b.days_of_cover ?? 999))
-    .map(r => [r.name, r.on_hand, r.units_per_day, r.days_of_cover != null ? r.days_of_cover : '—'])
+    .map(r => [r.counted ? r.name : `${r.name} (never counted)`, r.on_hand, r.units_per_day, r.days_of_cover != null ? r.days_of_cover : '—'])
   return { sections: [{ title: 'Days of cover (fastest to run out first)', columns: ['Product', 'On hand', 'Sells/day', 'Days cover'], rows: rows.slice(0, 200), empty: 'No sales velocity yet — days of cover needs sales history.' }], note: 'Days of cover = on-hand ÷ daily velocity.' }
 }
 

@@ -443,7 +443,7 @@ Revenue today: ${aud(ctx.revenue_today_cents / 100)}
 Revenue this week (Monday to now, venue time — NOT a rolling 7 days): ${aud(ctx.revenue_week_cents / 100)}
 Revenue this month so far: ${aud(ctx.revenue_month_cents / 100)}
 Avg ticket this month: ${ctx.revenue_month_cents > 0 ? aud(ctx.avg_ticket_cents / 100) : 'no completed sales this month — there is no average'}
-Low stock items (at or below their reorder level, or under 5 on hand): ${ctx.low_stock_items.length ? ctx.low_stock_items.map(p => `${p.name} (${p.qty} left${p.reorder_point != null ? `, reorder at ${p.reorder_point}` : ''})`).join(', ') : 'none'}
+Low stock items (at or below their reorder level, or under 5 on hand): ${ctx.low_stock_items.length ? ctx.low_stock_items.map(p => `${p.name} (${p.qty} left${p.reorder_point != null ? `, reorder at ${p.reorder_point}` : ''}${p.counted === false ? ', NEVER COUNTED: a guess, so advise counting it before ordering' : ''})`).join(', ') : 'none'}
 ${costCoverageLine(ctx.cost_coverage)}
 ${consentLine(grounding.anchorSet)}
 ${stageLine}

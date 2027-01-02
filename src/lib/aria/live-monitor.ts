@@ -1,3 +1,5 @@
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { countedOrNone } from '@/lib/inventory/count-baseline'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
 import { allRows } from '@/lib/pos/read-all'
@@ -194,8 +196,14 @@ export async function runLiveMonitor(businessId: string): Promise<LiveMonitorRes
     });
   }
 
+  // INV-STOCK-BASELINE — nobody has ever counted it: say that, not that it is running out.
+  const checked = lowStockProducts.length ? await countedOrNone(supabaseAdmin, businessId, null, lowStockProducts.slice(0, 5).map(p => String(p.id))) : new Set<string>();
   for (const p of lowStockProducts.slice(0, 5)) {
     const stock = Number(p.current_stock ?? p.stock_quantity ?? 0);
+    if (!checked.has(String(p.id))) {
+      alerts.push({ type: 'stockout_risk', severity: 'info', title: `Count ${p.name}`, detail: `The record says ${stock} left, but nobody has ever counted it.` });
+      continue;
+    }
     alerts.push({
       type: 'stockout_risk',
       severity: 'warning',

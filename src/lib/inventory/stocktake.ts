@@ -5,6 +5,7 @@ import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import { resolveCostFor, resolveCostBatch } from '@/lib/inventory/resolve-cost'
+import { countedBefore, syncTillStock } from '@/lib/inventory/count-baseline'
 import { decideCountOutcome, THRESHOLD_DISCLOSURE, thresholdDisclosureFor, type CountActor, type CostTierMix } from '@/lib/inventory/count-policy'
 
 /**
@@ -14,6 +15,14 @@ import { decideCountOutcome, THRESHOLD_DISCLOSURE, thresholdDisclosureFor, type 
  * `other:`), so a stocktake-sourced adjustment is queryable the same way.
  */
 export const STOCKTAKE_ADJUST_REASON_PREFIX = 'stocktake_commit:'
+/** Ends the reason when it was the product's first count ever: that difference is where the record starts, not stock that went missing. */
+export const FIRST_COUNT_SUFFIX = ':first_count'
+/** Is a minus in pos_stock_adjustments stock that went missing? Not when it is the copy of a waste entry (the waste log has the money), what a
+ *  recipe used, goods sent to another shop or back to a supplier, or a first count. */
+export const isShrinkage = (reason: string | null | undefined): boolean => {
+  const why = String(reason ?? '')
+  return !(why === 'waste' || why === 'transfer_out' || why === 'recall_disposal' || why === 'recall_return' || why.startsWith('recipe_depletion') || why.endsWith(FIRST_COUNT_SUFFIX))
+}
 
 // INV-4 — the counting engine. THE LOCKED PRINCIPLE (extends INV-2): a count produces a VARIANCE (counted vs
 // expected items_on_hand). Variance NEVER auto-corrects stock — every non-zero line files to the OWNER review
@@ -83,6 +92,34 @@ export async function getStocktake(sb: SupabaseClient, businessId: string, sessi
     counted_by: (r.counted_by as string | null) ?? null, counted_at: (r.counted_at as string | null) ?? null,
   }))
   return { session: s as StocktakeSession, lines }
+}
+
+export interface OpenCount { id: string; started_at: string; started_by: string | null; counted: number; people: string[] }
+
+/** Who counted, by name. The signed-in owner is "You"; a name that cannot be read is left out, never guessed. */
+export async function counterNames(sb: SupabaseClient, businessId: string, ids: Array<string | null>, me?: string): Promise<Map<string, string>> {
+  const want = [...new Set(ids.filter((i): i is string => !!i && /^[0-9a-f-]{36}$/i.test(i)))], names = new Map<string, string>()
+  if (me) names.set(me, 'You')
+  if (!want.length) return names
+  for (const table of ['pos_staff', 'pos_users'] as const) {
+    const { data, error } = await sb.from(table).select('id, name').eq('business_id', businessId).in('id', want)
+    if (error) { console.error('[stocktake] names not read:', table, error.message); continue }
+    for (const p of (data ?? []) as Array<{ id: string; name: string | null }>) if (p.name && !names.has(p.id)) names.set(p.id, p.name)
+  }
+  return names
+}
+
+/** M127 — the full count that is open in this shop, whoever began it. One shop has at most one (uq_stock_takes_one_open_per_outlet). */
+export async function openCount(sb: SupabaseClient, businessId: string, outletId: string, me?: string): Promise<OpenCount | null> {
+  const { data: s, error } = await sb.from('pos_stock_takes').select('id, started_at, started_by').eq('business_id', businessId).eq('outlet_id', outletId).eq('count_type', 'full').eq('status', 'in_progress')
+    .order('started_at', { ascending: false }).limit(1).maybeSingle()
+  if (error) throw new Error('open counts could not be read: ' + error.message)
+  if (!s) return null
+  const { data: lines, error: lineErr } = await allRows(sb.from('pos_stock_take_items').select('id, counted_by, counted_qty').eq('stock_take_id', s.id).order('id'))
+  if (lineErr) throw new Error('the open count could not be read: ' + lineErr.message)
+  const done = (lines ?? []).filter(l => l.counted_qty != null), who = [...new Set(done.map(l => l.counted_by as string | null))]
+  const names = await counterNames(sb, businessId, [s.started_by as string | null, ...who], me)
+  return { id: s.id as string, started_at: s.started_at as string, started_by: names.get(s.started_by as string) ?? null, counted: done.length, people: who.map(w => names.get(w ?? '')).filter((n): n is string => !!n) }
 }
 
 /** Count one product in a session. Expected = LIVE items_on_hand at the session's outlet (book stock). Computes
@@ -192,6 +229,8 @@ export interface SubmitResult {
    * count beside it or it presents a partial figure as a complete one.
    */
   unknown_value_lines: number
+  /** INV-STOCK-BASELINE — differences on products counted for the first time: a starting point, not a loss. */
+  first_counts: number
 }
 
 /**
@@ -262,6 +301,10 @@ export async function submitStocktake(
     }
   }
 
+  // INV-STOCK-BASELINE — which of these had been counted before? If that cannot be read, none is called a loss.
+  const seenBefore = await countedBefore(sb, businessId, outletId, sessionId, varProductIds).catch((e: Error) => { console.error('[stocktake]', e.message); return new Set<string>() })
+  const settled = counted.filter(l => (Number(l.variance_qty) || 0) === 0).map(l => l.product_id as string)
+  let firstCounts = 0
   let committedCount = 0
   let reviewsFailed = 0
   let unknownValueLines = 0
@@ -281,7 +324,12 @@ export async function submitStocktake(
     if (l.variance_cents == null) unknownValueLines++
     else totalCents += Number(l.variance_cents) || 0
     const productId = l.product_id as string
-    const decision = decideCountOutcome({ varianceQty: variance, systemQty: expected, actor })
+    const firstCount = !seenBefore.has(productId)
+    if (firstCount) firstCounts++
+    // M127 — the owner can finish a count somebody else began on a phone. What THEY counted still goes to the owner to confirm (rule 4); only
+    // the owner's own small differences are applied straight away.
+    const lineActor: CountActor = actor === 'owner' && (!l.counted_by || l.counted_by === staffId) ? 'owner' : 'staff'
+    const decision = decideCountOutcome({ varianceQty: variance, systemQty: expected, actor: lineActor })
 
     // ── COMMIT: sub-threshold, owner-counted. Move the stock, and ATTRIBUTE IT. ──────────────────
     if (decision.outcome === 'commit') {
@@ -299,7 +347,7 @@ export async function submitStocktake(
         // (avt.ts reads `ilike 'recipe_depletion%'`, guidance.ts reads `startsWith('other:')`).
         const { error: adjErr } = await sb.from('pos_stock_adjustments').insert({
           business_id: businessId, product_id: productId, outlet_id: outletId,
-          adjustment_qty: variance, reason: `${STOCKTAKE_ADJUST_REASON_PREFIX}${sessionId}`,
+          adjustment_qty: variance, reason: `${STOCKTAKE_ADJUST_REASON_PREFIX}${sessionId}${firstCount ? FIRST_COUNT_SUFFIX : ''}`,
           adjusted_by: staffName, staff_id: l.counted_by ?? staffId,
         })
         if (adjErr) {
@@ -308,6 +356,7 @@ export async function submitStocktake(
           console.error('[stocktake] STOCK MOVED WITHOUT AN ATTRIBUTED ROW:', { sessionId, productId, variance, error: adjErr.message })
         }
         committedCount++
+        settled.push(productId)
         continue
       }
     }
@@ -316,7 +365,7 @@ export async function submitStocktake(
     const { data: rev, error: revErr } = await sb.from('inventory_review_queue').insert({
       business_id: businessId, outlet_id: outletId, flag_type: 'count_variance', product_id: l.product_id,
       expected_value: expected, actual_value: countedQ, variance,
-      evidence: { expected, counted: countedQ, variance, variance_cents: l.variance_cents == null ? null : Number(l.variance_cents), product_name: l.product_name ?? null, staff_id: l.counted_by ?? staffId, staff_name: staffName, session_id: sessionId, count_type: claimed.count_type, counted_at: nowIso(), recount_required: recountRequired, recount_count: recountCount, movements_during_count: movsDuring, session_started_at: sessionStartedAt, policy_reason: decision.reason, policy_detail: decision.detail, threshold_disclosure: disclosure },
+      evidence: { expected, counted: countedQ, variance, variance_cents: l.variance_cents == null ? null : Number(l.variance_cents), product_name: l.product_name ?? null, staff_id: l.counted_by ?? staffId, staff_name: staffName, session_id: sessionId, count_type: claimed.count_type, counted_at: nowIso(), recount_required: recountRequired, recount_count: recountCount, movements_during_count: movsDuring, session_started_at: sessionStartedAt, policy_reason: decision.reason, policy_detail: decision.detail, threshold_disclosure: disclosure, first_count: firstCount },
       raised_by_staff_id: (l.counted_by as string | null) ?? staffId, status: 'open',
     }).select('id').maybeSingle()
     if (rev?.id) {
@@ -329,11 +378,14 @@ export async function submitStocktake(
     }
   }
 
+  await syncTillStock(businessId, settled).catch((e: Error) => console.error('[stocktake] till figure:', e.message)) // the till sells from what was counted
+
   // (c) — every number here is what ACTUALLY happened, not what was intended. The old note was
   // built from varianceLines.length regardless of whether a single insert succeeded.
   const noteParts = [`${claimed.count_type} count — ${counted.length} counted, ${varianceLines.length} with variance`]
   if (committedCount) noteParts.push(`${committedCount} applied below threshold (attributed)`)
   if (reviewIds.length) noteParts.push(`${reviewIds.length} routed to owner review`)
+  if (firstCounts) noteParts.push(`${firstCounts} counted for the first time`)
   if (reviewsFailed) noteParts.push(`⚠ ${reviewsFailed} NEITHER applied nor queued — review row failed`)
   if (!committedCount && !reviewIds.length && !reviewsFailed) noteParts.push('no action required')
 
@@ -353,7 +405,7 @@ export async function submitStocktake(
     session_id: sessionId, lines_counted: counted.length, variances: varianceLines.length,
     total_variance_cents: headerTotal, reviews_raised: reviewIds.length, review_ids: reviewIds,
     committed: committedCount, reviews_failed: reviewsFailed,
-    threshold_disclosure: disclosure, unknown_value_lines: unknownValueLines,
+    threshold_disclosure: disclosure, first_counts: firstCounts, unknown_value_lines: unknownValueLines,
   }
 }
 

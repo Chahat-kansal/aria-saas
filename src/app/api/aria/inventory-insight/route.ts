@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { countedOrNone } from '@/lib/inventory/count-baseline'
 import { allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
@@ -67,6 +68,9 @@ async function _POST(_req: Request, _context: unknown, { supabase, businessId: b
     }
   }
 
+  const checked = await countedOrNone(supabaseAdmin, bid, null, prods.map(p => p.id));
+  const neverCounted = prods.length - checked.size;
+
   let insight = '';
   let inputTokens = 0, outputTokens = 0, success = false;
   try {
@@ -84,13 +88,14 @@ async function _POST(_req: Request, _context: unknown, { supabase, businessId: b
 - Products with stock: ${sv.products_total} (${sv.products_valued} costed, ${sv.products_unknown_cost} missing a cost)
 - Dead stock (on hand, no sales in 90 days): A$${deadValue.toFixed(0)} across ${dead.length} SKUs
 - Low stock (at/below threshold): ${lowStock} items
+- Products nobody has ever counted: ${neverCounted} of ${prods.length}. Their stock is a guess. If this is more than 0, the first thing to do is count them; do not call anything missing or tell the owner to order on those figures.
 - Top dead items: ${dead.slice(0, 5).map(d => d.name).join(', ') || 'none'}
 
 What should the owner do? Plain prose, 2-3 sentences, Australian context. Cite only the figures above.` }],
     });
     insight = res.content.filter((b: { type: string; text?: string }) => b.type === 'text').map((b: { type: string; text?: string }) => b.text ?? '').join('').trim();
     // BUGFIX-FAB-3 — guard the prose against the canonical valuation figures already injected as ground truth.
-    const allowed: number[] = [sv.at_cost, sv.at_retail, sv.units_on_hand, sv.products_total, sv.products_valued, sv.products_unknown_cost, Math.round(deadValue * 100) / 100, lowStock, dead.length];
+    const allowed: number[] = [sv.at_cost, sv.at_retail, sv.units_on_hand, sv.products_total, sv.products_valued, sv.products_unknown_cost, Math.round(deadValue * 100) / 100, lowStock, dead.length, neverCounted, prods.length];
     if (sv.margin_pct != null) allowed.push(sv.margin_pct);
     insight = (await guardOutput(insight, allowed, { mode: 'strip', businessId: bid, surface: 'inventory-insight' })).text;
     inputTokens = res.usage.input_tokens; outputTokens = res.usage.output_tokens; success = true;
@@ -113,6 +118,7 @@ What should the owner do? Plain prose, 2-3 sentences, Australian context. Cite o
       dead_value: Math.round(deadValue * 100) / 100,
       dead_count: dead.length,
       low_stock: lowStock,
+      never_counted: neverCounted,
       // FAB-FIX-1 — canonical (items_on_hand) grounding figures, additive.
       at_retail: sv.at_retail,
       units_on_hand: sv.units_on_hand,
