@@ -16,6 +16,7 @@ interface StocktakeItem {
   variance: number | null
   counted_by?: string | null
   never_counted?: boolean
+  first_count?: boolean
 }
 
 interface Stocktake {
@@ -393,9 +394,10 @@ export default function StocktakePage() {
 
           {/* Summary bar */}
           {varianceItems.length > 0 && (
-            <div style={{ background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: 10, padding: '10px 16px', marginBottom: 16, display: 'flex', gap: 20, fontSize: 12, color: C.amber }}>
-              <span>⚠ {varianceItems.filter(i => (i.variance ?? 0) < 0).length} items short</span>
-              <span>📈 {varianceItems.filter(i => (i.variance ?? 0) > 0).length} items over</span>
+            <div style={{ background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.2)', borderRadius: 10, padding: '10px 16px', marginBottom: 16, display: 'flex', flexWrap: 'wrap', gap: '4px 20px', fontSize: 12, color: C.amber }}>
+              <span>⚠ {varianceItems.filter(i => !i.first_count && (i.variance ?? 0) < 0).length} items short</span>
+              <span>📈 {varianceItems.filter(i => !i.first_count && (i.variance ?? 0) > 0).length} items over</span>
+              {varianceItems.some(i => i.first_count) && <span>{varianceItems.filter(i => i.first_count).length} counted for the first time: a starting point, not a loss</span>}
             </div>
           )}
 

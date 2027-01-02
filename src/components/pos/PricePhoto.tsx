@@ -5,8 +5,8 @@ import type { PriceLine } from '@/lib/aria/input/price-photo'
 
 /** M104b / M104d — a picture of another shop's price becomes lines to check. Each is kept only when the owner presses Yes on it. */
 type Line = PriceLine & { key: number; dollars: string; pick: string; state: 'ask' | 'saving' | 'saved' | 'no' }
-const line = '1px solid var(--divider, rgba(128,128,128,0.25))', money = (c: number) => 'A$' + (c / 100).toFixed(2)
-const field: React.CSSProperties = { minHeight: 44, padding: '8px 12px', borderRadius: 10, border: '1px solid var(--border-default, rgba(128,128,128,0.35))', background: 'var(--bg-base)', color: 'var(--text-primary)', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', maxWidth: '100%' }
+const line = '1px solid color-mix(in srgb, var(--text-primary) 24%, transparent)', money = (c: number) => 'A$' + (c / 100).toFixed(2)
+const field: React.CSSProperties = { minHeight: 44, padding: '8px 12px', borderRadius: 10, border: '1px solid color-mix(in srgb, var(--text-primary) 24%, transparent)', background: 'var(--bg-base)', color: 'var(--text-primary)', fontSize: 16, fontFamily: 'inherit', boxSizing: 'border-box', maxWidth: '100%' }
 const btn: React.CSSProperties = { ...field, fontSize: 14, fontWeight: 600, cursor: 'pointer' }, dim: React.CSSProperties = { fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }
 
 export default function PricePhoto({ onSaved }: { onSaved?: () => void }) {
@@ -36,7 +36,7 @@ export default function PricePhoto({ onSaved }: { onSaved?: () => void }) {
 
   return (
     <section aria-label="Prices from a picture" data-testid="price-photo" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)', borderRadius: 14, padding: 16, marginBottom: 16, border: line }}>
-      <h2 style={{ fontSize: 15, fontWeight: 700, margin: '0 0 4px' }}>Saw a price somewhere?</h2>
+      <h2 style={{ color: 'var(--text-primary)', fontSize: 15, fontWeight: 700, margin: '0 0 4px' }}>Saw a price somewhere?</h2>
       <p style={dim}>Take a picture of the shelf or ticket, or use a screenshot of the product page. Aria copies what is printed. You check each price before it is kept.</p>
       <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Picture of a price" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
       <button style={{ ...btn, marginTop: 12 }} disabled={busy} onClick={() => file.current?.click()}>{busy ? 'Reading the picture…' : lines ? 'Use another picture' : 'Choose a picture'}</button>
@@ -52,7 +52,7 @@ export default function PricePhoto({ onSaved }: { onSaved?: () => void }) {
         </div>
         {lines.map(l => (
           <div key={l.key} data-testid="price-line" data-state={l.state} style={{ borderTop: line, padding: '14px 0 4px', marginTop: 14 }}>
-            <p style={{ fontSize: 15, fontWeight: 600, margin: 0, overflowWrap: 'anywhere' }}>{l.name}</p>
+            <p style={{ fontSize: 15, fontWeight: 600, margin: 0, overflowWrap: 'anywhere', color: 'var(--text-primary)' }}>{l.name}</p>
             <p style={dim}>Printed: {l.price_text || 'no price'}.{l.why && ` ${l.why}`}{l.confidence === 'low' && l.cents != null && ' Hard to read, so check it.'}{l.your_cents != null && l.pick === l.product_id && ` Yours is ${money(l.your_cents)}.`}</p>
             {l.state === 'saved' ? <p role="status" style={{ ...dim, color: 'var(--text-primary)', fontWeight: 600, marginTop: 6 }}>Kept: {money(Math.round(Number(l.dollars) * 100))} at {shop}.</p> : l.state === 'no' ? <p style={{ ...dim, marginTop: 6 }}>Not kept. <button style={{ ...btn, minHeight: 36, padding: '4px 10px' }} onClick={() => put(l.key, { state: 'ask' })}>Undo</button></p> : (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginTop: 8 }}>

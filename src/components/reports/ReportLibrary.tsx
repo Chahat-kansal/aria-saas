@@ -11,7 +11,7 @@ import type { Library } from '@/lib/reports/library-store'
 /** M265 — every report in one list, with the dates, shop and kind of product picked once. Used by /pos/reports and /dashboard/reports. */
 interface Section { title: string; columns: string[]; rows: Array<Array<string | number>>; empty?: string; total_row?: Array<string | number> }
 interface Report { title: string; period_label: string; sections: Section[]; note: string | null }
-const line = '1px solid var(--border-default, rgba(128,128,128,0.25))'
+const line = '1px solid color-mix(in srgb, var(--text-primary) 24%, transparent)'
 const field: React.CSSProperties = { minHeight: 44, padding: '8px 12px', borderRadius: 10, border: line, background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: 16, fontFamily: 'inherit', maxWidth: '100%', boxSizing: 'border-box' }
 const btn: React.CSSProperties = { ...field, fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }
 const quiet: React.CSSProperties = { fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }

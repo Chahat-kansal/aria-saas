@@ -14,8 +14,8 @@ interface Open { id: string; started_at: string; started_by: string | null; coun
 interface Answer { open: Open | null; baseline: { outlet_id: string | null; total: number; counted: number; never_total: number } }
 interface Item { id: string; product_name: string; expected_qty: number; counted_qty: number | null; variance: number | null; counted_by?: string | null; never_counted?: boolean }
 
-const box: React.CSSProperties = { background: 'var(--bg-surface)', border: '1px solid var(--border-default, rgba(128,128,128,0.25))', borderRadius: 12, padding: 16, marginBottom: 16, color: 'var(--text-primary)' }
-const btn = (main = false): React.CSSProperties => ({ minHeight: 44, padding: '10px 16px', borderRadius: 10, border: main ? 'none' : '1px solid var(--border-default, rgba(128,128,128,0.35))', background: main ? '#178260' : 'transparent', color: main ? '#fff' : 'var(--text-primary)', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
+const box: React.CSSProperties = { background: 'var(--bg-surface)', border: '1px solid color-mix(in srgb, var(--text-primary) 24%, transparent)', borderRadius: 12, padding: 16, marginBottom: 16, color: 'var(--text-primary)' }
+const btn = (main = false): React.CSSProperties => ({ minHeight: 44, padding: '10px 16px', borderRadius: 10, border: main ? 'none' : '1px solid color-mix(in srgb, var(--text-primary) 24%, transparent)', background: main ? '#178260' : 'transparent', color: main ? '#fff' : 'var(--text-primary)', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' })
 const dim: React.CSSProperties = { fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, margin: '4px 0 0' }
 const people = (n: string[]) => (n.length < 2 ? n[0] ?? '' : n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1]).replace(/\bYou\b/, 'you')
 
@@ -38,17 +38,17 @@ export default function SharedCount({ outletId, onOpen, onFinished }: { outletId
   if (!b || b.total === 0) return said ? <p role="status" style={box}>{said}</p> : null
   return (
     <div style={box} data-testid="shared-count">
-      {said && <p role="status" style={{ fontSize: 14, margin: '0 0 12px' }}>{said}</p>}
+      {said && <p role="status" style={{ fontSize: 14, margin: '0 0 12px', color: 'var(--text-primary)' }}>{said}</p>}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ flex: '1 1 240px', minWidth: 0 }}>
           {open ? <>
-            <p style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>A full count is open: {open.counted} of {b.total} counted</p>
+            <p style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>A full count is open: {open.counted} of {b.total} counted</p>
             <p style={dim}>{open.started_by ? `Started by ${open.started_by === 'You' ? 'you' : open.started_by}` : 'Started'} {new Date(open.started_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}.{open.people.length > 0 && ` Counted so far by ${people(open.people)}.`} You can carry on here.</p>
           </> : b.never_total > 0 ? <>
-            <p style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>{b.never_total} of {b.total} products have never been counted</p>
+            <p style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>{b.never_total} of {b.total} products have never been counted</p>
             <p style={dim}>Until you count them their stock is a guess, so Aria does not tell you what to order or what is missing. You can stop and carry on any time, on any screen.</p>
           </> : <>
-            <p style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>Every product has been counted at least once</p>
+            <p style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>Every product has been counted at least once</p>
             <p style={dim}>A full count can be started on one screen and finished on another.</p>
           </>}
         </div>
@@ -99,21 +99,21 @@ function Counting({ id, onLeave, onDone }: { id: string; onLeave: () => void; on
   return (
     <div style={box} data-testid="shared-counting">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-        <p style={{ fontSize: 15, fontWeight: 700, margin: 0 }} role="status">{items ? `${done} of ${items.length} counted` : 'Loading the count…'}</p>
+        <p style={{ fontSize: 15, fontWeight: 700, margin: 0, color: 'var(--text-primary)' }} role="status">{items ? `${done} of ${items.length} counted` : 'Loading the count…'}</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button style={btn()} onClick={onLeave}>Stop for now</button><button style={btn(left.length === 0)} disabled={!done || busy} onClick={() => setAsking(true)}>Finish</button></div>
       </div>
       {error && <p role="alert" style={{ fontSize: 13, color: '#B42318', margin: '10px 0 0' }}>{error}</p>}
-      {asking && <div style={{ marginTop: 12, padding: 12, borderRadius: 10, border: '1px solid var(--border-default, rgba(128,128,128,0.35))' }}>
-        <p style={{ fontSize: 14, margin: '0 0 10px' }}>{left.length ? `${many(left.length, 'product')} ${left.length === 1 ? 'is' : 'are'} not counted yet. Nothing changes for ${left.length === 1 ? 'it' : 'them'}. ` : ''}Finishing here finishes it on every screen.</p>
+      {asking && <div style={{ marginTop: 12, padding: 12, borderRadius: 10, border: '1px solid color-mix(in srgb, var(--text-primary) 24%, transparent)' }}>
+        <p style={{ fontSize: 14, margin: '0 0 10px', color: 'var(--text-primary)' }}>{left.length ? `${many(left.length, 'product')} ${left.length === 1 ? 'is' : 'are'} not counted yet. Nothing changes for ${left.length === 1 ? 'it' : 'them'}. ` : ''}Finishing here finishes it on every screen.</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button style={btn(true)} disabled={busy} onClick={() => void finish()}>{busy ? 'Finishing…' : 'Finish the count'}</button><button style={btn()} onClick={() => setAsking(false)}>Keep counting</button></div>
       </div>}
       {items && !asking && now && !list && (
         <form onSubmit={e => { e.preventDefault(); void save() }} style={{ marginTop: 16 }}>
-          <label htmlFor="shared-count-qty" style={{ display: 'block', fontSize: 18, fontWeight: 700, overflowWrap: 'anywhere' }}>{now.product_name}</label>
+          <label htmlFor="shared-count-qty" style={{ display: 'block', fontSize: 18, fontWeight: 700, overflowWrap: 'anywhere', color: 'var(--text-primary)' }}>{now.product_name}</label>
           <p style={dim}>{now.counted_qty != null ? `Counted as ${now.counted_qty}${now.counted_by ? ` by ${now.counted_by === 'You' ? 'you' : now.counted_by}` : ''}. Saving replaces it.` : now.never_counted ? 'Never counted before. How many are there?' : 'How many are there?'}</p>
           <div style={{ display: 'flex', gap: 8, margin: '12px 0', alignItems: 'center' }}>
             <button type="button" aria-label="One less" style={{ ...btn(), width: 48, padding: 0, fontSize: 20 }} onClick={() => setValue(v => String(Math.max(0, (Number(v) || 0) - 1)))}>−</button>
-            <input id="shared-count-qty" ref={input} type="number" inputMode="numeric" min={0} value={value} onChange={e => setValue(e.target.value)} style={{ width: 110, minHeight: 48, textAlign: 'center', fontSize: 22, fontWeight: 700, borderRadius: 10, border: '1px solid var(--border-default, rgba(128,128,128,0.5))', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: 'inherit' }} />
+            <input id="shared-count-qty" ref={input} type="number" inputMode="numeric" min={0} value={value} onChange={e => setValue(e.target.value)} style={{ width: 110, minHeight: 48, textAlign: 'center', fontSize: 22, fontWeight: 700, borderRadius: 10, border: '1px solid color-mix(in srgb, var(--text-primary) 24%, transparent)', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: 'inherit' }} />
             <button type="button" aria-label="One more" style={{ ...btn(), width: 48, padding: 0, fontSize: 20 }} onClick={() => setValue(v => String((Number(v) || 0) + 1))}>+</button>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -126,9 +126,9 @@ function Counting({ id, onLeave, onDone }: { id: string; onLeave: () => void; on
       {items && !asking && !now && !list && <p style={{ ...dim, marginTop: 14 }}>Everything is counted. Press Finish. <button style={{ ...btn(), marginLeft: 8 }} onClick={() => setList(true)}>Check the list</button></p>}
       {last && !asking && !list && <p style={{ ...dim, marginTop: 14 }}>Saved: {last.product_name}, {last.counted_qty}. {last.variance === 0 ? 'That matches the record.' : `The record said ${last.expected_qty}.`} <button style={{ background: 'none', border: 'none', color: 'inherit', textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, minHeight: 32 }} onClick={() => go(last)}>Change it</button></p>}
       {items && list && !asking && <div style={{ marginTop: 14 }}>
-        <input aria-label="Find a product" value={find} onChange={e => setFind(e.target.value)} placeholder="Find a product" style={{ width: '100%', boxSizing: 'border-box', minHeight: 44, padding: '8px 12px', fontSize: 16, borderRadius: 10, border: '1px solid var(--border-default, rgba(128,128,128,0.4))', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: 'inherit' }} />
+        <input aria-label="Find a product" value={find} onChange={e => setFind(e.target.value)} placeholder="Find a product" style={{ width: '100%', boxSizing: 'border-box', minHeight: 44, padding: '8px 12px', fontSize: 16, borderRadius: 10, border: '1px solid color-mix(in srgb, var(--text-primary) 24%, transparent)', background: 'var(--bg-base)', color: 'var(--text-primary)', fontFamily: 'inherit' }} />
         <div style={{ maxHeight: 360, overflowY: 'auto', marginTop: 8 }}>{shown.slice(0, 200).map(i => (
-          <button key={i.id} onClick={() => go(i)} style={{ display: 'flex', width: '100%', justifyContent: 'space-between', gap: 12, textAlign: 'left', padding: '12px 4px', minHeight: 44, background: 'none', border: 'none', borderBottom: '1px solid var(--divider, rgba(128,128,128,0.2))', color: 'var(--text-primary)', fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}>
+          <button key={i.id} onClick={() => go(i)} style={{ display: 'flex', width: '100%', justifyContent: 'space-between', gap: 12, textAlign: 'left', padding: '12px 4px', minHeight: 44, background: 'none', border: 'none', borderBottom: '1px solid color-mix(in srgb, var(--text-primary) 24%, transparent)', color: 'var(--text-primary)', fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}>
             <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{i.product_name}</span><span style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{i.counted_qty != null ? `${i.counted_qty}${i.counted_by ? ` (${i.counted_by})` : ''}` : i.never_counted ? 'Never counted' : 'Not yet'}</span>
           </button>))}{!shown.length && <p style={dim}>No product with that name.</p>}{shown.length > 200 && <p style={dim}>Showing 200 of {shown.length}. Type a name to find the rest.</p>}</div>
         <button style={{ ...btn(), marginTop: 10 }} onClick={() => setList(false)}>Back to counting</button>

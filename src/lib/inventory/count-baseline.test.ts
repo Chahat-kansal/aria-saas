@@ -105,6 +105,7 @@ describe('one count, whichever screen', () => {
     const line = { product_id: 'gin', product_name: 'gin', expected_qty: 3, counted_qty: 3, variance_qty: 0, variance_cents: 0, counted_by: SAM, counted_at: 'x' }
     const l = mergeStocktakeItems([line], [{ id: 'gin', name: 'gin' }, { id: 'rum', name: 'rum' }], new Map([['rum', 4]]), { names: new Map([[SAM, 'Sam']]), counted: new Set(['gin']) })
     expect(l.map(i => [i.id, i.counted_by, i.never_counted])).toEqual([['gin', 'Sam', false], ['rum', null, true]])
+    expect(mergeStocktakeItems([line], [], new Map(), { names: new Map(), counted: new Set(['gin']), before: new Set() })[0].first_count).toBe(true)
   })
   it('says what finishing did', () => {
     expect(doneWords({ counted: 1, variances: 0 })).toBe('The count is finished. 1 product counted. Everything matched the record.')

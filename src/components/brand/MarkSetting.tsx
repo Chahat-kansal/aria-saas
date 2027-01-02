@@ -9,7 +9,7 @@ export default function MarkSetting() {
   const r = useRead<Mark>('/api/brand/mark', { what: 'this setting', quiet: true }), [busy, setBusy] = useState(false), m = r.data
   const set = async (hide: boolean) => { setBusy(true); const x = await saveFetch('/api/brand/mark', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hide }) }); if (x.ok) await r.reload(); setBusy(false) }
   return (
-    <div data-testid="mark-setting" style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid rgba(128,128,128,0.25)' }}>
+    <div data-testid="mark-setting" style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid color-mix(in srgb, var(--text-primary) 24%, transparent)' }}>
       <label style={{ display: 'flex', gap: 12, alignItems: 'center', minHeight: 44, fontSize: 14, cursor: m?.allowed ? 'pointer' : 'default' }}>
         <input type="checkbox" checked={!!m?.hide && !!m.allowed} disabled={!m?.allowed || busy} onChange={e => void set(e.target.checked)} style={{ width: 20, height: 20, accentColor: '#178260' }} />
         <span>Hide “Powered by Aria” on receipts and customer pages</span>

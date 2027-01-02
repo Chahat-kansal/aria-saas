@@ -13,16 +13,18 @@ export interface StocktakePageItem {
   counted_at?: string | null
   /** INV-STOCK-BASELINE — nobody has ever counted it: the expected figure is a guess. */
   never_counted?: boolean
+  /** Counted now for the first time ever: a difference is where the record starts, not something short or over. */
+  first_count?: boolean
 }
 
 /** The list the dashboard counts from: every tracked product, with the counts already saved on top. A product counted and
  *  since switched off is kept. Expected stock on a counted line is what it was WHEN it was counted, not now. */
-export function mergeStocktakeItems(lines: StocktakeLine[], products: Array<{ id: string; name: string | null }>, onHand: Map<string, number>, more?: { names: Map<string, string>; counted: Set<string> }): StocktakePageItem[] {
+export function mergeStocktakeItems(lines: StocktakeLine[], products: Array<{ id: string; name: string | null }>, onHand: Map<string, number>, more?: { names: Map<string, string>; counted: Set<string>; before?: Set<string> }): StocktakePageItem[] {
   const counted = new Map(lines.map(l => [l.product_id, l]))
   const of = (id: string, name: string | null): StocktakePageItem => {
     const l = counted.get(id)
     return { id, product_id: id, product_name: name ?? l?.product_name ?? 'Unnamed product', expected_qty: l ? l.expected_qty : onHand.get(id) ?? 0, counted_qty: l?.counted_qty ?? null, variance: l?.variance_qty ?? null,
-      ...(more ? { counted_by: l?.counted_by ? more.names.get(l.counted_by) ?? null : null, counted_at: l?.counted_at ?? null, never_counted: !more.counted.has(id) } : {}) }
+      ...(more ? { counted_by: l?.counted_by ? more.names.get(l.counted_by) ?? null : null, counted_at: l?.counted_at ?? null, never_counted: !more.counted.has(id), ...(more.before && l?.counted_qty != null ? { first_count: !more.before.has(id) } : {}) } : {}) }
   }
   const listed = new Set(products.map(p => p.id))
   return [...products.map(p => of(p.id, p.name)), ...lines.filter(l => !listed.has(l.product_id)).map(l => of(l.product_id, l.product_name))]
