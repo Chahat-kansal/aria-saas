@@ -8,7 +8,6 @@ import ContentCalendar from '@/components/dashboard/social/ContentCalendar';
 import { BestTimesHeatmap } from '@/components/dashboard/social/BestTimesHeatmap';
 import { PostFromSales } from '@/components/dashboard/social/PostFromSales';
 import { draftedBy } from '@/lib/social/drafted-by';
-import { isTillDraft } from '@/lib/social/till-draft';
 import { TillDrafts } from '@/components/dashboard/social/TillDrafts';
 import { loadJson } from '@/lib/ui/load-json';
 import { markdownToPlainLines } from '@/lib/aria/markdown-lite';
@@ -17,9 +16,9 @@ import { useVerticalCopy } from '@/lib/industry/use-industry'
 // FIX-ROUND-7 P7 (phone audit 5, N20) — design-system colours (FIX-ROUND-4B rule): accents/tints → sage
 // #7FB897 (the old `violet` key now holds sage, so every accent follows); filled buttons with white text →
 // forest #2D5240 (~8:1). Platform brand colours (Instagram pink etc.) are kept.
-const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'transparent', text: '#F0F4FF', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#7FB897', forest: '#2D5240', green: '#22C55E', red: '#EF4444', amber: '#F59E0B', blue: '#3B82F6' };
+const C = { bg: 'var(--bg-base)', card: 'var(--bg-surface)', border: 'transparent', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#7FB897', forest: '#2D5240', green: '#22C55E', red: '#EF4444', amber: '#F59E0B', blue: '#3B82F6' };
 
-interface SocialPost { id: string; platform: string; status: string; caption: string; hashtags: string[]; image_url: string | null; image_prompt: string | null; image_credit: string | null; owner_request?: string | null; scheduled_for: string | null; published_at: string | null; aria_reasoning: string | null; industry_context: string | null; reel_concept: string | null; reel_script: string | null; content_calendar_month: string | null; created_at: string; video_url: string | null; post_type: string | null; fal_request_id: string | null; reel_cost_aud: number | null; reel_duration_seconds: number | null; reel_mode: string | null; reel_style: string | null; }
+interface SocialPost { from_till?: boolean; id: string; platform: string; status: string; caption: string; hashtags: string[]; image_url: string | null; image_prompt: string | null; image_credit: string | null; owner_request?: string | null; scheduled_for: string | null; published_at: string | null; aria_reasoning: string | null; industry_context: string | null; reel_concept: string | null; reel_script: string | null; content_calendar_month: string | null; created_at: string; video_url: string | null; post_type: string | null; fal_request_id: string | null; reel_cost_aud: number | null; reel_duration_seconds: number | null; reel_mode: string | null; reel_style: string | null; }
 interface Providers { image: { stability_ai: boolean; dalle3: boolean; unsplash: boolean }; video: { runway: boolean; replicate: boolean }; voiceover: { elevenlabs: boolean } }
 interface SocialConn { id: string; platform: string; platform_account_name: string | null; is_active: boolean; }
 interface Prefs { brand_voice: string; post_frequency: string; auto_hashtags: string[]; topics_to_avoid: string | null; target_audience: string | null; business_tagline: string | null; }
@@ -759,7 +758,7 @@ export default function SocialPage() {
   const publishedPosts = posts.filter(p => p.status === 'published' && p.published_at && new Date(p.published_at) > new Date(Date.now() - 14 * 86400000));
 
   const S = { display: 'block', fontSize: 12, fontWeight: 700, color: C.muted, marginBottom: 6, textTransform: 'uppercase' as const, letterSpacing: '0.05em' };
-  const iS = { background: 'rgba(15,20,40,0.9)', border: `1px solid ${C.border}`, borderRadius: 8, padding: '9px 12px', fontSize: 13, color: C.text, outline: 'none', fontFamily: 'inherit', width: '100%', boxSizing: 'border-box' as const };
+  const iS = { background: 'rgba(15,20,40,0.9)', border: `1px solid ${C.border}`, borderRadius: 8, padding: '9px 12px', fontSize: 13, color: '#F0F4FF', outline: 'none', fontFamily: 'inherit', width: '100%', boxSizing: 'border-box' as const };
 
   return (
     <div style={{ minHeight: '100vh', background: C.bg, color: C.text, fontFamily: "'Manrope',system-ui,sans-serif", padding: '28px 32px', maxWidth: 900, margin: '0 auto' }}>
@@ -971,7 +970,7 @@ export default function SocialPage() {
               <div>
                 <label style={{ fontSize: 12, color: C.muted, display: 'block', marginBottom: 4 }}>Posts per week</label>
                 <select value={postsPerWeek} onChange={e => setPostsPerWeek(Number(e.target.value))}
-                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.1)', background: '#1a1a2e', color: C.text, fontSize: 14 }}>
+                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.1)', background: '#1a1a2e', color: '#F0F4FF', fontSize: 14 }}>
                   <option value={2}>2x/week</option>
                   <option value={3}>3x/week</option>
                   <option value={4}>4x/week</option>
@@ -1085,18 +1084,18 @@ export default function SocialPage() {
               </div>
 
               {!!analytics.around?.posts.length && (
-                <div data-around style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12, padding: '14px 18px', marginBottom: 20 }}>
-                  <p style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Sales around each post</p>
+                <div data-around style={{ background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 12, padding: '14px 18px', marginBottom: 20 }}>
+                  <p style={{ fontSize: 14, fontWeight: 700, marginBottom: 4, color: 'var(--text-primary)' }}>Sales around each post</p>
                   <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, marginBottom: 12 }}>{analytics.around.note}</p>
                   {analytics.around.posts.map(a => (
-                    <div key={a.id} style={{ borderTop: '1px solid rgba(255,255,255,0.08)', padding: '10px 0' }}>
-                      <p style={{ fontSize: 14, color: C.text, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.caption || '(no words)'}</p>
+                    <div key={a.id} style={{ borderTop: '1px solid var(--divider)', padding: '10px 0' }}>
+                      <p style={{ fontSize: 14, color: 'var(--text-primary)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.caption || '(no words)'}</p>
                       <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, margin: '4px 0 0' }}>{a.says}</p>
                     </div>
                   ))}
                 </div>
               )}
-              {analytics.around_error && <p role="alert" style={{ fontSize: 13, color: C.text, marginBottom: 20 }}>{analytics.around_error}</p>}
+              {analytics.around_error && <p role="alert" style={{ fontSize: 13, color: 'var(--text-primary)', marginBottom: 20 }}>{analytics.around_error}</p>}
 
               {/* Gap 7: Reel performance + billing */}
               <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12, padding: '14px 18px', marginBottom: 20 }}>
@@ -1480,8 +1479,8 @@ export default function SocialPage() {
                   {/* Aria reasoning */}
                   {post.aria_reasoning && (
                     <div style={{ background: 'rgba(127,184,151,0.06)', borderRadius: 10, padding: '10px 14px', marginBottom: 12 }}>
-                      <p style={{ fontSize: 12, color: C.muted }}><span style={{ color: C.violet }}>{isTillDraft(post.industry_context) ? 'What your till showed:' : '💡 Why this works:'}</span> {post.aria_reasoning}</p>
-                      {post.industry_context && !isTillDraft(post.industry_context) && <p style={{ fontSize: 11, color: C.dim, marginTop: 4 }}>🎯 {post.industry_context}</p>}
+                      <p style={{ fontSize: 12, color: C.muted }}><span style={{ color: C.violet }}>{post.from_till ? 'What your till showed:' : '💡 Why this works:'}</span> {post.aria_reasoning}</p>
+                      {post.industry_context && !post.from_till && <p style={{ fontSize: 11, color: C.dim, marginTop: 4 }}>🎯 {post.industry_context}</p>}
                     </div>
                   )}
 

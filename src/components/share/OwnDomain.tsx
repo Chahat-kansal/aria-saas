@@ -11,7 +11,7 @@ export function OwnDomain({ page }: { page: string }) {
       <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, margin: '0 0 12px' }}>If you own one, it can open your customer page. Your present links and QR codes keep working.</p>
       <input aria-label="Your web address" placeholder="yourshop.com.au" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={typed} onChange={e => setTyped(e.target.value)} style={{ width: '100%', maxWidth: 360, minHeight: 44, boxSizing: 'border-box', fontSize: 16, padding: '10px 12px', borderRadius: 9, border: '1px solid ' + C.border, background: 'transparent', color: C.text, fontFamily: 'inherit' }} />
       {domain ? <>
-        <ol style={{ margin: '14px 0 0', paddingLeft: 20, color: C.text, fontSize: 14, lineHeight: 1.55, overflowWrap: 'anywhere' }}>{domainSteps(domain, page).map(s => <li key={s} style={{ marginBottom: 8 }}>{s}</li>)}</ol>
+        <ol style={{ listStyle: 'decimal', margin: '14px 0 0', paddingLeft: 22, color: C.text, fontSize: 14, lineHeight: 1.55, overflowWrap: 'anywhere' }}>{domainSteps(domain, page).map(s => <li key={s} style={{ marginBottom: 8 }}>{s}</li>)}</ol>
         <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, margin: '8px 0 0' }}>{DOMAIN_LIMIT}</p>
       </> : typed.trim().length > 5 && <p role="status" style={{ fontSize: 13, color: C.text, margin: '10px 0 0' }}>Type it like yourshop.com.au</p>}
     </div>

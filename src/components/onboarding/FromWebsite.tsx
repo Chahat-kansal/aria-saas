@@ -1,6 +1,7 @@
 'use client'
 /** V16 — "start from my website". Shows what was read, as plain text, each part with its own tick. Nothing goes into the form until the owner presses, and nothing typed already is replaced unless ticked. */
 import { useState } from 'react'
+import { saveFetch } from '@/lib/api/save-fetch'
 import type { SiteFacts, SitePreviewResult } from '@/app/api/site-preview/route'
 import { fullWeek } from '@/lib/onboarding/full-week'
 import { DAY_NAMES, formatAuTime, type EditorDay } from '@/lib/trading-hours'
@@ -16,8 +17,8 @@ export function FromWebsite({ form, set, onAddress }: { form: SiteForm; set: (k:
   const look = async () => {
     setBusy(true); setF(null); setError(''); setSaid('')
     try {
-      const r = await fetch('/api/site-preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: form.website.trim(), read: true }) }), d = await r.json() as SitePreviewResult
-      if (!d.ok) setError(d.message); else if (!d.facts) setError('That site could not be read. You can type it in below.')
+      const r = await saveFetch('/api/site-preview', { inline: true, alone: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: form.website.trim(), read: true }) }), d = await r.json() as SitePreviewResult
+      if (!d.ok) setError(d.message || 'That site could not be read just now. You can type it in below.'); else if (!d.facts) setError('That site could not be read. You can type it in below.')
       else { setF(d.facts); setFrom(d.domain); setOn({ name: !form.trading_name, phone: !form.phone, address: !form.address, hours: !form.site_hours?.length, items: !form.products.length }) }
     } catch { setError('That site could not be read just now. You can type it in below.') }
     setBusy(false)

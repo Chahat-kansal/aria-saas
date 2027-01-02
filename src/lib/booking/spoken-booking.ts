@@ -6,7 +6,7 @@ import { addDaysYmd } from '@/lib/date-au'
 import { formatAuTime } from '@/lib/trading-hours'
 import { dateWords, list } from '@/lib/public/answers'
 
-export interface Talk { date: string | null; time: string | null; party: number | null; name: string | null; phone: string | null; service: string | null; /** Asked last, so a bare answer can be read. */ asked: Need | 'yes' | null; /** The deposit that was read out, in cents. */ deposit: number | null }
+export interface Talk { date: string | null; time: string | null; party: number | null; name: string | null; phone: string | null; service: string | null; /** They asked for a table, so the list of services is not read to them. */ table?: boolean; /** Asked last, so a bare answer can be read. */ asked: Need | 'yes' | null; /** The deposit that was read out, in cents. */ deposit: number | null }
 export type Need = 'service' | 'party' | 'date' | 'time' | 'name' | 'phone'
 export interface Around { today: string; services: Array<{ id: string; name: string }>; /** The number a caller is ringing from. */ calling: string | null }
 export const EMPTY: Talk = { date: null, time: null, party: null, name: null, phone: null, service: null, asked: null, deposit: null }
@@ -47,7 +47,9 @@ export function readParty(t: string, bare = false): number | null {
   const m = new RegExp(`\\b(${N}) (?:people|persons?|of us|guests?|pax|adults?|seats?)\\b`).exec(s) ?? new RegExp(`\\b(?:party|group|table|booking|reservation) (?:of|for) (${N})\\b(?! ?(?:am|pm|:|\\.\\d|o'?clock|st|nd|rd|th|/|minutes?|hours?))`).exec(s) ?? new RegExp(`\\bfor (${N})\\b(?! ?(?:am|pm|:|\\.\\d|o'?clock|st|nd|rd|th|/|minutes?|hours?|${MON}))`).exec(s) ?? (bare ? new RegExp(`^\\W*(?:there(?:'s| are| will be)? )?(${N})\\W*$`).exec(s) : null)
   const n = m ? num(m[1]) : 0; return n >= 1 && n <= 50 ? n : null
 }
-export const readPhone = (t: string): string | null => { const m = /\+?\d(?:[\s()-]?\d){7,14}/.exec(t); return m ? m[0].replace(/[^\d+]/g, '') : null }
+/** 2027-01-08 and 8-1-2027 are days, not phone numbers. */
+const DATED = /\b20\d{2}-\d{1,2}-\d{1,2}\b|\b\d{1,2}-\d{1,2}-20\d{2}\b/g
+export const readPhone = (t: string): string | null => { const m = /\+?\d(?:[\s()-]?\d){7,14}/.exec(t.replace(DATED, ' ')); return m ? m[0].replace(/[^\d+]/g, '') : null }
 export function readName(t: string, bare = false): string | null {
   const m = /\b(?:my name(?:'s| is)|name is|name's|under(?: the name(?: of)?)?|i'?m|i am|this is|it'?s for) ([a-z][a-z'’-]*(?: [a-z][a-z'’-]*){0,2})/i.exec(t) ?? (bare ? /^\W*(?:it'?s |for |yes,? |sure,? )?([\p{L}][\p{L}'’-]*(?: [\p{L}][\p{L}'’-]*){0,3})[\s.!]*(?:,|$|\+?\d)/iu.exec(t) : null)
   const n = m?.[1].replace(/\s+(and|on|at|for|my|phone|number|please|thanks?|with)\b.*$/i, '').trim()
@@ -60,15 +62,16 @@ export const isStop = (t: string): boolean => /\b(never ?mind|forget it|stop|don
 
 /** Puts what was just said onto what is known. `changed` = something in it is new. */
 export function hear(t: Talk, said: string, a: Around): { talk: Talk; changed: boolean } {
-  const n = { ...t }, phone = readPhone(said), rest = phone ? said.replace(/\+?\d(?:[\s()-]?\d){7,14}/, ' ') : said
+  const n = { ...t }, phone = readPhone(said), rest = phone ? said.replace(/\b20\d{2}-\d{1,2}-\d{1,2}\b|\+?\d(?:[\s()-]?\d){7,14}/g, x => (/^20\d{2}-\d{1,2}-\d{1,2}$/.test(x) ? x : ' ')) : said
   const date = readDate(rest, a.today), time = readTime(rest, t.asked === 'time'), party = readParty(rest, t.asked === 'party'), name = readName(rest, t.asked === 'name')
   if (date) n.date = date; if (time) n.time = time; if (party) n.party = party; if (name) n.name = name
   if (phone) n.phone = phone; else if (t.asked === 'phone' && a.calling && /\b(this|same|that|yes|yep|yeah|calling)\b/i.test(said)) n.phone = a.calling
   const s = a.services.find(x => said.toLowerCase().includes(x.name.toLowerCase())); if (s) n.service = s.id
+  if (/\b(table|seats?|dinner|lunch|brunch)\b/i.test(said)) n.table = true
   return { talk: n, changed: (['date', 'time', 'party', 'name', 'phone', 'service'] as const).some(k => n[k] !== t[k]) }
 }
 export function needs(t: Talk, a: Around): Need | null {
-  return a.services.length > 1 && !t.service ? 'service' : !t.party ? 'party' : !t.date ? 'date' : !t.time ? 'time' : !t.name ? 'name' : !t.phone ? 'phone' : null
+  return a.services.length > 1 && !t.service && !t.table ? 'service' : !t.party ? 'party' : !t.date ? 'date' : !t.time ? 'time' : !t.name ? 'name' : !t.phone ? 'phone' : null
 }
 export function question(n: Need, a: Around): string {
   return { service: `What would you like to book: ${list(a.services.slice(0, 8).map(s => s.name))}?`, party: 'How many people?', date: 'What day would you like?', time: 'What time?', name: 'What name should I put it under?', phone: a.calling ? 'Is the number you are calling from the best one to reach you on? Say yes, or tell me another.' : 'What phone number can the shop reach you on?' }[n]

@@ -62,6 +62,9 @@ describe('one draft from the till', () => {
     const src = readFileSync('src/lib/social/till-draft-store.ts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''); expect(src).not.toMatch(/scheduled_for|'(approved|scheduled|published)'|callModel|anthropic/i)
   })
 })
+describe('the owner’s list', () => {
+  it('is told which drafts came from the till, by the list route the page reads', () => { const r = readFileSync('src/app/api/social/posts/route.ts', 'utf8'); expect(r).toMatch(/industry_context' as const/); expect(r).toContain('from_till: isTillDraft(industry_context)'); expect(readFileSync('src/app/dashboard/social/page.tsx', 'utf8')).toContain("post.from_till ? 'What your till showed:'") })
+})
 describe('the rules', () => {
   const f = (o: Partial<DraftFacts>): DraftFacts => ({ shop: 'Sip', url: 'https://x/sip', today: '2027-01-09', yesterday: YES, sameDays: WEEKS, items: [], span: 30, tier: null, quiet: null, lately: new Set(), ...o })
   const it1 = (sold: Record<string, number>, stock: number | null = null) => [{ id: 'a', name: 'Muffin', image_url: null, sold, stock, r18: false }], usual = Object.fromEntries(WEEKS.map(d => [d, 6]))

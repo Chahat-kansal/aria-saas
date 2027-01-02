@@ -31,7 +31,7 @@ export async function makeTillDraft(businessId: string, now = new Date()): Promi
   const [biz, sales, products, tier, slow] = await Promise.all([
     supabaseAdmin.from('businesses').select('name, slug').eq('id', businessId).maybeSingle().then(r => ok<{ name: string | null; slug: string | null } | null>('businesses', r)),
     allRows(supabaseAdmin.from('pos_sale_items').select('id, product_id, quantity, returned_quantity, pos_sales!inner(created_at, status, business_id)').eq('pos_sales.business_id', businessId).eq('pos_sales.status', 'completed').gte('pos_sales.created_at', since).order('id')).then(r => ok<Array<{ product_id: string | null; quantity: number | null; returned_quantity: number | null; pos_sales: { created_at: string; status: string } | null }>>('pos_sale_items', r as never) ?? []),
-    allRows(supabaseAdmin.from('pos_products').select('id, name, image_url, track_stock, track_inventory, stock_quantity, quality_hold, requires_script, is_schedule_drug, show_online, category, ' + LICENCE_COLUMNS).eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).order('id')).then(r => ok<Array<LicenceItem & { id: string; name: string; image_url: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null; quality_hold: boolean | null; requires_script: boolean | null; is_schedule_drug: boolean | null; show_online: boolean | null }>>('pos_products', r as never) ?? []),
+    allRows(supabaseAdmin.from('pos_products').select('id, name, image_url, track_stock, track_inventory, stock_quantity, quality_hold, requires_script, is_schedule_drug, category, ' + LICENCE_COLUMNS).eq('business_id', businessId).eq('is_active', true).is('deleted_at', null).order('id')).then(r => ok<Array<LicenceItem & { id: string; name: string; image_url: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null; quality_hold: boolean | null; requires_script: boolean | null; is_schedule_drug: boolean | null }>>('pos_products', r as never) ?? []),
     newTier(businessId, toAESTStart(yesterday, tz)),
     computeSlowDay(businessId, tz),
   ])
@@ -43,8 +43,8 @@ export async function makeTillDraft(businessId: string, now = new Date()): Promi
     traded.add(d); if (!l.product_id || d >= today) continue
     const m = sold.get(l.product_id) ?? {}; m[d] = (m[d] ?? 0) + q; sold.set(l.product_id, m)
   }
-  // Held back, kept off the shop's pages, or sold only with a script: not something to post about.
-  const items: DraftItem[] = products.filter(p => !p.quality_hold && !p.requires_script && !p.is_schedule_drug && p.show_online !== false)
+  // Held back, or sold only with a script: not something to post about.
+  const items: DraftItem[] = products.filter(p => !p.quality_hold && !p.requires_script && !p.is_schedule_drug)
     .map(p => ({ id: p.id, name: p.name, image_url: p.image_url, sold: sold.get(p.id) ?? {}, stock: (p.track_stock || p.track_inventory) && p.stock_quantity != null ? Number(p.stock_quantity) : null, r18: is18Plus(p) }))
   const tomorrow = new Date(addDaysYmd(today, 1) + 'T12:00:00Z').getUTCDay()
   const draft = pickDraft({

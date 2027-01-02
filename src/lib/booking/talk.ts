@@ -45,8 +45,8 @@ export async function talkTurn(o: { shop: TalkShop; message: string; thread: Inb
     const q = had.asked === 'yes' ? 'yes' : needs(had, a)
     return { reply: 'Sorry, I did not get that. ' + (q === 'yes' ? 'Say yes to book, or tell me what to change.' : q ? question(q, a) : ''), talk: had }
   }
-  const unit = a.services.length ? 'time' : 'table'
-  if (t.date && t.party && !(a.services.length > 1 && !t.service)) {
+  const unit = t.service ? 'time' : 'table'
+  if (t.date && t.party && needs(t, a) !== 'service') {
     if (t.date < a.today) return { reply: 'That day has passed. What day would you like?', talk: { ...t, date: null, asked: 'date' } }
     const look = (time: string | null) => askTable(o.shop.id, { date: t.date!, time, party: t.party!, serviceId: t.service, what: unit }, now)
     let free = await look(t.time)

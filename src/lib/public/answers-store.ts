@@ -25,7 +25,7 @@ export async function stockProof(businessId: string, ids: string[], now = new Da
 }
 /** For a chat: looks up only the items the message is about, and puts what it found on them. */
 export async function proveStock(businessId: string, message: string, catalogue: PublicCatalogueItem[], tz?: string | null): Promise<void> {
-  const about = matchCatalogue(message, catalogue).filter(i => i.id && i.stock !== null && !i.soldOut), proof = await stockProof(businessId, about.map(i => i.id!))
+  const about = matchCatalogue(message, catalogue).filter(i => i.id && i.stock !== null && !i.soldOut), proof = await stockProof(businessId, about.map(i => i.id!)).catch((e: Error) => { console.error('[stock proof]', e.message); return new Map<string, StockProof | null>() }) // a chat must still answer
   for (const i of about) { i.proof = proof.get(i.id!) ?? null; i.tz = tz ?? null }
 }
 export async function askTable(businessId: string, a: { date: string; time: string | null; party: number; serviceId?: string | null; what?: string }, at = new Date()): Promise<TableAnswer> {

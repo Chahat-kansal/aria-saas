@@ -6,7 +6,7 @@ import type { TradingRecord } from '@/lib/money/trading-record'
 const num = { textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' } as const, small = { fontSize: 13, color: '#444', margin: '8px 0 0', lineHeight: 1.5 } as const
 export const SHEET = '@page{size:A4 portrait;margin:14mm}@media print{.no-print{display:none!important}.tr-w{overflow:visible!important}}.tr-w{overflow-x:auto}.tr-w table{border-collapse:collapse;width:100%;font-size:13px}.tr-w th,.tr-w td{border-bottom:1px solid #ccc;padding:7px 10px 7px 0;text-align:left}.tr-h{font-size:16px;margin:26px 0 8px}'
 export function TradingRecordBody({ r }: { r: TradingRecord }) {
-  const line = (label: string, m: TradingRecord['totals']) => <><td>{label}</td><td style={num}>{m.days}</td><td style={num}>{dollars(m.sales)}</td><td style={num}>{dollars(m.refunds)}</td><td style={num}>{dollars(m.gst)}</td><td style={num}>{dollars(m.net)}</td><td style={num}>{m.transactions.toLocaleString('en-AU')}</td></>
+  const line = (label: string, m: TradingRecord['totals']) => <><td style={{ whiteSpace: 'nowrap' }}>{label}</td><td style={num}>{m.days}</td><td style={num}>{dollars(m.sales)}</td><td style={num}>{dollars(m.refunds)}</td><td style={num}>{dollars(m.gst)}</td><td style={num}>{dollars(m.net)}</td><td style={num}>{m.transactions.toLocaleString('en-AU')}</td></>
   return <>
     <h1 style={{ fontSize: 24, margin: 0 }}>{r.business.name}</h1>
     <p style={{ margin: '4px 0 0' }}>Trading record. ABN {r.business.abn ?? 'not recorded'}. GST: {r.business.gst.toLowerCase()}.</p>

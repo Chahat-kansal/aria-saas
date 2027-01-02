@@ -9,6 +9,7 @@ vi.mock('@/lib/bookings/deposit-pay', () => ({ depositFor: async () => h.dep, as
 vi.mock('@/lib/bookings/deposit-store', () => ({ endHolds: async () => {}, holdEnded: () => false }))
 vi.mock('@/lib/booking/guest-email', () => ({ sendConfirmationEmail: async () => true }))
 import { hear, EMPTY, isYes, readDate, readName, readParty, readPhone, readTime, wantsBooking } from './spoken-booking'
+import { takeBooking } from './take-booking'
 import { takesTalk, talkTurn } from './talk'
 
 const B = '11111111-1111-4111-8111-111111111111', NOW = new Date('2027-01-05T01:00:00Z') /* Tuesday noon */, shop = { id: B, name: 'Sip', slug: 'sip', booking_link_slug: null, timezone: 'Australia/Melbourne' }
@@ -32,6 +33,7 @@ describe('what was said', () => {
   it('people, and a time is never taken for a number of people', () => { for (const [s, n] of [['table for two', 2], ['party of 12', 12], ['there are 5 of us', 5], ['for 7pm', null], ['for 7:30', null], ['for 30 minutes', null], ['just me', 1], ['for 8 january', null], ['for 99', null]] as const) expect(readParty(s), s).toBe(n); expect(readParty('4', true)).toBe(4) })
   it('a name and a phone', () => { expect(readName('my name is ana lopez and my number')).toBe('Ana Lopez'); expect(readName('Ana, 0412 345 678', true)).toBe('Ana'); expect(readName("I'm looking for a table")).toBeNull(); expect(readName('yes', true)).toBeNull(); expect(readPhone('0412 345 678')).toBe('0412345678'); expect(readPhone('for 4 at 7')).toBeNull() })
   it('a phone number is not read as a time or a day', () => expect(hear({ ...EMPTY, asked: 'phone' }, '03 9123 4567', { today: '2027-01-05', services: [], calling: null }).talk).toMatchObject({ phone: '0391234567', date: null, time: null, party: null }))
+  it('a day written in numbers is not a phone number, also beside one', () => { const a = { today: '2027-01-05', services: [], calling: null }; expect(hear(EMPTY, 'a table for 2 on 2027-01-08 at 6 pm', a).talk).toMatchObject({ date: '2027-01-08', time: '18:00', party: 2, phone: null }); expect(hear(EMPTY, '2027-01-08 at 6 pm, 0412 345 678', a).talk).toMatchObject({ date: '2027-01-08', time: '18:00', phone: '0412345678' }) })
   it('only a plain yes is a yes', () => { for (const s of ['yes', 'Yep, book it', 'ok', "that's right"]) expect(isYes(s), s).toBe(true); for (const s of ['yes but make it 8', 'ok wait', 'yes?', 'no', 'is that okay', 'okay if it is outside', 'yesterday']) expect(isYes(s), s).toBe(false) })
   it('wants a booking; not to cancel one, and not a book', () => { for (const s of ['book a table', 'is there a table free tonight', 'can I make a reservation']) expect(wantsBooking(s), s).toBe(true); for (const s of ['cancel my booking', 'do you sell tables', 'what time do you open', 'is the book in stock']) expect(wantsBooking(s), s).toBe(false) })
 })
@@ -63,5 +65,13 @@ describe('the conversation', () => {
     const p = { by: 'phone' as const, calling: '+61412345678' }; await say('book a table for 2 tomorrow at 6 pm under Ben', p); expect(thread.at(-1)!.content).toMatch(/number you are calling from/); expect((await say('yes', p))?.reply).toMatch(/Phone: the number you are calling from/); expect((await say('yes', p))?.reply).toMatch(/^Booked/); expect(h.rpc).toMatchObject([{ p_source: 'phone', p_customer_phone: '+61412345678' }])
   })
   it('what was agreed comes only from the stored thread; a person’s reply is not a read-back', async () => { await ready(); thread.push({ role: 'assistant', content: 'Hi, Sam here', timestamp: '', by: 'staff' as never }); expect((await say('yes'))?.booked).toBeUndefined(); expect(h.rpc).toEqual([]) })
+  it('a shop with services asks which one, unless they asked for a table', async () => {
+    h.db.tables.booking_services = ['Haircut', 'Colour'].map((name, i) => ({ id: 'sv' + i, business_id: B, name, duration_minutes: 30, is_active: true })); expect((await say('I want to make a booking for friday at 3pm'))?.reply).toBe('What would you like to book: Colour or Haircut?'.replace('Colour or Haircut', 'Haircut or Colour')); expect((await say('a haircut'))?.reply).toBe('How many people?')
+    await say('just me, my name is Ana'); await say('0412 345 678'); expect(thread.at(-1)!.content).toMatch(/^To check: Haircut for 1 on/); await say('yes'); expect(h.rpc).toMatchObject([{ p_service_id: 'sv0', p_duration_minutes: 30 }]); thread = []; expect((await say('a table for 2 on friday at 7pm'))?.reply).toMatch(/What name/)
+  })
+  it('the booking step itself refuses a time that is taken, shut or past, whoever asks', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); h.db.tables.bookings = [{ id: 'x1', customer_name: 'Zed', business_id: B, booking_date: '2027-01-08', booking_time: '19:00', duration_minutes: 60, table_id: 't1', status: 'confirmed' }]
+    const t = (booking_date: string, booking_time: string) => takeBooking({ business_id: B, customer_name: 'Ana', booking_date, booking_time, party_size: 2 }, 'phone'); for (const [d, x] of [['2027-01-08', '19:00'], ['2027-01-11', '12:00'], ['2027-01-04', '12:00'], ['2027-01-08', '23:00']]) expect(await t(d, x), d + x).toMatchObject({ ok: false, status: 409 }); expect(h.rpc).toEqual([]); expect((await t('2027-01-08', '12:00')).ok).toBe(true); vi.useRealTimers()
+  })
   it('a shop with no booking hours is left to its old way', async () => { expect(await takesTalk(B)).toBe(true); h.db.tables.booking_availability = []; expect(await takesTalk(B)).toBe(false) })
 })
