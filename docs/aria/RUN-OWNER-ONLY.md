@@ -1,6 +1,6 @@
 # RUN — OWNER-ONLY (M91, second part), 3 Jan 2027
 
-**Built on branch `owner-only`. Not live. No database change.** The founder chose: connecting accounts and customer credit are the owner's; gift cards and menu prices stay with managers.
+**Live 3 Jan 2027 with the founder's yes. No database change.** The founder chose: connecting accounts and customer credit are the owner's; gift cards and menu prices stay with managers.
 
 ## What changed
 - **Connecting an outside account:** Square, Shopify, Lightspeed, Kounta, Xero and Slack. A manager is sent back to the Integrations page with "Connection failed: only the owner can connect accounts". Returning from Square or the bank link asks too.
