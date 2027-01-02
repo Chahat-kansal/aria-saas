@@ -222,6 +222,11 @@ jobs:
       group: live-site
       cancel-in-progress: true
     runs-on: ubuntu-24.04
+    # LIVE-TEST-ONE — one run against the live site at a time. Two overlapped on 3 Jan 2027 (several publishes in an hour) and slowed the live
+    # database about fifteen times, for the owner too. A newer publish replaces an older run: only the newest site is worth testing.
+    concurrency:
+      group: live-site-test
+      cancel-in-progress: true
     permissions:
       contents: read
       actions: read
