@@ -30,6 +30,8 @@ const fakeClient = {
 const has = (c: Call, op: string) => c.ops.some((o) => o[0] === op)
 const opArgs = (c: Call, op: string) => c.ops.find((o) => o[0] === op)?.[1]
 const eqVal = (c: Call, col: string) => c.ops.find((o) => o[0] === 'eq' && o[1][0] === col)?.[1][1]
+// Which shop this is has its own tests (src/lib/auth/shop-wall.test.ts).
+vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => 'b1', userCanUseBusiness: async () => true }))
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => fakeClient }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: fakeClient }))
 vi.mock('@/lib/api/with-error-capture', () => ({ withErrorCapture: (_n: string, fn: unknown) => fn }))

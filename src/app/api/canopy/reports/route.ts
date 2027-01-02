@@ -7,6 +7,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { saveReport, listSavedReports, type ReportSourceKind, type ReportGrounding } from '@/lib/aria/canopy-reports'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — a report saved to Files. The handler keeps its own source_kind / title messages.
 const SaveReportBody = z.object({
@@ -17,12 +18,6 @@ const SaveReportBody = z.object({
   html: z.string().nullish(),
 }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 const VALID_KINDS: ReportSourceKind[] = ['ask_aria_deliverable', 'weekly_report', 'daily_briefing', 'profit_leaks']
 const VALID_GROUNDING: ReportGrounding[] = ['verified', 'derived', 'estimated']

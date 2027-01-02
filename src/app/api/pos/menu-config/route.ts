@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zId, validateQuery } from '@/lib/api/validate'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ id: z.string().optional() }).passthrough()
@@ -42,7 +43,7 @@ async function getBid(userId: string): Promise<string | null> {
     .select('business_id')
     .eq('user_id', userId)
     .maybeSingle()
-  if (active?.business_id) return active.business_id as string
+  if (active?.business_id && await userCanUseBusiness(userId, active.business_id as string)) return active.business_id as string
   const { data } = await s
     .from('businesses')
     .select('id')

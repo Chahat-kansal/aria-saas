@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { parseBody } from '@/lib/api/validate'
+import { userCanUseBusiness } from '@/lib/auth/get-bid'
 
 // M21 — a new menu modifier group. Every field is cast or checked by the handler itself; a bad
 // body still gets the handler's own 'Invalid JSON body'.
@@ -28,7 +29,7 @@ async function getBid() {
     .select('business_id')
     .eq('user_id', user.id)
     .maybeSingle()
-  if (active?.business_id) return active.business_id as string
+  if (active?.business_id && await userCanUseBusiness(user.id, active.business_id as string)) return active.business_id as string
   const { data: biz } = await supabase
     .from('businesses')
     .select('id')

@@ -12,6 +12,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 const BID = '11111111-1111-4111-8111-111111111111'
 const upserts: Array<Record<string, unknown>> = []
 
+// Which shop this is has its own tests (src/lib/auth/shop-wall.test.ts).
+vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => BID, userCanUseBusiness: async () => true }))
 vi.mock('@/lib/supabase-server', () => ({
   createServerSupabaseClient: () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'u1' } }, error: null }) },

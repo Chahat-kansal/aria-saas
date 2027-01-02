@@ -10,6 +10,7 @@ import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
 import { guardUrl } from '@/lib/security/url-guard'
 import { resolveOwnerBusinessId } from '@/lib/community/resolveOwnerBusinessId'
 import { isStudioVideoUnlocked, requireStudioVideo } from '@/lib/studio/paid-media-gate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ job_id: z.string().optional(), prompt: z.string().optional(), access: z.string().optional() }).passthrough()
@@ -168,12 +169,7 @@ async function _GET(req: Request) {
 
     // Persist to the studio library so the video appears in the Library tab.
     const { supabaseAdmin } = await import('@/lib/supabase-admin')
-    const { data: activeBiz } = await supabaseAdmin
-      .from('user_active_business')
-      .select('business_id')
-      .eq('user_id', user.id)
-      .maybeSingle()
-    const businessId = activeBiz?.business_id ?? null
+    const businessId = await getBid(supabase, user.id)
 
     let asset = null
     if (businessId) {

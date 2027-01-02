@@ -11,6 +11,7 @@ import { renderBatchHtml, type BatchTemplate, type BatchRenderItem } from '@/lib
 import { resolveTicketPrice } from '@/lib/tickets/ticket-price'
 import { z } from 'zod'
 import { validateBody, zNumeric, zJsonObject } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — a batch of shelf tickets to print: the products, the template, how many copies of each and
 // any one-off price overrides. The handler keeps its own 'productIds and templateId required'.
@@ -31,8 +32,7 @@ async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', user.id).maybeSingle()
-  const bid = (active?.business_id as string | null) ?? (await supabase.from('businesses').select('id').eq('user_id', user.id).eq('is_active', true).limit(1).maybeSingle()).data?.id as string | null
+  const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ error: 'No business' }, { status: 400 })
 
   const parsed = await validateBody(req, GenerateTicketsBody)

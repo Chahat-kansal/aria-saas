@@ -10,6 +10,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { validateBody, zFlag, zId, zNumeric, validateQuery } from '@/lib/api/validate'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ date: z.string().optional() }).passthrough()
@@ -33,16 +34,6 @@ const ProductionPlanPatchBody = z.object({
   notes: z.string().nullish(),
 }).passthrough()
 
-// CANON-RAIL-1 beachhead — GET keeps its own local getBid(): its no-business response is
-// `{ plans: [] }` (200), not the standard `{ error: 'No business' }` (400) withBusinessContext
-// returns, so migrating it would change behavior. POST/PATCH below already use the standard
-// shape and move onto the rail. Extend-never-remove: this local helper stays for GET's sake.
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
-  const { data: a } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (a?.business_id) return a.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()

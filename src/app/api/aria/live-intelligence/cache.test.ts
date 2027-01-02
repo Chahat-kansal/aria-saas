@@ -12,7 +12,7 @@ import { insertCouncilRun } from '@/lib/aria/answer-council'
 
 const load = async () => (await (POST as unknown as (r: Request) => Promise<Response>)(new Request('http://x', { method: 'POST' }))).json()
 
-beforeEach(() => { h.asked = 0; h.db = schemaDb({ user_active_business: [{ user_id: 'owner', business_id: 'A' }] }) })
+beforeEach(() => { h.asked = 0; h.db = schemaDb({ businesses: [{ id: 'A', user_id: 'owner', is_active: true }], user_active_business: [{ user_id: 'owner', business_id: 'A' }] }) })
 
 describe('B7 — the dashboard card pays for one answer an hour, not one per load', () => {
   it('the second load comes from the cache', async () => {

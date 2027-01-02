@@ -6,17 +6,12 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { ariaInvoke } from '@/lib/aria/invoke'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
+import { getBid } from '@/lib/auth/get-bid'
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 45;
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 // Sprint Intel v2: route through full 4-layer architecture (judge + rate limit + observability)
 async function _POST(req: Request) {

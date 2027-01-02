@@ -10,6 +10,7 @@ import { trackUsage } from '@/lib/track-usage'
 import { z } from 'zod'
 import { validateBody, zFlag, zNumeric } from '@/lib/api/validate'
 import { normalizeFrequency, isDeliverableSchedule, readDeliverableSpec } from '@/lib/reports/schedule-due'
+import { getBid } from '@/lib/auth/get-bid'
 
 // M21 — a new scheduled report. The handler keeps its own messages.
 const CreateScheduleBody = z.object({
@@ -30,12 +31,6 @@ const ToggleScheduleBody = z.object({
   is_active: zFlag.nullish(),
 }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string): Promise<string | null> {
-  const { data: active } = await supabase.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _GET(_req: Request) {
   const supabase = createServerSupabaseClient()
