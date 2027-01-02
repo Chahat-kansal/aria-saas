@@ -124,3 +124,12 @@ Found by the tests and fixed: the new icons had pushed Stock off the first page 
 Checks: touch test 151/151 at 390x800 and 360x640. Not done: a physical phone, a real login, `check:live`. Tilt measured 21 fps in the moments she is moving, on a machine without a graphics chip; not measured on a phone.
 
 Gates: tsc 0, vitest 10,597 green, lint 0 errors, `BUILD_EXIT=0`. This machine allows 6 GB, so type check, lint and compile ran one after another (`BENCH_BUILD=1`), not in one process; Vercel's preview runs them together. An open bill is decided by the till's own `isOpen`, so a paid bill left on a table is not counted.
+
+## ARIA-PHONE-GLOSS, 2 Jan 2027: lit glass
+Chahat: "I don't feel the phone os looks polished or looks same as the reference photos… more glossy and polished and beautiful."
+- Lilac and Green, light and dark. `gloss.css` (loaded after `phone.css`) and the gloss layers in `icons.tsx`. Canopy look untouched. No feature, text, order or data changed.
+- Icons: light dome, bright rim, light at the foot and the tile's own colour under it. The hard lower band and the dark slab edge are gone from these two designs.
+- Cards, ask bar, dock, weather button and lock-screen notices are bright glass. The takings card is the brightest pane, figures in ink, instead of a solid block of colour.
+- Home paper: `pearl-silk-*` and `aqua-silk-*`, made from the lock screen's flower and ribbon by `scripts/aria-phone/home-silk.py`. The old soft papers stay in the repo.
+- Nothing blurs what is behind it, so nothing here costs a frame. Not measured on a real phone.
+- Checked: tsc, 10,597 tests, production build, aria-phone-flow (151 checks) on that build.

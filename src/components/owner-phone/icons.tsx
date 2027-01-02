@@ -26,6 +26,13 @@ export function IconDefs() {
       <linearGradient id="ap-frost" x2="0" y2="1"><stop stopColor="#fff" stopOpacity=".46" /><stop offset="1" stopColor="#fff" stopOpacity=".16" /></linearGradient>
       {(Object.keys(TONE) as Tone[]).filter(t => t !== 'Phone').map(t => <linearGradient key={t} id={'ap-t-' + t} x2="0" y2="1"><stop stopColor={'var(--a-' + t + ',' + TONE[t][0] + ')'} /><stop offset="1" stopColor={'var(--b-' + t + ',' + TONE[t][1] + ')'} /></linearGradient>)}
       <linearGradient id="ap-edge" x2=".4" y2="1"><stop stopColor="#fff" stopOpacity=".7" /><stop offset=".35" stopColor="#fff" stopOpacity=".06" /><stop offset="1" stopColor="#fff" stopOpacity=".26" /></linearGradient>
+      {/* lit glass (gloss.css): light from above, light gathered at the foot, and the tile's own colour falling under it */}
+      <clipPath id="ap-in"><use href="#ap-sq" /></clipPath>
+      <linearGradient id="ap-dome" x2="0" y2="1"><stop stopColor="#fff" stopOpacity=".72" /><stop offset=".55" stopColor="#fff" stopOpacity=".2" /><stop offset="1" stopColor="#fff" stopOpacity=".05" /></linearGradient>
+      <radialGradient id="ap-foot"><stop stopColor="#fff" stopOpacity=".62" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient>
+      <linearGradient id="ap-rim" x2=".25" y2="1"><stop stopColor="#fff" stopOpacity=".98" /><stop offset=".5" stopColor="#fff" stopOpacity=".38" /><stop offset="1" stopColor="#fff" stopOpacity=".8" /></linearGradient>
+      <linearGradient id="ap-ink" x2="0" y2="1"><stop offset=".35" stopColor="#fff" /><stop offset="1" stopColor="#fff" stopOpacity=".8" /></linearGradient>
+      {(Object.keys(TONE) as Tone[]).map(t => <radialGradient key={t} id={'ap-u-' + t}><stop stopColor={t === 'Phone' ? 'var(--glyph)' : 'var(--g-' + t + ',var(--b-' + t + ',' + TONE[t][1] + '))'} stopOpacity=".6" /><stop offset="1" stopColor={t === 'Phone' ? 'var(--glyph)' : 'var(--g-' + t + ',var(--b-' + t + ',' + TONE[t][1] + '))'} stopOpacity="0" /></radialGradient>)}
       <linearGradient id="ap-gold" x2="0" y2="1"><stop stopColor="#ffe3a6" /><stop offset="1" stopColor="#e0a84e" /></linearGradient>
     </defs></svg>
   )
@@ -69,9 +76,11 @@ export function PhoneIcon({ id, tone, size }: { id?: string; tone: Tone; size?: 
   const draw = G[id ?? ''] ?? G[tone === 'Phone' ? 'sys-web' : OF_AREA[tone]], plain = tone === 'Phone'
   return (
     <svg className={'ap-i' + (plain ? ' plain' : '') + (id ? ' i-' + id.replace(/[^a-z-]/gi, '') : '')} viewBox="0 0 100 100" width={size} height={size} aria-hidden="true">
+      <ellipse className="ap-under" cx="50" cy="99" rx="52" ry="19" fill={'url(#ap-u-' + tone + ')'} />
       <use className="ap-side" href="#ap-sq" y="4" fill={plain ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')'} /><use className="ap-side k" href="#ap-sq" y="4" />
       <use href="#ap-sq" fill={plain ? 'var(--tile)' : 'url(#ap-t-' + tone + ')'} />
       <use href="#ap-sq" fill="none" stroke="url(#ap-edge)" strokeWidth="1.5" transform="translate(.75 .75) scale(.985)" />
+      <g className="ap-gloss" clipPath="url(#ap-in)"><ellipse className="ap-halo" cx="50" cy="54" rx="50" ry="46" fill={'url(#ap-u-' + tone + ')'} /><ellipse className="ap-foot" cx="50" cy="104" rx="62" ry="40" fill="url(#ap-foot)" /><path className="ap-dome" d="M-4-4H104V30C88 44 70 47 50 47S12 44-4 30Z" fill="url(#ap-dome)" /><use href="#ap-sq" fill="none" stroke="url(#ap-rim)" strokeWidth="4.4" /></g>
       <g className="ap-pic"><g className="ap-sh3" transform="translate(20 23.2) scale(2.5)" fill="currentColor" color="#000">{draw('#000')}</g><g transform="translate(20 20) scale(2.5)" fill="currentColor" color={plain ? 'var(--glyph)' : 'var(--g-' + tone + ',#fff)'}>{draw(plain ? 'var(--tile)' : 'var(--b-' + tone + ',' + toneColor(tone) + ')')}</g></g>
       <g className="ap-frost"><use href="#ap-band" /><path d="M1 69H99" /></g>
     </svg>

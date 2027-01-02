@@ -1,5 +1,6 @@
 'use client'
 import './phone.css'
+import './gloss.css'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 
