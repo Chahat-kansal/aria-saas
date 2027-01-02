@@ -3,6 +3,8 @@ import { isStockTracked } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
+import { latestDailyScoredAt } from '@/lib/inventory/daily-scores'
+import { noted } from '@/lib/db/saved'
 
 // INV-VELOCITY-1 — HONEST product velocity + ABC tier from REAL completed sales. GROUNDING-TEETH:
 // every figure is computed from pos_sale_items (completed only, quantity − returned); cost via the
@@ -44,6 +46,9 @@ export interface VelocityResult {
 
 interface AggRow { product_id: string; product_name: string | null; units: number | null; this_half: number | null; base_half: number | null; revenue: number | null; win_start: string | null; win_end: string | null }
 
+/** A: inside the first 80% of sales. B: the next 15%. C: the rest. `before` is the share (0 to 1) sold by everything that sells better. */
+export const abcClass = (before: number): 'A' | 'B' | 'C' => (before < 0.8 ? 'A' : before < 0.95 ? 'B' : 'C')
+
 const median = (xs: number[]): number => {
   if (!xs.length) return 0
   const s = [...xs].sort((a, b) => a - b)
@@ -54,7 +59,8 @@ const median = (xs: number[]): number => {
 /** Compute honest velocity + ABC for every product with sales, over the real data window. */
 export async function computeVelocity(supabase: SupabaseClient, businessId: string): Promise<VelocityResult> {
   // Aggregate server-side (avoids the PostgREST row cap that truncates a large JS fetch).
-  const { data: aggData } = await supabase.rpc('velocity_aggregate', { p_business: businessId })
+  const { data: aggData, error: aggErr } = await supabase.rpc('velocity_aggregate', { p_business: businessId })
+  if (aggErr) throw new Error('sales could not be added up: ' + aggErr.message) // an empty answer would say nothing has ever sold
   const aggRows = (aggData ?? []) as AggRow[]
 
   // Day-bucketed scored_at → re-running the same day UPDATES (idempotent), a new day adds a snapshot.
@@ -84,7 +90,8 @@ export async function computeVelocity(supabase: SupabaseClient, businessId: stri
   const outletId = await resolveOutletId(supabase, businessId)
   const costMap = await resolveCostBatch(supabase, businessId, outletId)
   const productIds = [...agg.keys()]
-  const { data: prods } = await allRowsFor(productIds.slice(0, 10000), some => supabase.from('pos_products').select('id, name, price').in('id', some).order('id'))
+  const { data: prods, error: prodsErr } = await allRowsFor(productIds.slice(0, 10000), some => supabase.from('pos_products').select('id, name, price').in('id', some).order('id'))
+  if (prodsErr) throw new Error('prices could not be read: ' + prodsErr.message)
   const priceMap = new Map((prods ?? []).map(p => [p.id as string, { name: (p.name as string) ?? 'Unknown', price: Number(p.price) || 0 }]))
 
   // First pass — per-product metrics.
@@ -108,16 +115,16 @@ export async function computeVelocity(supabase: SupabaseClient, businessId: stri
   const medUnitsPerDay = median(pre.filter(p => p.units > 0).map(p => p.unitsPerDay))
   const medMarginPct = median(pre.filter(p => p.marginPct != null).map(p => p.marginPct as number))
 
-  // ABC by cumulative revenue (Pareto). Zero-units → 'dead' regardless.
+  // ABC by cumulative revenue (Pareto). Zero-units → 'dead' regardless. The class comes from the share BEFORE the product: counting its own share
+  // first made the one best seller of a small shop (over 80% or 95% of sales) a B or a C.
   const byRevenue = [...pre].sort((a, b) => b.revenue - a.revenue)
   const totalRevenue = byRevenue.reduce((s, p) => s + p.revenue, 0) || 1
   let cumulative = 0
   const abcMap = new Map<string, 'A' | 'B' | 'C' | 'dead'>()
   for (const p of byRevenue) {
     if (p.units <= 0) { abcMap.set(p.pid, 'dead'); continue }
+    abcMap.set(p.pid, abcClass(cumulative / totalRevenue))
     cumulative += p.revenue
-    const cumPct = (cumulative / totalRevenue) * 100
-    abcMap.set(p.pid, cumPct <= 80 ? 'A' : cumPct <= 95 ? 'B' : 'C')
   }
 
   const rows: VelocityRow[] = pre.map(p => {
@@ -163,7 +170,7 @@ export async function persistVelocity(supabase: SupabaseClient, businessId: stri
     recommended_grid_position: null, recommended_upsell_product_id: null, recommended_bundle_product_id: null,
     recommended_bundle_price: null, revenue_4h_before_change: null, revenue_4h_after_change: null, recommendation_outcome: null,
   }))
-  await supabase.from('product_performance_scores').upsert(payload, { onConflict: 'business_id,product_id,scored_at' })
+  noted(await supabase.from('product_performance_scores').upsert(payload, { onConflict: 'business_id,product_id,scored_at' }), 'product_performance_scores upsert')
 }
 
 export interface VelocitySummary {
@@ -177,12 +184,11 @@ export interface VelocitySummary {
 /** Lightweight groundTruth summary from the persisted table (no window scan). */
 export async function velocitySummary(supabase: SupabaseClient, businessId: string): Promise<VelocitySummary> {
   const empty: VelocitySummary = { scored_at: null, top_movers: [], dead_stock: [], counts: { A: 0, B: 0, C: 0, dead: 0 }, uncosted: 0 }
-  const { data: latest } = await supabase.from('product_performance_scores')
-    .select('scored_at').eq('business_id', businessId).order('scored_at', { ascending: false }).limit(1).maybeSingle()
-  if (!latest?.scored_at) return empty
+  const scoredAt = await latestDailyScoredAt(supabase, businessId)
+  if (!scoredAt) return empty
   const { data: scores } = await allRows(supabase.from('product_performance_scores')
     .select('product_id, period_hours, units_sold_this_period, units_sold_baseline_same_period, margin_pct, abc_tier')
-    .eq('business_id', businessId).eq('scored_at', latest.scored_at as string).order('id'))
+    .eq('business_id', businessId).eq('scored_at', scoredAt).order('id'))
   if (!scores?.length) return empty
   const ids = scores.map(s => s.product_id as string)
   const { data: prods, error: prodsErr } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', some).order('id'))
@@ -199,7 +205,7 @@ export async function velocitySummary(supabase: SupabaseClient, businessId: stri
     return { name: nameMap.get(s.product_id as string) ?? 'Unknown', units_per_day: Math.round(upd * 100) / 100, abc_tier: tier, counted: !notCounted.has(s.product_id as string) }
   })
   return {
-    scored_at: latest.scored_at as string,
+    scored_at: scoredAt,
     top_movers: [...enriched].sort((a, b) => b.units_per_day - a.units_per_day).slice(0, 5).map(({ counted: _c, ...m }) => m),
     dead_stock: enriched.filter(e => e.abc_tier === 'dead' && e.counted) /* an item that is not counted is not stock (TILL-FIX-1 P1) */.slice(0, 20).map(e => ({ name: e.name })),
     counts, uncosted,
@@ -209,10 +215,8 @@ export async function velocitySummary(supabase: SupabaseClient, businessId: stri
 /** Read the latest persisted velocity snapshot back into display shape (units_window/units_per_day are
  *  reconstructed from the two stored halves + period_hours). Returns null when nothing is persisted yet. */
 export async function readPersistedVelocity(supabase: SupabaseClient, businessId: string): Promise<VelocityResult | null> {
-  const { data: latest } = await supabase.from('product_performance_scores')
-    .select('scored_at').eq('business_id', businessId).order('scored_at', { ascending: false }).limit(1).maybeSingle()
-  if (!latest?.scored_at) return null
-  const scoredAt = latest.scored_at as string
+  const scoredAt = await latestDailyScoredAt(supabase, businessId)
+  if (!scoredAt) return null
 
   const { data: scores } = await allRows(supabase.from('product_performance_scores')
     .select('product_id, period_hours, units_sold_this_period, units_sold_baseline_same_period, velocity_vs_avg, margin_pct, margin_dollars_per_unit, margin_score, composite_score, performance_tier, abc_tier')
@@ -223,9 +227,9 @@ export async function readPersistedVelocity(supabase: SupabaseClient, businessId
   const { data: prods } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_products').select('id, name, price').in('id', some).order('id'))
   const pmap = new Map((prods ?? []).map(p => [p.id as string, { name: (p.name as string) ?? 'Unknown', price: Number(p.price) || 0 }]))
   // Real data window for the honesty note.
-  const { data: win } = await allRows(supabase.from('pos_sale_items')
-    .select('pos_sales!inner(created_at, status)').eq('business_id', businessId).eq('pos_sales.status', 'completed').not('product_id', 'is', null).order('id'))
-  const dates = (win ?? []).map((r: Record<string, unknown>) => (r.pos_sales as { created_at?: string } | null)?.created_at).filter(Boolean).sort() as string[]
+  // Two rows, not every sale line there is: this ran on each open of the page.
+  const edge = (ascending: boolean) => supabase.from('pos_sales').select('created_at').eq('business_id', businessId).eq('status', 'completed').order('created_at', { ascending }).limit(1).maybeSingle()
+  const dates = (await Promise.all([edge(true), edge(false)])).map(r => r.data?.created_at as string | undefined).filter((d): d is string => !!d)
   const periodHours = Number(scores[0].period_hours) || 24
   const days = Math.max(1, Math.round(periodHours / 24))
 

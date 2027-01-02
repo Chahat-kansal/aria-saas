@@ -100,6 +100,7 @@ export function Home({ first }: { first?: HomeData | null }) {
       {!free.length && <p style={{ margin: '0 0 10px', fontSize: fs(15), color: T.muted }}>{t(opens.length ? 'Nothing else you can take right now.' : 'None you can take right now.')}</p>}<OnCall on={d.on_call} onDone={load} />
 
       <Handover d={d} onDone={load} />
+      {!!d.years?.length && <div data-years><Title>{t('Years here')}</Title><Card>{d.years.map((y, i) => <p key={y.id} style={{ margin: i ? '6px 0 0' : 0, fontSize: fs(15.5), lineHeight: 1.45, color: T.ink }}><b>{y.me ? t('You') : <Own>{y.name}</Own>}</b>: {y.years === 1 ? t('1 year here') : t('{n} years here', { n: y.years })}</p>)}</Card></div>}
       {d.notices.length > 0 && <><Title>{t('From your manager')}</Title>{d.notices.map(n => <Card key={n.id} style={{ marginBottom: 10 }}><b style={{ fontSize: fs(15.5), color: T.ink }}><Own>{n.title}</Own></b><p style={{ margin: '4px 0 0', fontSize: fs(15), lineHeight: 1.5, color: T.ink, whiteSpace: 'pre-wrap' }}><Own>{n.body}</Own></p></Card>)}</>}
 
       {d.papers.length > 0 && <><Title right={<Link href="/staff/portal/documents" style={link}>{t('Add new one')}</Link>}>{t('Certificates')}</Title><Card accent={d.papers.some(p => p.expired) ? T.red : T.amber}>{d.papers.map(p => <p key={p.what} style={{ margin: '2px 0', fontSize: fs(15), color: p.expired ? T.red : T.ink }}><b><Own>{p.what}</Own></b>: {known(p.words.toLowerCase())}</p>)}</Card></>}

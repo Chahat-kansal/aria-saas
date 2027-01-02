@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { X, Volume2, VolumeX, Users, Send } from 'lucide-react'
@@ -173,11 +174,7 @@ export default function ViewerPage() {
       {/* Top bar */}
       <div style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 12px) + 12px)', left: 16, right: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{ width: 30, height: 30, borderRadius: '50%', background: stream?.businesses?.logo_url ? 'center/cover' : PALETTE.accent, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: PALETTE.ink, overflow: 'hidden' }}>
-            {stream?.businesses?.logo_url
-              ? <img src={stream.businesses.logo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              : (stream?.businesses?.name?.[0]?.toUpperCase() ?? '?')}
-          </div>
+          <ShopLogo src={stream?.businesses?.logo_url} name={stream?.businesses?.name} size={30} round on="#000000" />
           <div>
             <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{stream?.businesses?.name ?? 'Live'}</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

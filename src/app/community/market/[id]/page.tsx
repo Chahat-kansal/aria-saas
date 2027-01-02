@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
@@ -175,14 +176,7 @@ export default function ListingDetailPage() {
           background: C.surface, borderRadius: RADIUS.md, border: `1.5px solid ${C.border}`,
           textDecoration: 'none', color: C.text,
         }}>
-          <div style={{
-            width: 40, height: 40, borderRadius: '50%',
-            background: biz?.logo_url ? `url(${biz.logo_url}) center/cover` : C.accentDeep,
-            color: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontWeight: 700, fontSize: 16, border: `1.5px solid ${C.border}`, flexShrink: 0,
-          }}>
-            {!biz?.logo_url && (biz?.name?.[0] ?? '?')}
-          </div>
+          <ShopLogo src={biz?.logo_url} name={biz?.name} size={40} round style={{ border: `1.5px solid ${C.border}` }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <p style={{ fontSize: 14, fontWeight: 600, margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               {biz?.name}
@@ -247,14 +241,7 @@ export default function ListingDetailPage() {
 
             {/* Drawer header */}
             <header style={{ padding: '4px 16px 12px', borderBottom: `1.5px solid ${C.border}`, display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{
-                width: 36, height: 36, borderRadius: '50%',
-                background: biz?.logo_url ? `url(${biz.logo_url}) center/cover` : C.accentDeep,
-                color: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontWeight: 700, fontSize: 14, flexShrink: 0,
-              }}>
-                {!biz?.logo_url && (biz?.name?.[0] ?? '?')}
-              </div>
+              <ShopLogo src={biz?.logo_url} name={biz?.name} size={36} round />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ fontSize: 14, fontWeight: 700, margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   {biz?.name}

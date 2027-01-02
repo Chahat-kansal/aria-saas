@@ -83,6 +83,11 @@ jobs:
   e2e-local:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
+    # STALL-2 — e2e-local and smoke both use the live database, so for one commit they take turns. Exactly two jobs share this lane on
+    # purpose: GitHub keeps one waiting and CANCELS an older one when a third arrives, so do not add another job to it.
+    concurrency:
+      group: live-database-${{ github.event_name }}-${{ github.sha }}
+      cancel-in-progress: false
     # CI-REDIS-1 — the login limiter counts in a throwaway Redis that lives and dies with this job.
     # It used to share one hosted Upstash database through two GitHub secrets; that database went
     # away on 18 Dec 2026, Vercel was moved to a new one, these secrets were not, and every login in
@@ -212,7 +217,29 @@ jobs:
   test:
     if: github.event.client_payload.environment == 'production'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     steps:
+      # STALL-2 — every suite here uses the LIVE database, which is small. On 1 Jan 2027 this job ran beside e2e-local for 14 minutes and
+      # simple reads on ariaos.site took up to 28 seconds. So it lets the push suites finish first. Nothing is skipped: after 45 minutes it runs anyway.
+      - name: Wait for the other suites to leave the live database alone
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 90); do
+            busy=0
+            for w in e2e.yml smoke.yml; do
+              for s in queued in_progress; do
+                n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$w/runs?event=push&status=$s&per_page=1" --jq .total_count) || n=0
+                busy=$((busy + n))
+              done
+            done
+            [ "$busy" -eq 0 ] && { echo "Clear after $((i - 1)) checks"; exit 0; }
+            sleep 30
+          done
+          echo "::warning::Other suites still running after 45 minutes; running anyway"
+
       - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v5

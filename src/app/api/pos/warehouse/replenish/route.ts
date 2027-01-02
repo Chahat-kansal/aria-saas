@@ -31,7 +31,7 @@ async function _GET(req: Request) {
 
   const { data: products } = await allRows(supabase
     .from('pos_products')
-    .select('id, name, sku, stock_quantity, shelf_capacity, qty_backroom, cost_price, price, image_url')
+    .select('id, name, sku, stock_quantity, shelf_capacity, qty_backroom, price, image_url')
     .eq('business_id', bid)
     .eq('is_active', true)
     .eq('track_stock', true).not('track_inventory', 'is', false)

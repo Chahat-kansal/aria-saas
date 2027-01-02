@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -108,10 +109,12 @@ async function _GET(req: Request, { params }: Params) {
   // Returns id/name/sku/price/on_hand/cost_price for all active tracked products in the outlet.
   if (sp.get('mode') === 'catalog') {
     const { data: prods } = await allRows(supabaseAdmin.from('pos_products')
-      .select('id, name, sku, price, cost_price')
+      .select('id, name, sku, price')
       .eq('business_id', bid).eq('track_stock', true).not('track_inventory', 'is', false).eq('is_active', true)
       .order('name').order('id'))
     const ids = (prods ?? []).map(m => m.id as string)
+    // M112 — the offline list says the same cost as the online card beside it, which already came from the resolver.
+    const costs = perm.allowed ? await resolveCostBatch(supabaseAdmin, bid, outletId, ids) : null
     const ohMap = new Map<string, number>()
     if (ids.length) {
       const { data: inv } = await allRowsFor(ids, some => {
@@ -129,7 +132,7 @@ async function _GET(req: Request, { params }: Params) {
         sku: (m.sku as string | null) ?? null,
         price: Number(m.price) || 0,
         on_hand: ohMap.get(m.id as string) ?? 0,
-        cost_price: perm.allowed && m.cost_price != null ? Number(m.cost_price) : null,
+        cost_price: costs?.get(m.id as string)?.cost ?? null,
       })),
     })
   }

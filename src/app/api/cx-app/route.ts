@@ -21,6 +21,7 @@ const Patch = z.object({
   out: z.object({ option_id: z.string().uuid(), out: z.boolean() }).optional(),
   card: z.object({ on: z.boolean(), every: z.number().int().min(2).max(20), rewards: z.array(z.string().uuid()).max(6) }).optional(),
   gifts: z.object({ on: z.boolean(), amounts: z.array(z.number().int().min(5).max(500)).min(1).max(6) }).optional(),
+  nearby: z.object({ on: z.boolean() }).optional(),
 }).strict()
 
 /** Everything the owner's screen needs: the settings and the shop's own items, options and rewards to choose from. */
@@ -76,6 +77,7 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId }: BusinessConte
     // A different card length is a new card, so visits and opened cards both count from now (the screen says so).
     if (p.card) next.card = { ...p.card, since: cur.card.since && cur.card.every === p.card.every ? cur.card.since : p.card.on ? new Date().toISOString() : null }
     if (p.gifts) next.gifts = p.gifts
+    if (p.nearby) next.nearby = p.nearby
     return next
   })
   return NextResponse.json({ app, out: Array.from(outOn(app, today)) })

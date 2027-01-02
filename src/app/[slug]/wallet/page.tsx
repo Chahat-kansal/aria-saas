@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { APPLE_PASS_SIGNED, appleConfigured, googleConfigured } from '@/lib/loyalty/wallet-pass'
 import { WalletClient } from './WalletClient'
+import { nearbyShops } from '@/lib/cx/shop-extras'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getCxSessionServer } from '@/lib/cx/get-cx-session'
 import { resolveCxCustomer } from '@/lib/cx/resolve-cx-customer'
@@ -41,6 +42,8 @@ export default async function WalletPage({ params }: { params: { slug: string } 
   let progress: RewardProgress | null = null // STEAL-1 P5 — null = no card is drawn
   let earnTxns: Array<{ id: string; type: string; points_delta: number; reward_redeemed: string | null; item_name?: string | null; created_at: string }> = []
   let preloadTxns: Array<{ id: string; amount: number; type: string; description: string | null; created_at: string }> = []
+
+  const nearby = await nearbyShops(bid)
 
   // Fetch loyalty config for the business (program state + point value)
   const { data: loyCfg } = await supabaseAdmin
@@ -157,6 +160,7 @@ export default async function WalletPage({ params }: { params: { slug: string } 
       preloadTxns={preloadTxns}
       topUpUrl={topUpUrl}
       progress={progress}
+      nearby={nearby}
       walletPass={{ apple: appleConfigured() && APPLE_PASS_SIGNED, google: googleConfigured() }}
     />
   )

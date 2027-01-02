@@ -24,10 +24,12 @@ const RouteQuery = z.object({
 // (balances may only move through the loyalty engine). Writable columns are the live pos_customers
 // columns (information_schema, 18 Dec 2026) minus id, business_id, created_at,
 // loyalty_invite_token, points_balance, stamps_count, loyalty_points and loyalty_balance.
+// MS-BOOK (M103) — and minus credit_limit_cents and current_balance_cents: a limit is set by the owner in
+// /api/pos/accounts, and a balance is the ledger added up. No screen ever sent either one here.
 const CUSTOMER_PATCH_WRITABLE = [
   'customer_group_id', 'name', 'email', 'phone', 'total_spent', 'visit_count', 'balance', 'notes',
   'group_id', 'account_balance', 'price_list_id', 'total_spend', 'last_visit', 'group_name',
-  'credit_limit_cents', 'current_balance_cents', 'account_number', 'birthday', 'tags',
+  'account_number', 'birthday', 'tags',
   'last_visit_at', 'marketing_consent', 'updated_at', 'abn', 'tax_exempt', 'tax_exempt_type',
   'tax_exempt_certificate', 'tax_exempt_expires_at', 'square_customer_id', 'shopify_customer_id',
   'source', 'lightspeed_customer_id', 'rfm_recency_score', 'rfm_frequency_score',

@@ -1,9 +1,9 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { saveFetch } from '@/lib/api/save-fetch'
 
 import { useState, useEffect, useCallback } from 'react'
 import { CxTabBar } from '../CxTabBar'
-import { ItemLetter } from '@/components/public/ItemPicture'
 
 interface LinkedCard {
   id: string
@@ -212,11 +212,7 @@ export function AccountClient({ slug, bizName, logoUrl, customerId, name: initia
 
       {/* Header */}
       <div style={{ padding: '52px 20px 24px', textAlign: 'center' }}>
-        <div style={{
-          width: 72, height: 72, borderRadius: '50%', margin: '0 auto 14px',
-          background: logoUrl ? ('url(' + logoUrl + ') center/cover no-repeat #f0ede8') : '#f0ede8',
-          border: '2px solid rgba(0,0,0,0.08)', overflow: 'hidden',
-        }}>{!logoUrl && <ItemLetter name={currentName || bizName} size={36} />}</div>
+        <ShopLogo src={logoUrl} name={bizName} size={72} round style={{ margin: '0 auto 14px', border: '2px solid rgba(0,0,0,0.08)' }} />
         <h1 style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 28, margin: '0 0 8px', color: INK }}>
           {currentName || bizName}
         </h1>

@@ -1,5 +1,6 @@
 'use client'
 /** ONE-MENU — the shop's menu, in the same look as the home and item pages. Every link to "the menu" ends here. */
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { isSoldOut } from '@/lib/products/availability'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode'
@@ -108,7 +109,7 @@ export function CxMenuClient({ slug, bizName, logoUrl, categories, products, ord
       <header style={{ padding: '48px 18px 0' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <a className="cx-focus" href={'/' + slug} style={{ flex: 1, minWidth: 0, minHeight: 44, display: 'flex', alignItems: 'center', gap: 10, color: INK, textDecoration: 'none' }}>
-            <span style={{ width: 40, height: 40, borderRadius: 20, flexShrink: 0, overflow: 'hidden', background: logoUrl ? 'url(' + logoUrl + ') center/cover' : WHITE, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600 }}>{!logoUrl && bizName[0]}</span>
+            <ShopLogo src={logoUrl} name={bizName} size={40} round />
             <span style={{ fontSize: 15, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{bizName}</span>
           </a>
           <button className="cx-focus" onClick={() => void share()} aria-label={words.food ? 'Share this menu' : 'Share this shop'} style={round}><Share2 size={18} strokeWidth={1.5} /></button>

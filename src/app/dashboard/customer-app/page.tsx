@@ -164,6 +164,10 @@ export default function CustomerAppPage() {
         <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 14 }}>Amounts in whole dollars<input style={{ ...input, marginTop: 6 }} value={amounts} onChange={e => setAmounts(e.target.value)} placeholder="10, 25, 50, 100" inputMode="numeric" /></label>
         <button style={main} disabled={!!busy || !amountList.length || amountList.length > 6} onClick={() => void save('gifts', { gifts: { on: d.app.gifts.on, amounts: amountList } }, 'Saved.')}>{busy === 'gifts' ? 'Saving…' : 'Save the amounts'}</button>
       </section>
+
+      <section style={{ ...panel, marginBottom: 0 }}>
+        <Head title="Shops nearby" aside={<Switch on={d.app.nearby.on} disabled={!!busy} label="Shops nearby" onChange={v => void save('nearby', { nearby: { on: v } }, v ? 'Your shop is listed now.' : 'Your shop is no longer listed, and no other shop shows in your app.')} />}>When this is on, your shop shows in the apps of other shops within about 5 km that also switched it on, and they show in yours, on the customer’s wallet page. They may sell what you sell.</Head>
+      </section>
     </div>
   )
 }

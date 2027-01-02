@@ -9,6 +9,7 @@ import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/l
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { validateBody, zFlag, validateQuery } from '@/lib/api/validate'
+import { requireStudioImage } from '@/lib/studio/paid-media-gate'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ folder: z.string().optional(), id: z.string().optional(), limit: z.string().optional() }).passthrough()
@@ -307,6 +308,10 @@ Rules:
   const format = body.format ?? 'square'
   const usePro = body.prefer_pro === true
   const enhancedPrompt = buildEnhancedPrompt(body.prompt, style, format, biz as any)
+
+  // STUDIO-SPEND-GATE — daily limit per business, counted just before the first paid call.
+  const denied = await requireStudioImage(bid)
+  if (denied) return denied
 
   // Provider chain: Gemini Nano Banana (primary) → Stability → DALL-E → FLUX
   let result: { url: string; provider: string } | null = null

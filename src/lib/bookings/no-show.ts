@@ -33,3 +33,15 @@ export function latestUnmarked(rows: Array<{ id: unknown; business_id: unknown; 
   const day = left.map(r => String(r.booking_date).slice(0, 10)).sort().pop()
   return day ? { day, bookings: left.filter(r => String(r.booking_date).slice(0, 10) === day).map(r => ({ id: String(r.id), name: String(r.customer_name ?? '').trim() || 'No name', time: r.booking_time ? String(r.booking_time).slice(0, 5) : null })) } : null
 }
+
+/**
+ * MS-BOOK (M198) — the days this guest booked and did not come, newest first. The same person is the same mobile or the same email; a name alone proves nothing. A plain
+ * list of dates for staff to read: no score, and nobody is refused because of it.
+ */
+type Guest = { id: string; customer_phone?: string | null; customer_email?: string | null }
+const digits = (p?: string | null) => { const d = (p ?? '').replace(/\D/g, '').replace(/^(?:0061|61|0)/, ''); return d.length >= 8 ? d : null }
+const mail = (e?: string | null) => (e ?? '').trim().toLowerCase() || null
+export function noShowDates(all: Array<Guest & { booking_date: string; status?: string | null; cancellation_reason?: string | null }>, who: Guest): string[] {
+  const p = digits(who.customer_phone), e = mail(who.customer_email); if (!p && !e) return []
+  return all.filter(b => b.id !== who.id && (b.status === 'no_show' || bookingStatus(b) === 'no_show') && ((p && digits(b.customer_phone) === p) || (e && mail(b.customer_email) === e))).map(b => String(b.booking_date).slice(0, 10)).sort().reverse()
+}

@@ -55,7 +55,7 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
 
     const { data: prod } = await supabaseAdmin
       .from('pos_products')
-      .select('stock_quantity, name, cost_price')
+      .select('stock_quantity, name')
       .eq('id', line.product_id)
       .eq('business_id', business_id)
       .single()

@@ -94,3 +94,6 @@ His approved design (artifact "Canopy", `Main.dc.html` and `Decisions.dc.html`),
 - Found while testing: when the news cleared under a thumb that was still down, the row that moved up was tapped and opened Stock. The list now changes only after the thumb is up.
 - Additions to routes, old answers unchanged: `/api/weather?mode=full`; `/api/owner/tile?days=1` also gives `by_hour`, `hour`, `date`, `opens_hour`, `open`. No schema change, no AI call, till untouched.
 - Checks: touch test 119 of 119 at 390x800 and 360x640 on a production build (pretend database, Chromium). Processor slowed four times: panels 56 to 61 frames a second, dock 61, clearing 60. Not run on a physical phone, with a real login, or with `check:live`.
+
+### Made ready for main (2 Jan 2027)
+He said "I like it". `main` was merged into `aria-phone` with no conflicts. Files changed on both sides, read by eye: proactive-tick, dashboard layout, owner-entry. One change after reading main: one-tap Yes now follows main's own rule for what may be answered without the app (`needsSignIn`, M188), so anything Aria carries out on a yes shows Open. Checks on the merged code: types 0, 10,434 tests, touch test 119 of 119, production build. Not pushed to main: that waits for his yes. Going live also means the installed owner app opens on the phone home screen and the owner pages get a Phone link.

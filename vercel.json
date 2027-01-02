@@ -152,6 +152,14 @@
     {
       "path": "/api/cron/staff-notices",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/waitlist",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/live-sales",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

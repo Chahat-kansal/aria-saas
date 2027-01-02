@@ -20,7 +20,7 @@ interface ReplenishItem { id: string; name: string; floor_qty: number; backroom_
 interface PO { id: string; po_number: string; status: string; supplier_name: string | null; created_at: string; total_cost_cents: number; line_items: unknown[] | null }
 interface Transfer { id: string; from_outlet: { name: string } | null; to_outlet: { name: string } | null; product: { name: string } | null; qty: number; status: string; created_at: string }
 interface DeadItem { id: string; name: string; stock_quantity: number; value_cost: number; days_since: number; suggested_action: string }
-interface ExpiryAlert { id: string; product_id: string; product_name: string; days_until_expiry: number; expiry_date: string | null; stock_quantity: number }
+interface ExpiryAlert { id: string; product_id: string; product_name: string; days_until_expiry: number; expiry_date: string | null; stock_quantity: number; markdown_to?: number | null; cost_words?: string | null }
 
 export default function WarehousePage() {
   const { business } = useBusinessContext()
@@ -297,11 +297,12 @@ export default function WarehousePage() {
                   <p style={{ fontSize: 11, color: alert.days_until_expiry <= 3 ? C.red : alert.days_until_expiry <= 7 ? C.amber : C.muted }}>
                     Expires in <strong>{alert.days_until_expiry}</strong> day{alert.days_until_expiry !== 1 ? 's' : ''}{alert.expiry_date ? ' (' + alert.expiry_date + ')' : ''}
                   </p>
+                  {alert.cost_words && <p role="note" style={{ fontSize: 13, color: C.amber, lineHeight: 1.45, marginTop: 4 }}>{alert.cost_words}</p>}
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button onClick={() => expiryAction(alert, 'mark_down')} disabled={actioning === alert.id}
                     style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(245,158,11,0.3)', background: 'rgba(245,158,11,0.1)', color: C.amber, fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', minHeight: 44, opacity: actioning === alert.id ? 0.6 : 1 }}>
-                    −30% Markdown
+                    −30% Markdown{alert.markdown_to ? ' to $' + alert.markdown_to.toFixed(2) : ''}
                   </button>
                   <button onClick={() => expiryAction(alert, 'write_off')} disabled={actioning === alert.id}
                     style={{ padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.1)', color: C.red, fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', minHeight: 44, opacity: actioning === alert.id ? 0.6 : 1 }}>

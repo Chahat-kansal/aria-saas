@@ -1,4 +1,5 @@
 'use client';
+import MadeFoodNote from '@/components/recipes/MadeFoodNote'
 import Mark from '@/components/pos/shop/Mark'
 import { useState, useEffect, useCallback } from 'react';
 import { useShopView } from '@/components/pos/shop/use-shop-view';
@@ -369,6 +370,7 @@ export default function HistoryPage() {
               {/* Return confirm */}
               {returnMode && Object.values(returnItems).some(Boolean) && (
                 <div style={{ marginBottom: 12 }}>
+                  <MadeFoodNote color={C.muted} />
                   <button onClick={() => processReturn()} disabled={processing} style={{ width: '100%', padding: '10px', borderRadius: 10, border: 'none', background: '#EF4444', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: processing ? 0.5 : 1 }}>
                     {processing ? 'Processing…' : `Return ${Object.values(returnItems).filter(Boolean).length} item(s)`}
                   </button>

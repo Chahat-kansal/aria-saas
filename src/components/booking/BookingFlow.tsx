@@ -8,6 +8,8 @@ import TurnstileWidget from '@/components/security/TurnstileWidget'
 import { CxTabBar } from '@/app/[slug]/CxTabBar'
 import { FloorCanvas, type FloorElement } from './FloorCanvas'
 import { ExtraOffer, type Extra } from './ExtraOffer'
+import { WaitlistJoin } from './WaitlistJoin'
+import { depositCents, ruleWords, type DepositsDoc } from '@/lib/bookings/deposit-rules'
 import { BG, INK, INK_MUTED, ACCENT, ACCENT_TEXT, RED, FD, FB, glassCard, pillPrimary, pillOutline, h1Style, shimmerCss, localDateStr, fmtDateInTz } from './tokens'
 import { businessToday } from '@/lib/date-au'
 import { shopWords } from '@/lib/public/shop-words'
@@ -165,6 +167,9 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
   const [booking, setBooking] = useState<Record<string, unknown> | null>(null)
   // STEAL-1 P3 — one optional extra, shown only if the owner switched it on. Never pre-ticked.
   const [extra, setExtra] = useState<Extra | null>(null)
+  // MS-BOOK — set only when the owner asks for a deposit, or keeps a waitlist.
+  const [ask, setAsk] = useState<Pick<DepositsDoc, 'mode' | 'per_person_cents' | 'over' | 'refund_hours'> | null>(null), [agreed, setAgreed] = useState<{ cents: number; rule: string } | null>(null)
+  const [waits, setWaits] = useState(false)
   const [wantsExtra, setWantsExtra] = useState(false)
   const [extraAdded, setExtraAdded] = useState<{ name: string; price: number } | null | undefined>(undefined)
 
@@ -177,6 +182,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
         if (d.business) {
           setBiz(d.business)
           setServices(d.services ?? [])
+          setAsk(d.deposit ?? null); setWaits(!!d.waitlist)
           setStep((d.services ?? []).length > 0 ? 'service' : 'date')
           setLoadState('ok')
         } else {
@@ -252,6 +258,9 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
     setStep('table')
   }
 
+  // What the server last said wins over what this page worked out when it was opened.
+  const owed = ask && biz ? depositCents(ask, partySize) : 0, deposit = agreed ?? (owed > 0 && ask && biz ? { cents: owed, rule: ruleWords(owed, ask.refund_hours, biz.name) } : null)
+  useEffect(() => { setAgreed(null) }, [partySize, ask])
   async function submit() {
     if (!biz || !form.name || !selDate || !selTime) return
     setSubmitting(true); setError('')
@@ -265,10 +274,13 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
         party_size: partySize, turnstile_token: turnstileToken,
         table_id: selTableId, seating_area: selArea,
         extra_product_id: extra && wantsExtra ? extra.product_id : null,
+        ...(deposit ? { deposit_cents: deposit.cents } : {}),
       }),
     }).catch(() => null)
     if (!res) { setError('We lost connection. Your booking may have gone through, so please check your email or call before booking again.'); setSubmitting(false); return }
     const d = await res.json().catch(() => ({}))
+    if (d.pay_url) { window.location.assign(d.pay_url); return } // the table is held while they pay on Stripe's page
+    if (d.deposit?.rule) setAgreed({ cents: d.deposit.cents, rule: d.deposit.rule })
     if (d.booking) { setEmailSent(d.email_sent); setExtraAdded(d.extra_added); setBooking(d.booking); setStep('done') }
     else setError(d.error || 'Could not confirm your booking. Please try again.')
     setSubmitting(false)
@@ -313,7 +325,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
 
   return wrap(
     <div>
-      <ShopLogo src={biz.logo_url} size={64} style={{ margin: '0 auto 12px' }} />
+      <ShopLogo name={biz.name} src={biz.logo_url} size={64} style={{ margin: '0 auto 12px' }} />
       <h1 style={{ ...h1Style, marginBottom: 6 }}>{biz.name}</h1>
       <p style={{ textAlign: 'center', fontFamily: FB, fontSize: 13, color: INK_MUTED, marginBottom: 20 }}>{words.book} online</p>
 
@@ -399,6 +411,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
           <div style={{ marginBottom: 20 }}>
             <SlotGrid slots={slots} loading={slotsLoading} selected={selTime} onSelect={chooseTime} closed={closed} problem={error} />
           </div>
+          {waits && !slotsLoading && <WaitlistJoin businessId={biz.id} shop={biz.name} date={selDate} dateWords={fmtD(selDate)} party={partySize} serviceId={selService?.id ?? null} taken={slots.filter(x => !x.available).map(x => x.time)} noneFree={slots.length > 0 && !slots.some(x => x.available)} />}
           <button onClick={() => setStep('date')} style={{ ...pillOutline, width: '100%', height: 46 }}>← Back</button>
         </div>
       )}
@@ -480,6 +493,12 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
           ))}
           {!form.email.trim() && !form.phone.trim() && <p style={{ fontFamily: FB, fontSize: 13, color: INK_MUTED, margin: '0 0 14px', lineHeight: 1.45 }}>Add an email or a mobile so {biz.name} can reach you if anything changes.</p>}
           {extra && <ExtraOffer extra={extra} checked={wantsExtra} onChange={setWantsExtra} />}
+          {deposit && (
+            <div data-testid="deposit-terms" style={{ ...glassCard, padding: '14px 16px', marginBottom: 14 }}>
+              <p style={{ fontFamily: FB, fontSize: 15, fontWeight: 700, color: INK, margin: '0 0 6px' }}>Deposit: A${(deposit.cents / 100).toFixed(2)}</p>
+              <p style={{ fontFamily: FB, fontSize: 14, color: INK, margin: 0, lineHeight: 1.55 }}>{deposit.rule}</p>
+            </div>
+          )}
           {error && (
             <div style={{ ...glassCard, padding: '10px 14px', marginBottom: 12, border: '1px solid rgba(239,68,68,0.3)' }}>
               <p style={{ color: RED, fontSize: 13, fontFamily: FB, margin: 0 }}>{error}</p>
@@ -491,7 +510,7 @@ export function BookingFlow({ slug, withTabBar = false }: { slug: string; withTa
           <div style={{ display: 'flex', gap: 10 }}>
             <button onClick={() => setStep(elements.length || areas.length ? 'table' : 'time')} style={{ ...pillOutline, flex: 1, height: 48 }}>← Back</button>
             <button onClick={submit} disabled={submitting || !form.name.trim()} style={{ ...pillPrimary, flex: 2, height: 48, opacity: submitting || !form.name.trim() ? 0.55 : 1 }}>
-              {submitting ? 'Confirming…' : 'Confirm booking'}
+              {submitting ? (deposit ? 'Opening payment…' : 'Confirming…') : deposit ? `Agree and pay A$${(deposit.cents / 100).toFixed(2)}` : 'Confirm booking'}
             </button>
           </div>
         </div>

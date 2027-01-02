@@ -1,5 +1,8 @@
 export const dynamic = 'force-dynamic'
+import { costWords } from '@/lib/pricing/cost-words'
+import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { resolveCostFor } from '@/lib/inventory/resolve-cost'
+import { adjustOutletStock, resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -49,16 +52,21 @@ async function _GET(req: Request) {
 
   const { data: alerts, error } = await supabase
     .from('pos_expiry_alerts')
-    .select('*, pos_products(name), pos_product_batches(expiry_date)')
+    .select('*, pos_products(name, price), pos_product_batches(expiry_date)')
     .eq('business_id', bid)
     .eq('acknowledged', false)
     .order('days_until_expiry', { ascending: true })
     .limit(20)
   if (error) return NextResponse.json({ error: 'The expiry warnings could not be read.', alerts: [] }, { status: 500 })
 
+  // The button takes 30% off. What that sets, and whether it is below cost, is said before it is pressed.
+  const costs = await resolveCostBatch(supabase, bid, null, [...new Set((alerts ?? []).map(a => String(a.product_id)))])
+  const down = (a: any) => +(Number(a.pos_products?.price ?? 0) * 0.7).toFixed(2)
   return NextResponse.json({
     alerts: (alerts ?? []).map((a: any) => ({
       ...a,
+      markdown_to: down(a) > 0 ? down(a) : null,
+      cost_words: costWords(down(a), costs.get(String(a.product_id))),
       expiry_date: a.pos_product_batches?.expiry_date ?? null, // the date is on the batch, not on the warning
       product_name: a.pos_products?.name ?? 'Unknown product',
     })),
@@ -131,6 +139,11 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     if (wasteErr) return NextResponse.json({ error: 'Nothing was written off: ' + wasteErr }, { status: 500 })
     const { error: stockErr } = await supabaseAdmin.from('pos_products').update({ stock_quantity: newQty, updated_at: new Date().toISOString() }).eq('id', product_id).eq('business_id', bid)
     if (stockErr) return NextResponse.json({ error: 'The waste was recorded, but the stock count was not changed: ' + stockErr.message }, { status: 500 })
+    // STOCK-PROOF — the outlet's count is the one the till, the reorder list and the counts use. Only the old product total went down.
+    if (qty > 0) {
+      const outletId = await resolveOutletId(supabaseAdmin, bid)
+      if (outletId && await adjustOutletStock(supabaseAdmin, { businessId: bid, outletId, productId: String(product_id), delta: -qty }) === null) return NextResponse.json({ error: 'The waste was recorded, but the outlet\'s stock count was not changed. Please correct it in Stock.' }, { status: 500 })
+    }
     if (alert_id) await supabaseAdmin.from('pos_expiry_alerts').update({ acknowledged: true }).eq('id', alert_id).eq('business_id', bid)
     return NextResponse.json({ ok: true, new_qty: newQty })
   }

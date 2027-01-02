@@ -15,6 +15,7 @@ import { loadTeamDays } from '@/lib/staff/rostered'
 import { shiftInstant } from '@/lib/staff/roster-shape'
 import { paidOn } from '@/lib/staff/pay-paid-notes'
 import { loadSuper } from '@/lib/staff/super-due-load'
+import { keptDeposits } from '@/lib/bookings/deposit-store'
 import { tradingDate } from './trading-day'
 import { cashDays, dayEndsAfterMidnight, fixedCosts, madeIn, safeToSpend, tradingDayWords, type Cash, type CashDays, type ExpenseRow, type Made, type MoneyInput, type MoneyItem, type MoneySale, type MoneyWork, type Safe, type SafeParts } from './made'
 
@@ -71,7 +72,7 @@ export async function loadMoney(businessId: string, now = new Date()): Promise<M
       .then(q => rows<{ staff_member_id: string | null; staff_id: string | null; staff_name: string | null; clock_in: string; clock_out: string | null; break_minutes: number | null; hours_worked: number | null; pay_rate_cents: number | null; total_pay_cents: number | null; outlet_id: string | null }>('pos_timesheets', q)),
     loadTeamDays(businessId, first, addDaysYmd(day, 1), tz),
   ])
-  const [origins, putBack] = await Promise.all([originals(businessId, sold), returnedToStock(businessId, sold)])
+  const [origins, putBack, kept] = await Promise.all([originals(businessId, sold), returnedToStock(businessId, sold), keptDeposits(businessId, a, z)])
 
   // Each shop's own cost of an item; a sale with no shop on it uses the business's cost.
   const books = new Map<string | null, Map<string, ResolvedCost>>()
@@ -105,7 +106,7 @@ export async function loadMoney(businessId: string, now = new Date()): Promise<M
   const sales: MoneySale[] = sold.map(s => ({ id: s.id, total: Number(s.total_amount) || 0, at: Date.parse(s.created_at), outlet_id: s.outlet_id ?? null, refund: s.refund, card: s.refund ? 0 : cardPart(s), tax: s.refund ? refundTax(s, origins, noTax) : saleGstOf(s) }))
   const x: MoneyInput = {
     sales, items: moneyItems, work, fixed: fixedCosts(expenses), shut: hours.length ? hours.filter(h => h.is_closed).map(h => h.day_of_week) : null, card_fee_pct: typed.card_fee_pct,
-    has_staff: staff.some(s => !s.status || s.status === 'active'), bounds, now: now.getTime(),
+    has_staff: staff.some(s => !s.status || s.status === 'active'), bounds, now: now.getTime(), kept: kept.map(k => ({ at: Date.parse(k.at), cents: k.cents })),
   }
   const weekday = WEEKDAYS[new Date(day + 'T12:00:00Z').getUTCDay()], yesterday = addDaysYmd(day, -1)
   const shops = outlets.length > 1 ? [...outlets.map(o => ({ name: o.name, today: madeIn(x, 'shop', o.name, day, day, o.id) })), { name: 'No shop recorded', today: madeIn(x, 'shop', 'No shop recorded', day, day, null) }].filter((s, i) => i < outlets.length || s.today.transactions > 0 || s.today.costs > 0) : []
@@ -148,15 +149,23 @@ async function returnedToStock(businessId: string, sold: MoneySaleRow[]): Promis
   return out
 }
 
+type InvoiceRow = { supplier_name: string | null; total: number | null; amount: number | null; due_date: string | null; status: string | null }
+const readInvoices = (businessId: string) => allRows(supabaseAdmin.from('supplier_invoices').select('id, supplier_name, total, amount, due_date, status').eq('business_id', businessId).order('id')).then(q => rows<InvoiceRow>('supplier_invoices', q))
+function invoicesToBills(invoices: InvoiceRow[], today: string): Bill[] {
+  return invoices.filter(i => !['paid', 'cancelled', 'void', 'voided', 'rejected'].includes(String(i.status ?? '').toLowerCase())).map(i => ({ supplier: i.supplier_name || 'Supplier', amount: Number(i.total) || Number(i.amount) || 0, due: i.due_date?.slice(0, 10) ?? null, late: !!i.due_date && i.due_date.slice(0, 10) < today })).filter(b => b.amount > 0)
+}
+/** Supplier bills still to pay, late or due on or before `until`. Also read by the hand-over (owner-app/hand-over.ts). */
+export const billsDueBy = async (businessId: string, today: string, until: string): Promise<Bill[]> => invoicesToBills(await readInvoices(businessId), today).filter(b => b.due && b.due <= until).sort((p, q) => p.due!.localeCompare(q.due!))
+
 /** The phone's Money page: the same view, and what is already spoken for. */
 export async function loadPhoneMoney(businessId: string, now = new Date()): Promise<PhoneMoney> {
   const view = await loadMoney(businessId, now), until = addDaysYmd(view.day, BILL_DAYS)
   const [invoices, sup, runs] = await Promise.all([
-    allRows(supabaseAdmin.from('supplier_invoices').select('id, supplier_name, total, amount, due_date, status').eq('business_id', businessId).order('id')).then(q => rows<{ supplier_name: string | null; total: number | null; amount: number | null; due_date: string | null; status: string | null }>('supplier_invoices', q)),
+    readInvoices(businessId),
     loadSuper(businessId, now),
     supabaseAdmin.from('payroll_runs').select('notes, total_gross_cents').eq('business_id', businessId).eq('status', 'approved').gte('approved_at', new Date(now.getTime() - 14 * 86_400_000).toISOString()).then(q => rows<{ notes: string | null; total_gross_cents: number }>('payroll_runs', q)),
   ])
-  const open = invoices.filter(i => !['paid', 'cancelled', 'void', 'voided', 'rejected'].includes(String(i.status ?? '').toLowerCase())).map(i => ({ supplier: i.supplier_name || 'Supplier', amount: Number(i.total) || Number(i.amount) || 0, due: i.due_date?.slice(0, 10) ?? null, late: !!i.due_date && i.due_date.slice(0, 10) < view.day })).filter(b => b.amount > 0)
+  const open = invoicesToBills(invoices, view.day)
   const bills = open.filter(b => b.due && b.due <= until).sort((p, q) => p.due!.localeCompare(q.due!)), cents = (n: number) => Math.round(n) / 100
   let owed = 0, unpaidPay = 0
   for (const r of runs) if (!paidOn(r.notes)) unpaidPay += Number(r.total_gross_cents)

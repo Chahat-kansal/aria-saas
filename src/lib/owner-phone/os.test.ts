@@ -155,7 +155,8 @@ describe('safety', () => {
   it('money, anything with a PIN and a sign-in warning can never be approved from the list', () => {
     expect(quickApprove(d({}))).toBe(true)
     for (const o of [{ amount_cents: 0 }, { amount_cents: 500 }, { requires_stepup: true }, { domain: 'money' as const }, { kind: 'security_new_sign_in' }, { kind: 'security_data_export' }]) { expect(quickApprove(d(o)), JSON.stringify(o)).toBe(false); expect(oneTap(d(o))).toBe(false) }
-    expect(oneTap(d({ kind: 'connector_write' }))).toBe(false); expect(quickApprove(d({ kind: 'connector_write' }))).toBe(true)
+    for (const kind of ['connector_write', 'hypothesis', 'bas_reminder', 'price_change']) expect(oneTap(d({ kind, domain: 'growth', title: 'Do it' })), kind).toBe(false)
+    expect(oneTap(d({ kind: 'leave_request', domain: 'people', title: 'Leave request from Jordan' }))).toBe(true); expect(oneTap(d({ kind: 'flash_intervention', domain: null, title: 'Sms blast' }))).toBe(false); expect(quickApprove(d({ kind: 'connector_write' }))).toBe(true)
   })
   it('a search cannot carry a wildcard or a second filter', () => {
     expect(searchTerm('oat%')).toBe('oat'); expect(searchTerm('a,last_name.eq.x)')).toBe('a last name eq x'); expect(searchTerm('x')).toBeNull(); expect(searchTerm("O'Brien")).toBe("O'Brien"); expect(searchTerm('__')).toBeNull()

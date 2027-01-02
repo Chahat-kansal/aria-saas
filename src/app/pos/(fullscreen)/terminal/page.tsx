@@ -67,6 +67,8 @@ import type { SplitShare } from '@/components/pos/SplitModal';
 import { DAY_SKU, addUp } from '@/lib/pos/sale-lines';
 import BuyerDetails from '@/components/pos/BuyerDetails';
 import GiftCardRest from '@/components/pos/GiftCardRest';
+import { HouseAccountPay, onAccountCents, useHouseAccounts } from '@/components/pos/HouseAccount';
+import BookingDepositPick from '@/components/pos/BookingDepositPick';
 import { tenderLabel } from '@/lib/pos/tenders';
 import { shouldPauseGiftCardSale, giftCardTotal, readGiftCardWarnAmount, logScamPause, SCAM_PAUSE_QUESTION, DEFAULT_GIFT_CARD_WARN_AMOUNT } from '@/lib/pos/scam-pause';
 // M22 POS-STORE — the terminal's state lives in one per-terminal Zustand store (see the module header).
@@ -210,7 +212,7 @@ function getCategoryBg(catName: string | null | undefined): string {
 }
 
 const CART_SESSION_KEY = 'aria_pos_cart_v1';
-type PayMethod = 'card' | 'cash' | 'split' | 'gift_card' | 'direct_deposit' | 'preload';
+type PayMethod = 'card' | 'cash' | 'split' | 'gift_card' | 'direct_deposit' | 'preload' | 'account';
 
 /* ═══════════════════════════════════════════════════════════════════
    TERMINAL
@@ -585,6 +587,9 @@ export default function TerminalPage() {
   const [outlets, setOutlets] = posStore.slice<any[]>('outlets', []);
   const day = useDaySurcharge(activeOutletId);
   const prices = useCustomerPrices<CartItem>({ cart, setCart, customer, load: id => terminalActions.loadCustomerPrices(id), say: text => showToast(text, 'info'), outlet: activeOutletId });
+  const house = useHouseAccounts({ on: !!posSettings?.till?.accounts, customerId: customer?.id ?? null, load: () => terminalActions.loadAccounts(), sales: unsavedRef.current }); // M103 — on account
+  const houseRef = useRef(house); houseRef.current = house;
+  const accountTokenRef = useRef<string | null>(null); // the manager who said yes to going over the limit
   pricesRef.current = prices;
 
   // Bill splitting
@@ -740,7 +745,7 @@ export default function TerminalPage() {
       terminalActions.loadReceiptTemplates().then(r => r.json()).catch(() => ({ templates: [] })),
       terminalActions.loadSettings().then(r => r.json()).catch(() => ({ settings: null })),
     ]).then(([prod, park, tmplData, settingsData]) => {
-      if (settingsData?.settings || settingsData?.seller) setPosSettings({ ...(settingsData.settings ?? {}), seller: settingsData.seller });
+      if (settingsData?.settings || settingsData?.seller) setPosSettings({ ...(settingsData.settings ?? {}), seller: settingsData.seller, ...(settingsData.till ? { till: settingsData.till } : {}) });
       console.log('[POS perf] products:', (performance.now() - t0Prods).toFixed(2), 'ms');
       // ALWAYS run these — no early returns until after setLoading(false)
       if (prod.business_id) setBusinessId(prod.business_id);
@@ -964,7 +969,7 @@ export default function TerminalPage() {
     const reread = () => {
       terminalActions.loadSettings()
         .then(r => r.json())
-        .then(d => { if (!cancelled && (d?.settings || d?.seller)) setPosSettings({ ...(d.settings ?? {}), seller: d.seller }); })
+        .then(d => { if (!cancelled && (d?.settings || d?.seller)) setPosSettings({ ...(d.settings ?? {}), seller: d.seller, ...(d.till ? { till: d.till } : {}) }); })
         .catch(() => { /* non-fatal: the till must not care that a backdrop setting is stale */ });
     };
 
@@ -1240,7 +1245,9 @@ export default function TerminalPage() {
   /* ── Customer search ──────────────────────────────────────────── */
   const searchCustomers = useCallback(async (q: string) => {
     if (q.length < 2) { setCustomerResults([]); return; }
-    const r = await terminalActions.searchCustomers(q, businessId);
+    // No signal: the customers with an account are kept on the till, so they can still be found.
+    const r = await terminalActions.searchCustomers(q, businessId).catch(e => { const kept = houseRef.current.find(q); if (!kept.length) throw e; setCustomerResults(kept.map(k => ({ id: k.id, name: k.name, email: null, phone: k.phone, loyalty_points: 0, total_spent: 0 }))); return null; });
+    if (!r) return;
     const d = await r.json();
     setCustomerResults(d.customers || []);
   }, []);
@@ -2017,6 +2024,7 @@ export default function TerminalPage() {
       if (onCard <= 0 || (short > 0 && !restOn)) { setGiftCardError(onCard <= 0 ? 'Check the gift card first.' : `This card is A$${short.toFixed(2)} short. Choose how the rest is paid.`); return; }
       gift = { onCard, rest: restOn === 'cash' ? roundCash(short) : short, restOn };
     }
+    if (payMethod === 'account' && !splitRef.current && !house.account) { alert('Put a customer with an account on this sale first, or choose another way to pay.'); return; }
     const shares = splitRef.current;
     setProcessing(true);
 
@@ -2045,8 +2053,8 @@ export default function TerminalPage() {
     const t0Sale = performance.now();
     const cartSnapshot = [...cart, ...dayCart];
     const customerSnapshot = customer;
-    const shared = (m: 'cash' | 'card') => Math.round(addUp(shares ?? [], x => x.method === m ? x.amount : 0) * 100) / 100;
-    const capturedTotal = shares ? Math.round((shared('cash') + shared('card')) * 100) / 100 : gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
+    const shared = (m: 'cash' | 'card' | 'account') => Math.round(addUp(shares ?? [], x => x.method === m ? x.amount : 0) * 100) / 100;
+    const capturedTotal = shares ? Math.round((shared('cash') + shared('card') + shared('account')) * 100) / 100 : gift ? Math.round((gift.onCard + gift.rest) * 100) / 100 : roundedTotal;
     const capturedChange = change;
     const capturedTip = shares ? addUp(shares, x => x.tip) : gift ? 0 : tipAmt;
     const capturedSplitCash = shares ? shared('cash') : gift ? (gift.restOn === 'cash' ? gift.rest : 0) : parseFloat(splitCash) || 0;
@@ -2125,6 +2133,7 @@ export default function TerminalPage() {
       ...(gift ? { gift_card_code: capturedGiftCardCode, gift_card_amount: gift.onCard } : {}),
       ...(gift?.restOn ? { split_payments: [{ method: 'gift_card', amount: gift.onCard }, { method: gift.restOn, amount: gift.rest }] } : {}),
       ...(capturedPayMethod === 'direct_deposit' ? { direct_deposit_ref: capturedDirectDepositRef } : {}),
+      ...(accountTokenRef.current ? { account_manager_token: accountTokenRef.current } : {}),
       ...(shares ? { split_payments: shares.map(x => ({ method: x.method, amount: x.amount, tip: x.tip, reference: x.label, ...(x.prior ? { prior: true } : {}) })) } : {}),
       ...(bill ? { open_bill: { id: bill.id } } : {}),
       ...orderContext,
@@ -2197,6 +2206,7 @@ export default function TerminalPage() {
       ...(shares ? { shares } : {}),
       ...(bill ? { bill_id: bill.id } : {}),
     });
+    { const on = onAccountCents({ payment_method: capturedPayMethod, total: capturedTotal, ...(shares ? { shares } : {}) }); if (on > 0 && customerSnapshot) house.sold(customerSnapshot.id, on, capturedIdempotencyKey); accountTokenRef.current = null; if (capturedPayMethod === 'account') setPayMethod('card'); } // the next customer does not start on somebody's account
     sayBigDiscount(cartSnapshot, manualDiscountAmt);
     hw.sold({ id: receiptId, total_amount: capturedTotal, tip_total: capturedTip, payment_method: capturedPayMethod, sale_number: '…', served_by: capturedServedBy, created_at: new Date().toISOString(), cartSnapshot, customerSnapshot,
       ...(capturedPayMethod === 'cash' ? { cash_tendered: capturedTendered, change_given: capturedChange } : {}) },
@@ -2637,9 +2647,10 @@ export default function TerminalPage() {
                 { id: 'card'           as const, label: 'Card',        icon: '💳', color: 'var(--violet)', show: true },
                 { id: 'cash'           as const, label: 'Cash',        icon: '💵', color: 'var(--success)', show: true },
                 { id: 'split'          as const, label: 'Split',       icon: '✂️', color: '#F59E0B', show: true },
-                { id: 'gift_card'      as const, label: 'Gift Card',   icon: '🎁', color: 'var(--violet)', show: true },
+                { id: 'gift_card'      as const, label: posSettings?.till?.deposits ? 'Gift card, deposit' : 'Gift Card',   icon: '🎁', color: 'var(--violet)', show: true },
                 { id: 'direct_deposit' as const, label: 'Direct Dep.', icon: '🏦', color: '#F59E0B', show: true },
                 { id: 'preload'        as const, label: 'Store Credit', icon: '🏷️', color: '#0EA5E9', show: !!(customer && (customer.preload_balance ?? 0) > 0) },
+                { id: 'account'        as const, label: 'On account', icon: '🧾', color: 'var(--success)', show: !!house.account },
               ].filter(m => m.show)).map(m => (
                 <button key={m.id} onClick={() => setPayMethod(m.id)}
                   style={{ flex: 1, height: 60, borderRadius: 12, border: "1.5px solid " + (payMethod === m.id ? m.color + '55' : 'var(--violet-dim)'), background: payMethod === m.id ? (m.color) + "12" : 'var(--bg-ghost)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, cursor: 'pointer', transition: 'all 200ms', transform: payMethod === m.id ? 'translateY(-2px)' : 'none', boxShadow: payMethod === m.id ? "0 6px 20px " + (m.color) + "33" : 'none' }}>
@@ -2735,6 +2746,7 @@ export default function TerminalPage() {
 
               {payMethod === 'gift_card' && (
                 <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:16, width:300 }}>
+                  {posSettings?.till?.deposits && <BookingDepositPick chosen={giftCardCode} onPick={(code, left) => { setGiftCardCode(code); setGiftCardBalance(left); setGiftCardError(''); }} />}
                   <div style={{ width:'100%' }}>
                     <div style={{ fontSize:11, fontWeight:700, color:'var(--text-secondary)', marginBottom:6, textTransform:'uppercase', letterSpacing:'0.06em' }}>Gift Card Code</div>
                     <div style={{ display:'flex', gap:8 }}>
@@ -2803,6 +2815,7 @@ export default function TerminalPage() {
                   </button>
                 </div>
               )}
+              {payMethod === 'account' && <HouseAccountPay house={house} total={roundedTotal} busy={processing} onPay={t => { accountTokenRef.current = t; processSale(); }} />}
               {payMethod === 'direct_deposit' && (
                 <div style={{ display:'flex', flexDirection:'column', gap:16, width:300 }}>
                   <div style={{ fontSize:13, color:'var(--text-secondary)', textAlign:'center' }}>Record a direct deposit / bank transfer payment</div>
@@ -2859,7 +2872,7 @@ export default function TerminalPage() {
               <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6 }}>
                 {showReceipt.is_training
                   ? 'Not recorded · Training mode is on'
-                  : `via ${showReceipt.payment_subtype ? tenderLabel(showReceipt.payment_subtype).toLowerCase() : showReceipt.payment_method ?? 'card'} · R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
+                  : `via ${showReceipt.payment_subtype && showReceipt.payment_method !== 'split' ? tenderLabel(showReceipt.payment_subtype).toLowerCase() : showReceipt.payment_method ?? 'card'} · R${(showReceipt.sale_number ?? String(showReceipt.id ?? '')).slice(-5).toUpperCase() || '—'}`}
               </div>
             </div>
             {/* Receipt card */}
@@ -4539,7 +4552,8 @@ export default function TerminalPage() {
           cartItems={[...cart, ...dayCart].map(i => ({ id: i.product.id, product_name: i.label ?? i.product.name, quantity: i.qty, unit_price: i.unitPrice, line_total: +(i.unitPrice * i.qty * (1 - (i.discount_percent ?? 0) / 100)).toFixed(2) }))}
           tips={tips.on}
           onSaved={() => { setShowSplitModal(false); setCart([]); }}
-          onPay={shares => { splitRef.current = [...paidBefore(), ...shares]; setShowSplitModal(false); processSale(); }}
+          house={house}
+          onPay={(shares, token) => { accountTokenRef.current = token ?? null; splitRef.current = [...paidBefore(), ...shares]; setShowSplitModal(false); processSale(); }}
           onClose={() => setShowSplitModal(false)}
         />
       )}

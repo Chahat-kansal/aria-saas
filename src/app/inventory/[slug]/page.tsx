@@ -6,6 +6,7 @@ import { QtyNumber } from '@/components/inventory/ui/QtyNumber'
 import { PipelStatusBar, PipelTopBar, PipelGreeting, PipelTitle, PipelBottomNav, PipelSegment, PipelSectionHead, PipelHero, PipelTile, PipelNeed, PipelButton, PipelStat, PIcon } from '@/components/inventory/ui/pipel'
 import { PipelScanner } from '@/components/inventory/ui/PipelScanner'
 import { enqueueWrite, allWrites, removeWrite, markFailed, mintKey } from '@/lib/inventory/offline-queue'
+import { ForecastText, type ItemForecasts } from '@/components/forecast/ItemForecast'
 import { COST_SOURCE_LABEL } from '@/lib/inventory/resolve-cost'
 
 // INV-STAFF-APP-1 — staff inventory PWA. Phone-native shell, slug routing, per-staff PIN login, live Home
@@ -60,7 +61,7 @@ interface ScanMatch { id: string; name: string; sku: string | null; price: numbe
 // INV-OFFLINE-2: in-session product catalog shape (cost_price from pos_products, not enriched).
 interface CatalogProduct { id: string; name: string; sku: string | null; price: number; on_hand: number; cost_price: number | null }
 interface WasteItem { id: string; product_name: string; quantity: number; unit: string; reason: string; recorded_by: string; recorded_at: string; cost_cents: number | null }
-interface WasteToday { acting: { id: string; name: string }; reasons: string[]; items: WasteItem[]; total_cost_cents: number; count: number }
+interface WasteToday { acting: { id: string; name: string }; reasons: string[]; items: WasteItem[]; total_cost_cents: number; count: number; uncosted?: number }
 interface AdjustRecent { id: string; product_id: string; product_name: string; delta: number; reason: string; adjusted_by: string; created_at: string; value_dollars: number | null }
 interface AdjustData { acting: { id: string; name: string }; role: string; can_adjust: boolean; reasons: string[]; recent: AdjustRecent[] }
 interface ReportSection { title: string; columns: string[]; rows: Array<Array<string | number>>; empty?: string; total_row?: Array<string | number> }
@@ -229,6 +230,7 @@ export default function InventoryStaffApp() {
   interface BuyGroup { supplier_id: string | null; supplier_name: string; needs_supplier: boolean; items: BuyItem[]; total: number | null }
   interface BuyPo { id: string; order_number: string; status: string; supplier_name: string; total: number | null; created_by: string | null }
   const [buyGroups, setBuyGroups] = useState<BuyGroup[]>([])
+  const [buyForecast, setBuyForecast] = useState<ItemForecasts | null>(null)
   const [buyPos, setBuyPos] = useState<BuyPo[]>([])
   const [buyState, setBuyState] = useState<'loading' | 'ok' | 'error'>('loading')
   const [buyBusy, setBuyBusy] = useState<string | null>(null)
@@ -852,7 +854,7 @@ export default function InventoryStaffApp() {
       if (rg.status === 401 || rp.status === 401) { setStage('pick'); return }
       if (!rg.ok || !rp.ok) { setBuyState('error'); return }
       const dg = await rg.json(); const dp = await rp.json()
-      setBuyGroups(dg.groups ?? []); setBuyPos(dp.pos ?? []); setBuyState('ok')
+      setBuyGroups(dg.groups ?? []); setBuyForecast(dg.forecast ?? null); setBuyPos(dp.pos ?? []); setBuyState('ok')
     } catch { setBuyState('error') }
   }, [slug])
   useEffect(() => { if (stage === 'app' && tab === 'order') loadBuying(outletId) }, [stage, tab, outletId, loadBuying])
@@ -1827,7 +1829,7 @@ export default function InventoryStaffApp() {
 
             <div style={{ margin: '18px 2px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <b style={{ fontSize: 14, fontWeight: 600 }}>Waste today</b>
-              {wasteTodayState === 'ok' && wasteToday && <span style={{ fontSize: 12.5, fontWeight: 700, color: T.red }}>{dollars(wasteToday.total_cost_cents)} lost</span>}
+              {wasteTodayState === 'ok' && wasteToday && <span style={{ fontSize: 12.5, fontWeight: 700, color: T.red }}>{dollars(wasteToday.total_cost_cents)} lost{wasteToday.uncosted ? `, plus ${wasteToday.uncosted} with no cost on file` : ''}</span>}
             </div>
             {wasteTodayState === 'loading' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>{[...Array(2)].map((_, i) => <div key={i} style={{ height: 52, borderRadius: 13, background: '#fff', border: `1.5px solid ${T.line}` }} />)}</div>
@@ -2530,7 +2532,7 @@ export default function InventoryStaffApp() {
                   </div>
                   {g.items.map(it => (
                     <div key={it.product_id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 2px', borderTop: `1.5px solid ${P.ink}`, fontSize: 13 }}>
-                      <div style={{ flex: 1 }}><span style={{ fontWeight: 700 }}>{it.name}</span><div style={{ fontSize: 11, color: P.muted }}>on hand {it.on_hand} · par {it.reorder_point}{it.needs_cost ? ' · needs cost' : ''}</div></div>
+                      <div style={{ flex: 1 }}><span style={{ fontWeight: 700 }}>{it.name}</span><div style={{ fontSize: 11, color: P.muted }}>on hand {it.on_hand} · par {it.reorder_point}{it.needs_cost ? ' · needs cost' : ''}</div>{buyForecast?.items[it.product_id] && <ForecastText f={buyForecast.items[it.product_id]} days={buyForecast.days} from={buyForecast.from} color={P.ink} dim={P.muted} />}</div>
                       <div style={{ textAlign: 'right' }}><div style={{ fontWeight: 800 }}>+{it.suggested_qty}</div><div style={{ fontSize: 10.5, color: P.muted }}>{it.line_total != null ? `$${it.line_total.toFixed(2)}` : '—'}</div></div>
                     </div>
                   ))}

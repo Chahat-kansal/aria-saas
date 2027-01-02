@@ -55,6 +55,8 @@ export default function OwnerTodayPage() {
       {/* ARIA-LIVE-1 — Aria herself, and the same day done with her */}
       <div style={{ marginTop: 12 }}><AriaStand height={150} line="I’m here." /></div>
       <Link href="/today" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, marginTop: 14, padding: '0 18px', borderRadius: 26, background: '#d9f54e', color: INK, fontWeight: 600, fontSize: 15, textDecoration: 'none' }}><span>Do today with Aria</span><span aria-hidden="true">→</span></Link>
+      {/* M276 — one tap makes the hand-over; nothing is sent from here */}
+      <Link href={'/owner/' + business.slug + '/away'} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, marginTop: 6, color: INK, fontSize: 14, fontWeight: 600, textDecoration: 'underline' }}>I can’t come in today</Link>
 
       <div style={{ marginTop: 20, background: INK, borderRadius: 16, padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: FONT_MONO, fontSize: 10, color: '#d9f54e', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
@@ -76,6 +78,8 @@ export default function OwnerTodayPage() {
           </div>
         </div>
       </div>
+      {/* MS-WATCH (M96) — opened by choice. It pushes nothing unless the owner turns that on in there. */}
+      <Link href={'/owner/' + business.slug + '/live'} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, color: INK, fontSize: 14, fontWeight: 600, textDecoration: 'underline' }}>See each sale</Link>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, marginBottom: 10 }}>
         <div style={{ fontFamily: FONT_MONO, fontSize: 11, color: SUBTEXT, letterSpacing: '0.06em', textTransform: 'uppercase' }}>Needs a decision</div>

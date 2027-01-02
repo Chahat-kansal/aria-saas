@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 // cache-bust: 2026-05-21T03:09:13.930953
 import { withSentryConfig } from '@sentry/nextjs'
+import { withWorkflow } from 'workflow/next'
 
 // MONITOR-1 — same value generateBuildId() below already computes per build,
 // captured once here so it can ALSO be inlined into the client bundle as
@@ -78,6 +79,11 @@ const nextConfig = {
       'puppeteer-core',
       'sharp',
       'ffmpeg-static',
+      // M24 — withWorkflow() asks for these three under Next 15's name for this list (`serverExternalPackages`), which Next 14 ignores.
+      // Bundled, @vercel/oidc's config reader throws at import and the build fails, so they are named here as well.
+      '@vercel/oidc',
+      '@vercel/cli-auth',
+      '@napi-rs/keyring',
     ],
     serverSourceMaps: false,
     // BUILD-MEM-3 — spare lever: ARIA_SERVER_MINIFY=0 leaves server code unminified, 1.2 GB less at the peak (7.9 against 9.1 GB, measured). Off unless set.
@@ -105,6 +111,8 @@ const nextConfig = {
       // dispatchers (lib/cron/dispatch.ts calls the handler in-process), so those need it as well.
       '/api/cron/weekly-report': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/cron/send-scheduled-reports': ['./node_modules/@sparticuz/chromium/bin/**'],
+      // M24 — with the durable engine they run as steps, and every step runs in the one route the queue calls.
+      '/.well-known/workflow/v1/flow': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/cron/dispatch/h20': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/cron/dispatch/h22': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/reports/weekly-generate': ['./node_modules/@sparticuz/chromium/bin/**'],
@@ -113,6 +121,9 @@ const nextConfig = {
       '/api/wholesale/orders/[id]/generate-invoice': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/pos/timesheets/export': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/pos/menu-pdf': ['./node_modules/@sparticuz/chromium/bin/**'],
+      // M267 — "Send again" makes the PDF once more; the page a text opens shares its file with the printer.
+      '/api/scheduled-reports/sent': ['./node_modules/@sparticuz/chromium/bin/**'],
+      '/api/public/report/[token]': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/inventory/reports': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/inventory/app/[slug]/report': ['./node_modules/@sparticuz/chromium/bin/**'],
       '/api/canopy/reports': ['./node_modules/@sparticuz/chromium/bin/**'],
@@ -229,11 +240,22 @@ const sentryOptions = {
   tunnelRoute: '/monitoring',
   hideSourceMaps: true,
   disableLogger: true,
+  sourcemaps: { ignore: ['**/.well-known/**'] }, // M24 — the generated workflow route is not ours to debug
+}
+
+// M24 — Vercel Workflows (docs/aria/DURABLE-ENGINE-DECISION.md). This compiles the 'use workflow' / 'use step' files and writes the
+// route the queue calls into src/app/.well-known/workflow (ignored by git, made again on every build). It sits INSIDE Sentry's wrap.
+// It also sets three keys Next 14 does not know and would warn about; what they ask for is already above.
+const workflowConfig = withWorkflow(nextConfig)
+const withDurable = async (phase, ctx) => {
+  const { serverExternalPackages: _ext, turbopack: _turbo, compiler, ...config } = await workflowConfig(phase, ctx)
+  const { runAfterProductionCompile: _after, ...rest } = compiler ?? {}
+  return Object.keys(rest).length ? { ...config, compiler: rest } : config
 }
 
 // Only wrap with Sentry when the auth token is present (i.e. on Vercel).
 // Local builds skip withSentryConfig to avoid source-map upload failures.
 export default process.env.SENTRY_AUTH_TOKEN
-  ? withSentryConfig(nextConfig, sentryOptions)
-  : nextConfig
+  ? withSentryConfig(withDurable, sentryOptions)
+  : withDurable
 // build-cache-bust-css-fix

@@ -51,10 +51,10 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
       in: (c: string, v: unknown[]) => { tests.push(r => v.includes(r[c])); return q },
       is: (c: string, v: unknown) => { tests.push(r => (r[c] ?? null) === v); return q },
       not: (c: string, o: string, v: unknown) => { tests.push(r => (o === 'is' ? (r[c] ?? null) !== v : r[c] !== v)); return q },
-      lt: (c: string, v: unknown) => { tests.push(r => Number(r[c] ?? 0) < Number(v)); return q },
+      lt: (c: string, v: unknown) => { tests.push(r => (Number.isFinite(Number(v)) ? Number(r[c] ?? 0) < Number(v) : String(r[c] ?? '') < String(v))); return q },
       contains: (c: string, v: Row) => { tests.push(r => Object.entries(v).every(([k, x]) => (r[c] as Row | null)?.[k] === x)); return q },
       gt: (c: string, v: unknown) => { tests.push(r => (typeof v === 'number' ? Number(r[c] ?? 0) > v : String(r[c] ?? '') > String(v))); return q },
-      gte: (c: string, v: unknown) => { tests.push(r => String(r[c] ?? '') >= String(v)); return q },
+      gte: (c: string, v: unknown) => { tests.push(r => (typeof v === 'number' ? Number(r[c] ?? 0) >= v : String(r[c] ?? '') >= String(v))); return q },
       lte: (c: string, v: unknown) => { tests.push(r => (typeof v === 'number' ? Number(r[c] ?? 0) <= v : String(r[c] ?? '') <= String(v))); return q },
       like: (c: string, v: string) => { const t = v.replace(/%$/, ''); tests.push(r => String(r[c] ?? '').startsWith(t)); return q },
       ilike: (c: string, v: string) => { const t = v.replace(/%/g, '').toLowerCase(); tests.push(r => String(r[c] ?? '').toLowerCase().includes(t)); return q },
@@ -65,7 +65,7 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
         const one = (r: Row, p: string): boolean => {
           if (p.startsWith('and(')) return p.slice(4, -1).split(',').every(x => one(r, x))
           const [c, o, ...rest] = p.split('.'), v = rest.join('.')
-          return o === 'is' ? r[c] == null : o === 'lte' ? String(r[c] ?? '') <= v : String(r[c]) === v
+          return o === 'is' ? r[c] == null : o === 'lte' ? String(r[c] ?? '') <= v : o === 'in' ? v.slice(1, -1).split(',').includes(String(r[c])) : String(r[c]) === v
         }
         tests.push(r => parts.some(p => one(r, p))); return q
       },

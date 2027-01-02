@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect } from 'react'
 import { SeasonHero, type SeasonSlide } from '@/components/cx/SeasonHero'
@@ -6,6 +7,8 @@ import { VisitCard } from '@/components/cx/VisitCard'
 import type { CardView } from '@/lib/cx/visit-card-store'
 import { BadgeCheck, CalendarDays, ChevronRight, Gift, Globe, MessageCircle, MessageSquareHeart, Star, type LucideIcon } from 'lucide-react'
 import '@/components/cx/cx.css'
+import { WeekChallenges } from '@/components/cx/ShopExtras'
+import type { WeekChallenge } from '@/lib/cx/extras'
 import { CxTabBar } from './CxTabBar'
 import { useVenue } from '@/components/public/venue'
 import { ItemLetter } from '@/components/public/ItemPicture'
@@ -62,7 +65,7 @@ export interface CxCustomer {
   loyalty_identity_id: string | null
   wallet_balance: number
   wallet_currency: string
-  challenges: unknown[]
+  challenges: WeekChallenge[]
   recent_txns: unknown[]
   preload_txns: unknown[]
   usual_product: UsualProduct | null
@@ -330,15 +333,7 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
         }}>
           {/* Left: logo circle + wordmark */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{
-              width: 52, height: 52, borderRadius: '50%', flexShrink: 0,
-              background: b.logoUrl ? ('url(' + b.logoUrl + ') center/cover') : 'rgba(255,255,255,0.2)',
-              boxShadow: '0 2px 10px rgba(0,0,0,0.3)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontFamily: FB, fontSize: 16, fontWeight: 800, color: '#fff',
-            }}>
-              {!b.logoUrl && b.name[0]}
-            </div>
+            <ShopLogo src={b.logoUrl} name={b.name} size={52} round on="#000000" style={{ boxShadow: '0 2px 10px rgba(0,0,0,0.3)' }} />
             <span style={{ fontFamily: FD, fontStyle: 'italic', fontSize: 20, color: '#fff', fontWeight: 600, letterSpacing: '-0.01em', textShadow: '0 1px 8px rgba(0,0,0,0.4)', whiteSpace: 'nowrap' }}>
               {b.name}
               {b.verified && (
@@ -462,6 +457,8 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
         )}
 
         {cx?.card && <div style={{ padding: '0 14px', marginBottom: 22 }}><VisitCard slug={b.slug} initial={cx.card} shop={b.name} /></div>}
+
+        {!!cx?.challenges.length && <div style={{ padding: '0 18px', marginBottom: 22 }}><WeekChallenges slug={b.slug} initial={cx.challenges} link /></div>}
 
         {/* Products */}
         <div style={{ marginTop: phase === 'ready' && cx?.usual_product ? 0 : 8 }}>

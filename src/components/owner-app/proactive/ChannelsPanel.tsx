@@ -13,7 +13,7 @@ interface Prefs {
   push: { on: boolean }; email: { on: boolean }
   sms: { on: boolean; phone: string | null; verified_at: string | null }
   whatsapp: { on: boolean; phone: string | null; verified_at: string | null }
-  quiet: { start: number; end: number }; brief: { on: boolean; hour: number }; nudges: { on: boolean }
+  quiet: { start: number; end: number }; brief: { on: boolean; hour: number }; nudges: { on: boolean }; approve_links: { on: boolean }
   recap: { on: boolean; weekday: number; hour: number }
   verifying: { channel: 'sms' | 'whatsapp'; phone_last3: string } | null
 }
@@ -25,7 +25,7 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 const hourLabel = (h: number) => (h % 12 || 12) + (h < 12 ? 'am' : 'pm')
 
 const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 44, padding: '6px 0', borderBottom: '1px solid ' + BORDER }
-const sel: React.CSSProperties = { minHeight: 44, fontSize: 16, borderRadius: 8, border: '1px solid ' + BORDER, padding: '0 8px', background: '#fff' }
+const sel: React.CSSProperties = { minHeight: 44, fontSize: 16, borderRadius: 8, border: '1px solid ' + BORDER, padding: '0 8px', background: '#fff', color: INK }
 
 function Toggle({ on, disabled, onChange, label }: { on: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string }) {
   // MICRO-10 01 — the same switch (role, name, state, disabled), now with the squash-and-stretch thumb.
@@ -61,7 +61,7 @@ export function ChannelsPanel() {
   const p = s.prefs
 
   return (
-    <section style={{ marginTop: 28 }}>
+    <section style={{ marginTop: 28, color: INK }}>
       <div style={{ fontWeight: 700, fontSize: 18, color: INK }}>How Aria reaches you</div>
       <div style={{ fontSize: 13, color: SUBTEXT, marginTop: 4, lineHeight: 1.5 }}>Aria only interrupts you when something needs a decision. Nothing new is sent until you save here.</div>
 
@@ -109,6 +109,13 @@ export function ChannelsPanel() {
         </span>
       </div>
       <div style={row}><span style={{ fontSize: 15 }}>Nudges when a decision needs you</span><Toggle label="Nudges" on={p.nudges.on} onChange={v => save({ nudges: { on: v } })} /></div>
+      <div style={row}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 15, color: INK }}>Approve from a link</div>
+          <div style={{ fontSize: 12, color: SUBTEXT, lineHeight: 1.5 }}>A text or email with a link for each thing waiting. You see what it is and press Approve, with no sign-in, so anyone holding your phone could too. Works once, for 2 hours. Money, pay and bank details always ask you to sign in.</div>
+        </div>
+        <Toggle label="Approve from a link" on={p.approve_links.on} onChange={v => save({ approve_links: { on: v } })} />
+      </div>
       <div style={row}><span style={{ fontSize: 15 }}>Weekly recap</span>
         <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <select aria-label="Recap day" style={sel} value={p.recap.weekday} onChange={e => save({ recap: { weekday: Number(e.target.value) } })}>

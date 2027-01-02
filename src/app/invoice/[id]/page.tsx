@@ -1,4 +1,5 @@
 'use client'
+import { ShopMark } from '@/components/brand/ShopLogo'
 import { PayByCard } from '@/components/invoices/PayByCard'
 import { SaveCopy } from '@/components/public/SaveCopy'
 
@@ -153,9 +154,9 @@ export default function PublicInvoicePage() {
         {/* Header */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '32px' }}>
           <div>
-            {business.logo_url && (
+            {business.logo_url ? (
               <img src={business.logo_url} alt={business.name} style={{ maxHeight: '60px', maxWidth: '180px', objectFit: 'contain', marginBottom: '12px', display: 'block' }} />
-            )}
+            ) : <ShopMark name={business.name} size={52} style={{ marginBottom: 12 }} />}
             <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#2D5240', margin: '0 0 4px' }}>TAX INVOICE</h1>
             <p style={{ margin: '0', fontSize: '17px', fontWeight: 600 }}>{business.name}</p>
             {business.abn && <p style={{ margin: '2px 0', fontSize: '13px', color: '#555' }}>ABN: {business.abn}</p>}

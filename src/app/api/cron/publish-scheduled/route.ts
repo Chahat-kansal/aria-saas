@@ -37,8 +37,10 @@ export async function GET(req: Request) {
     .limit(100)
   if (staleErr) console.error('[publish-scheduled] stale lookup failed:', staleErr.message)
   const stale = (stalePosts ?? []).length
-  for (const p of stalePosts ?? []) {
-    console.warn(`[publish-scheduled] post ${p.id} skipped as stale (scheduled_for ${p.scheduled_for}, > ${STALE_AFTER_MS / 3600000}h overdue)`)
+  // MS-FOOD — this runs every 5 minutes. One line with the count; which posts they are is said once a day, in the 09:00 UTC run.
+  if (stale > 0) {
+    const daily = now.getUTCHours() === 9 && now.getUTCMinutes() < 5
+    console.warn(`[publish-scheduled] ${stale}${stale === 100 ? ' or more' : ''} stale posts left alone (> ${STALE_AFTER_MS / 3600000}h overdue)${daily ? ': ' + (stalePosts ?? []).map(p => p.id).join(', ') : ''}`)
   }
 
   // M180 — a post that has been "going out" for an hour was cut off part way. Whether it reached the platform is not

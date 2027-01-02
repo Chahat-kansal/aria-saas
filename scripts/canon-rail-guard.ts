@@ -494,44 +494,27 @@ const MODEL_SDK_ALLOWLIST = [
 ]
 
 const COST_READ_ALLOWLIST = [
+  // The product's own record, shown or edited as it was typed. The resolver's answer would be saved back over it.
   'src/app/api/admin/businesses/[id]/route.ts',
-  'src/app/api/aria/competitor-prices/auto-adjust/route.ts',
-  'src/app/api/aria/competitor-prices/route.ts',
-  'src/app/api/aria/grn-assist/route.ts',
-  'src/app/api/aria/inventory-insight/route.ts',
-  'src/app/api/aria/page-insight/route.ts',
-  'src/app/api/aria/receipt-scan/route.ts',
-  'src/app/api/aria/supplier-reorder/route.ts',
-  'src/app/api/aria/weekly-order/route.ts',
-  'src/app/api/inventory/app/[slug]/expiring/route.ts',
-  'src/app/api/pos/cart-intelligence/route.ts',
   'src/app/api/pos/import/barcode-lookup/route.ts',
-  'src/app/api/pos/price-tickets/route.ts',
   'src/app/api/pos/products/[id]/route.ts',
   'src/app/api/pos/products/route.ts',
   'src/app/api/pos/products/scan/route.ts',
+  // Looks for lines an older rule charged at exactly this figure, to ask the customer's price instead.
+  'src/app/api/wholesale/orders/from-last/route.ts',
+]
+
+/** M112 — a cost_price column of ANOTHER table: what the item cost when it was sold (pos_sale_items), or a supplier's
+ *  price history. That is the right figure there. None of these may read it from pos_products (cost-canonical.test.ts). */
+const COST_OF_ANOTHER_TABLE = [
   'src/app/api/pos/reports/closure/[id]/route.ts',
   'src/app/api/pos/sales/[id]/route.ts',
-  'src/app/api/pos/warehouse/replenish/route.ts',
-  'src/app/api/suppliers/compare/route.ts',
   'src/app/api/warehouse/ai-order-suggestions/route.ts',
-  'src/app/api/warehouse/purchase-orders/[id]/receive/route.ts',
   'src/app/api/warehouse/suppliers/[id]/prices/route.ts',
-  'src/app/api/wholesale/orders/[id]/items/route.ts',
-  'src/app/api/wholesale/orders/from-email/route.ts',
-  'src/lib/agents/flash-revenue-agent.ts',
-  'src/lib/agents/inventory-financing-agent.ts',
-  'src/lib/agents/menu-engineering-agent.ts',
   'src/lib/agents/reorder-agent.ts',
-  'src/lib/agents/waste-elimination-agent.ts',
-  'src/lib/aria-tools.ts',
-  'src/lib/aria/ask/action-executor.ts',
-  'src/lib/aria/ask/action-planner.ts',
-  'src/lib/aria/ask/files.ts',
   'src/lib/aria/deliverables.ts',
   'src/lib/aria/radar/loss-detector.ts',
   'src/lib/inventory/reports.ts',
-  'src/lib/reports/weekly-data.ts',
 ]
 
 interface Violation {
@@ -624,7 +607,7 @@ function scan(diff: string): Violation[] {
         // new one silently reintroduces the ~60%-margin lie somewhere the fixed surfaces can't see.
         // Scoped to ADDED lines; the 53 pre-existing reader files are grandfathered BY NAME in
         // COST_READ_ALLOWLIST above so the migration is measurable file by file.
-        if (/\.select\(\s*['"`][^'"`]*\bcost_price\b/.test(text) && !COST_READ_ALLOWLIST.includes(currentFile)) {
+        if (/\.select\(\s*['"`][^'"`]*\bcost_price\b/.test(text) && !COST_READ_ALLOWLIST.includes(currentFile) && !COST_OF_ANOTHER_TABLE.includes(currentFile)) {
           violations.push({ file: currentFile, line: newLineNo, rule: 'direct-cost-read', text: text.trim() })
         }
 

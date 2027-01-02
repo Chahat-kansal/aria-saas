@@ -282,3 +282,11 @@ export async function sendSMS(to: string, body: string, opts: SendSMSOptions = {
     return { ok: false, error }
   }
 }
+
+/** M267 — what the phone company said about one text: GET /v3/sms/receipts/{message_id}. Reads only. null = no receipt, not connected, or not reached. */
+export async function smsReceipt(messageId: string): Promise<unknown> {
+  const username = process.env.CLICKSEND_USERNAME, apiKey = process.env.CLICKSEND_API_KEY
+  if (!username || !apiKey) return null
+  const res = await fetch('https://rest.clicksend.com/v3/sms/receipts/' + encodeURIComponent(messageId), { headers: { Authorization: 'Basic ' + Buffer.from(username + ':' + apiKey).toString('base64') }, signal: AbortSignal.timeout(8000) })
+  return res.ok ? ((await res.json().catch(() => null)) as { data?: unknown } | null)?.data ?? null : null
+}

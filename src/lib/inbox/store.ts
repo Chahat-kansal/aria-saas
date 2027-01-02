@@ -12,7 +12,7 @@ import { capMessages, newThreadState, normaliseSettings, normaliseStateDoc, prun
 
 // STEAL-1 — 'loyalty_extras' (lib/loyalty/extras-settings.ts) shares this CAS writer rather than copying it.
 // TEAM-3 — 'team_rules' (lib/staff/team-rules.ts) shares it too.
-type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extras' | 'team_rules' | 'early_pay' | 'team_onboarding' | 'team_hiring' | 'team_people' | 'team_reports' | 'team_papers' | 'team_handbook' | 'roster_pending' | 'auto_roster' | 'roster_patterns'
+type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extras' | 'team_rules' | 'early_pay' | 'team_onboarding' | 'team_hiring' | 'team_people' | 'team_reports' | 'team_papers' | 'team_handbook' | 'staff_questions' | 'report_sends' | 'report_channels' | 'roster_pending' | 'auto_roster' | 'roster_patterns'
   // FEAT-186 — the owner's settings per tool, marks on chats, and the last bank details seen on each supplier's bills.
   | 'aria_tool_permissions' | 'chat_marks' | 'supplier_bank_seen'
   // CX-APP-2 — the customer app: home slides, ingredient notes, what has run out today, the visit card, gift cards.
@@ -25,6 +25,12 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'email_bills' | 'invoice_chase' | 'payment_links'
   // MS-MONEY (M93d) — the shop's own Stripe account: how far its set-up is, and refunds sent back to cards.
   | 'shop_stripe'
+  // MS-BOOK — who may buy on account and up to how much; booking deposits; the waitlist.
+  | 'house_accounts' | 'booking_deposits' | 'booking_waitlist'
+  // M33 — what the shop checks for food safety, as dated lists (lib/food/record-server.ts).
+  | 'food_safety'
+  // MS-WATCH — the live sales push: on or off, from how many dollars, the quiet hours, and how far it has told.
+  | 'live_sales'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 
@@ -49,7 +55,10 @@ export async function mutateDoc<C, R = void>(
   for (let i = 0; i < attempts; i++) {
     const cur = await loadDoc(businessId, agentType)
     const { doc, result } = mutate(normalise(cur.config))
-    const now = new Date().toISOString()
+    // Nothing to change (a refusal, a claim somebody else has): nothing is written.
+    if (cur.config !== null && JSON.stringify(doc) === JSON.stringify(cur.config)) return { doc, result }
+    // Always later than what was read: two writes in one millisecond would carry the same stamp, and the check below would let both through.
+    const now = new Date(Math.max(Date.now(), (Date.parse(cur.updatedAt ?? '') || 0) + 1)).toISOString()
     if (cur.updatedAt === null && cur.config === null) {
       const { error } = await supabaseAdmin.from('agent_settings').insert({ business_id: businessId, agent_type: agentType, enabled: false, config: doc, updated_at: now })
       if (!error) return { doc, result }

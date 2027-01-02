@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { redeemOAuthState } from '@/lib/integrations/oauth-state'
+import { sealNewToken, tokensCanBeLocked, TOKEN_KEY_MISSING } from '@/lib/integrations/token-store'
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://www.ariaos.site'
 const REDIRECT_URI = process.env.XERO_REDIRECT_URI ?? `${BASE_URL}/api/xero/callback`
@@ -65,6 +66,8 @@ export async function GET(req: NextRequest) {
   const redeemed = await redeemOAuthState(state, XERO_KEY, user?.id)
   if (!redeemed) return NextResponse.redirect(`${BASE_URL}/pos/setup/integrations?error=invalid_state`)
   const businessId = redeemed.businessId
+  // Asked before the code is spent: with no key nothing may be saved, so nothing is exchanged.
+  if (!tokensCanBeLocked()) return NextResponse.redirect(`${BASE_URL}/pos/setup/integrations?error=${TOKEN_KEY_MISSING}`)
 
   try {
     const tokens = await exchangeCode(code)
@@ -72,15 +75,16 @@ export async function GET(req: NextRequest) {
     const now = new Date().toISOString()
     const expiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString()
 
-    await supabaseAdmin
+    const { error: saveErr } = await supabaseAdmin
       .from('businesses')
       .update({
-        xero_access_token: tokens.access_token,
-        xero_refresh_token: tokens.refresh_token,
+        xero_access_token: sealNewToken(tokens.access_token, businessId),
+        xero_refresh_token: sealNewToken(tokens.refresh_token, businessId),
         xero_tenant_id: tenantId,
         xero_connected_at: now,
       })
       .eq('id', businessId)
+    if (saveErr) throw new Error('not saved')
 
     // Update pos_oauth_integrations so the integrations page shows connected
     await supabaseAdmin

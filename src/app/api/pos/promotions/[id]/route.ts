@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { withErrorCapture, withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
+import { beforeChange, keepUndo } from '@/lib/undo/store'
 import { validateBody, zFlag } from '@/lib/api/validate'
 
 // LIVE-REPAIR-5 A4 — PATCH spread the whole body, so a request could rewrite id, business_id or
@@ -24,7 +25,7 @@ const PromotionPatchBody = z.object({
 
 type Params = { params: Promise<{ id: string }> | { id: string } }
 
-async function _PATCH(req: Request, { params }: Params, { supabase, businessId: bid }: BusinessContext) {
+async function _PATCH(req: Request, { params }: Params, { supabase, userId, businessId: bid }: BusinessContext) {
   const { id } = 'then' in params ? await params : params
   const parsed = await validateBody(req, PromotionPatchBody)
   if ('error' in parsed) return parsed.error
@@ -36,18 +37,22 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
   if (body.is_active !== undefined && payload.active === undefined) payload.active = body.is_active
   delete payload.is_active
 
+  const before = await beforeChange('pos_promotions', bid, [id])
   const { error } = await supabase.from('pos_promotions').update(payload).eq('id', id).eq('business_id', bid)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, ...(await keepUndo({ businessId: bid, userId, what: 'promotion_changed', before: [before] })) })
 }
 
 export const PATCH = withBusinessContext('pos/promotions/[id]', _PATCH)
 
-async function _DELETE(_req: Request, { params }: Params, { supabase, businessId: bid }: BusinessContext) {
+async function _DELETE(_req: Request, { params }: Params, { supabase, userId, businessId: bid }: BusinessContext) {
   const { id } = 'then' in params ? await params : params
+  // A promotion customers have used is not offered back: deleting it can take the record of those uses with it.
+  const used = await supabase.from('pos_promotion_redemptions').select('id').eq('promotion_id', id).eq('business_id', bid).limit(1)
+  const before = used.error || used.data?.length ? null : await beforeChange('pos_promotions', bid, [id])
   const { error } = await supabase.from('pos_promotions').delete().eq('id', id).eq('business_id', bid)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, ...(await keepUndo({ businessId: bid, userId, what: 'promotion_changed', before: [before] })) })
 }
 
 export const DELETE = withBusinessContext('pos/promotions/[id]', _DELETE)

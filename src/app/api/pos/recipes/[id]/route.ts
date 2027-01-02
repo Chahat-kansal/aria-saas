@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { replaceIngredients } from '@/lib/inventory/recipe-lines'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
 
@@ -21,6 +22,7 @@ const RecipePatchBody = z.object({
   allergens: z.array(z.unknown()).nullish(),
   menu_price: zNumeric.nullish(),
   serves: zNumeric.nullish(),
+  ingredients: z.array(z.unknown()).nullish(),
 }).passthrough()
 
 async function ownerRecipe(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string, id: string) {
@@ -134,6 +136,13 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
       updates.margin = null
       updates.margin_percent = null
     }
+  }
+
+  // M123 — the edit page always sent its ingredients and they were dropped: a changed recipe kept the old ones and said "saved".
+  // A page loaded before this change does not know a line's stock item, supplier or allergens: its lines are left out, as they always were.
+  if (Array.isArray(body.ingredients) && body.ingredients.every(l => !!l && typeof l === 'object' && 'product_id' in l)) {
+    const bad = await replaceIngredients(params.id, owned.business_id as string, body.ingredients)
+    if (bad) return NextResponse.json({ error: bad }, { status: 500 })
   }
 
   const { data: updated, error } = await supabaseAdmin

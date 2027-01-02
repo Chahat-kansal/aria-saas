@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
+import { costWords } from '@/lib/pricing/cost-words'
 import { allRows } from '@/lib/pos/read-all'
 import { must } from '@/lib/db/saved'
 import { isStockTracked } from '@/lib/products/availability'
@@ -49,10 +50,13 @@ async function _GET(_req: Request, _context: unknown, { businessId: bid }: Busin
     .order('created_at', { ascending: false })
     .limit(200)
 
-  const pending = (suggestions ?? []).filter((s: { status: string }) => s.status === 'pending')
+  const pending = (suggestions ?? []).filter(s => s.status === 'pending')
   const totalAnnualGain = pending.reduce((sum: number, s: { expected_margin_gain: number | null }) => sum + Number(s.expected_margin_gain ?? 0), 0)
 
-  return NextResponse.json({ suggestions: suggestions ?? [], total_annual_gain_aud: totalAnnualGain })
+  const costs = await resolveCostBatch(supabaseAdmin, bid, null, [...new Set(pending.map(s => String(s.product_id)))])
+  const said = (suggestions ?? []).map(s => s.status === 'pending' ? { ...s, cost_words: costWords(Number(s.suggested_price), costs.get(String(s.product_id))) } : s)
+
+  return NextResponse.json({ suggestions: said, total_annual_gain_aud: totalAnnualGain })
 }
 
 // ── POST: run the engine, generate fresh suggestions

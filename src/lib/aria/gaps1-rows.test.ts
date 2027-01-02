@@ -4,7 +4,7 @@ const h = vi.hoisted(() => ({ biz: {} as Record<string, unknown>, tools: [] as u
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: h.biz, error: null }) }) }) }) } }))
 vi.mock('@/lib/connectors/ask-tools', () => ({ businessHasConnectors: async () => h.tools.length > 0, availableConnectorTools: async () => h.tools, rankTools: (t: unknown[]) => t }))
 vi.mock('@/lib/connectors/broker', () => ({ brokerCall: async (c: unknown) => { h.calls.push(c); return { status: 'ok', data: [{ subject: 'Milk price rise' }] } } }))
-import { episodeLines, type EpisodeFacts } from './episode/script'
+import { closeLines, episodeLines, type EpisodeFacts } from './episode/script'
 import { repeatedRoutine } from './ask/repeated-routine'
 import { workedLines } from './how-worked'
 import { tapInstruction } from './tap-instruction'
@@ -69,4 +69,13 @@ describe('F5 research over connected apps', () => {
     expect(h.calls).toEqual([{ businessId: 'b', tool: 'gmail_search', input: { query: 'milk price rise' }, via: 'ask', userId: null }])
   })
   it('nothing connected → nothing read', async () => { h.tools = []; expect(await connectedAppFacts('b', 'x')).toEqual([]) })
+})
+describe('MS-WATCH (M95b) the minute at closing', () => {
+  const day = { takings: 1240.5, refunds: 40.5, transactions: 86, certain: 'at_most' as const, made: 312.4, headline: 'At most $312.40', missing: [{ key: 'goods' as const, says: 'x', short: '2 items have no cost', fix: null, real_is: 'lower' as const }] }
+  const say = (o: object) => closeLines({ dayName: 'Tuesday', day: { ...day, ...o }, waiting: { total: 0, first: null } }).join(' ')
+  it('says the figures Made today shows, and what is missing from them', () => { expect(say({})).toBe('That’s Tuesday closed. You took $1,200.00 from 86 sales, after $40.50 in refunds. You made at most $312.40, after costs. Not complete: 2 items have no cost. Nothing is waiting on you. That’s your minute. Good night.') })
+  it('a loss, a figure not known, no sales and an unread day are each said plainly', () => {
+    expect(say({ made: -20, headline: 'Lost $20.00', certain: 'exact', missing: [] })).toContain('Lost $20.00, after costs.'); expect(say({ made: null, certain: 'not_known' })).toContain('What you made isn’t known yet, because 2 items have no cost.')
+    expect(say({ takings: 0, refunds: 0, transactions: 0 })).toContain('Nothing went through the till.'); expect(closeLines({ dayName: 'the day', day: null, waiting: null }).join(' ')).toMatch(/won’t guess/)
+  })
 })

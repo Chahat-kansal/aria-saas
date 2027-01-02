@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { must } from '@/lib/db/saved'
 import { NextRequest, NextResponse } from 'next/server'
+import { tokensCanBeLocked, TOKEN_KEY_MISSING } from '@/lib/integrations/token-store'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { encryptFieldSafe } from '@/lib/encryption'
 import { INTEGRATIONS } from '@/lib/integrations/directory'
@@ -48,6 +49,9 @@ async function _GET(req: NextRequest) {
     if (!integration) {
       return NextResponse.redirect(new URL('/pos/setup/integrations?error=invalid_state', req.url))
     }
+
+    // With no key nothing may be saved, so nothing is exchanged.
+    if (!tokensCanBeLocked()) return NextResponse.redirect(new URL(`/pos/setup/integrations?error=${TOKEN_KEY_MISSING}`, req.url))
 
     try {
       let tokens: { access_token: string; refresh_token: string; expires_in: number }

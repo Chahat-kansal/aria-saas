@@ -19,11 +19,12 @@ import { GIFT_KIND, issueGift } from '@/lib/cx/gifts'
 import { createDecision } from '@/lib/decisions/createDecision'
 import { dollars } from '@/lib/money/made'
 import { promoteOnlineSaleToCompleted } from '@/lib/pos/promote-online-sale'
+import { BOOKING_KIND, settleDeposit } from '@/lib/bookings/deposit-pay'
 import { INVOICE_KIND, LINK_KIND, settlePayment } from './pay'
 import { isOver, raiseOwed } from './owed'
 import { isShopsAccount, stripe, wrongMode } from './shop-stripe'
 
-const KINDS = ['online_order', GIFT_KIND, TOPUP_KIND, INVOICE_KIND, LINK_KIND]
+const KINDS = ['online_order', GIFT_KIND, TOPUP_KIND, INVOICE_KIND, LINK_KIND, BOOKING_KIND]
 
 /** Also called by webhooks/stripe-preload, for top-ups paid on Aria's account. Throws when it is not saved. */
 export async function topUpArrived(pi: Parameters<typeof creditTopUp>[0]): Promise<string> {
@@ -48,7 +49,7 @@ export async function paymentArrived(event: Stripe.Event): Promise<NextResponse>
     try { theirs = !!meta.business_id && await isShopsAccount(meta.business_id, account) } catch (e) { console.error('[paid] account not checked:', (e as Error).message); return NextResponse.json({ error: 'account not checked' }, { status: 500 }) }
     // Any connected shop can write any words on its own payments, so the words alone prove nothing.
     if (!theirs) { console.error('[paid] refused: payment', pi.id, 'on', account, 'names another shop:', meta.business_id); return NextResponse.json({ ok: true, ignored: 'not this shop’s account' }) }
-  } else if (meta.kind === INVOICE_KIND || meta.kind === LINK_KIND) return NextResponse.json({ ok: true, ignored: 'never taken on Aria’s account' })
+  } else if ([INVOICE_KIND, LINK_KIND, BOOKING_KIND].includes(meta.kind)) return NextResponse.json({ ok: true, ignored: 'never taken on Aria’s account' })
   // CX-APP-2 — a gift card bought in the customer app. The buyer's page makes it too; one payment is one card.
   if (meta.kind === GIFT_KIND) {
     const made = await issueGift(pi)
@@ -63,6 +64,10 @@ export async function paymentArrived(event: Stripe.Event): Promise<NextResponse>
       console.error('[stripe-orders] payment not recorded, Stripe will send it again:', (e as Error).message)
       return NextResponse.json({ error: 'payment not recorded' }, { status: 500 })
     }
+  }
+  // MS-BOOK (M198) — a booking deposit. This is the only thing that confirms a booking that was waiting for one.
+  if (meta.kind === BOOKING_KIND) {
+    try { return NextResponse.json({ ok: true, result: await settleDeposit(pi) }) } catch (e) { console.error('[paid] deposit not recorded, Stripe will send it again:', (e as Error).message); return NextResponse.json({ error: 'deposit not recorded' }, { status: 500 }) }
   }
   if (meta.kind !== 'online_order') return NextResponse.json({ ok: true })
 

@@ -11,6 +11,7 @@ import { signOAuthState } from '@/lib/integrations/signed-oauth-state'
 const OWN = '11111111-1111-4111-8111-111111111111'
 const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ error: 'stop_here' }), { status: 400 }))
 
+process.env.ARIA_MASTER_ENCRYPTION_KEY = 'ab'.repeat(32) // M80 — a new sign-in is refused when there is no key to lock it with
 vi.mock('@/lib/supabase-server', () => ({
   createServerSupabaseClient: () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'victim' } }, error: null }) },

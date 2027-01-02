@@ -7,6 +7,7 @@ import { noted } from '@/lib/db/saved'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
+import { sealNewToken, tokensCanBeLocked, TOKEN_KEY_MISSING_TEXT } from '@/lib/integrations/token-store'
 
 function stripHtml(html: string | null | undefined): string | null {
   if (!html) return null;
@@ -116,16 +117,18 @@ async function _POST(req: Request) {
   }
 
   // Save connection (token not returned in API responses — stored for re-use)
-  noted(await supabase.from('shopify_connections').upsert({
+  // With no key set up the products still come in, and the token is not kept.
+  const keep = tokensCanBeLocked();
+  if (keep) noted(await supabase.from('shopify_connections').upsert({
     business_id,
     store_url: storeHost,
-    access_token: shopify_admin_token,
+    access_token: sealNewToken(shopify_admin_token, business_id),
     shop_name: shopData.shop?.name ?? storeHost,
     last_synced_at: new Date().toISOString(),
     sync_status: 'synced',
   }, { onConflict: 'business_id' }), 'shopify_connections upsert');
 
-  return NextResponse.json({ ok: true, total: allProducts.length, imported, updated, skipped });
+  return NextResponse.json({ ok: true, total: allProducts.length, imported, updated, skipped, ...(keep ? {} : { warning: TOKEN_KEY_MISSING_TEXT }) });
 }
 
 export const POST = withErrorCapture('integrations/shopify/import-products', _POST)

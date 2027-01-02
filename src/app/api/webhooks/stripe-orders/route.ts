@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { paymentArrived } from '@/lib/payments/paid-event'
+import { ALERT_EVENTS, cardAlert } from '@/lib/payments/card-alerts'
 import { REFUND_EVENTS, refundChanged } from '@/lib/payments/read-back'
 
 // ORD-PAYMENT webhook — on payment_intent.succeeded:
@@ -47,5 +48,6 @@ export async function POST(req: Request) {
   }
 
   if (REFUND_EVENTS.includes(event.type)) return refundChanged(event)
+  if (ALERT_EVENTS.includes(event.type)) return cardAlert(event) // MS-WATCH — fraud warnings and disputes
   return paymentArrived(event)
 }

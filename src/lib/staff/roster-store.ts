@@ -94,12 +94,14 @@ export interface SaveWeekInput {
   base?: ShiftEntry[] | null
   /** TEAM-7 — publish: staff are told about this list, so it is refused rather than mixed with changes the publisher has not seen. */
   strict?: boolean
+  /** M90 — this save is itself an undo, so it is not written down as something to undo. */
+  isUndo?: boolean
   /** TEAM-7 — the week's totals when the saved list is not the one that was sent. */
   totals?: (shifts: ShiftEntry[]) => { total_hours: number; total_cost_cents: number }
 }
 /** TEAM-7 — why a page's save was refused whole. Nothing was written. */
 export interface StaleSave { reason: 'no_version' | 'changed'; /** Shifts on the saved week that the page does not have, or that changed under it. */ shifts: Array<{ shift_id: string; staff_name: string; day: string }> }
-export type SaveWeekResult = { ok: true; roster: RosterRow; /** Kept beside the published week, which staff still see as it was. */ waiting?: boolean; /** TEAM-7 — set when what was saved is not exactly what the page sent. */ merged?: WeekMerge } | { ok: false; exists: RosterExists } | { ok: false; error: string; stale?: StaleSave }
+export type SaveWeekResult = { ok: true; roster: RosterRow; /** Kept beside the published week, which staff still see as it was. */ waiting?: boolean; /** M90 — set when this draft can be taken back within the hour. */ undo_id?: string; undo_what?: string; /** TEAM-7 — set when what was saved is not exactly what the page sent. */ merged?: WeekMerge } | { ok: false; exists: RosterExists } | { ok: false; error: string; stale?: StaleSave }
 
 /** TEAM-7 — one shift both people changed. The saved week keeps the other person's version and the saver is told. */
 export interface WeekClash { shift_id: string; staff_member_id: string; staff_name: string; day: string; text: string }
@@ -187,11 +189,14 @@ export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<Sa
       if (m.others || m.clashes.length) { shifts = m.shifts; merged = m }
     }
   }
+  // M90 — a draft is written down so it can be undone for an hour. A published week never is: staff have been told.
+  const keep = async (waiting: boolean, before: ShiftEntry[], after: ShiftEntry[]) => (published || !i.by || i.isUndo ? {} : (await import('./roster-undo')).keepRosterUndo({ businessId: i.businessId, by: i.by, week: weekStart, outletId: now.outletId, waiting, before, after }))
   const sums = merged && i.totals ? i.totals(shifts) : { total_hours: i.totalHours, total_cost_cents: i.totalCostCents }
   // TEAM-5 — a draft saved over a published week used to hide the week from the whole team. It waits beside it until it is published.
   if (!published && now.published && now.row && !i.hide) {
-    try { await savePending(i.businessId, now.outletId, weekStart, { base: now.shifts, shifts: lockedAsStored(now.row.shifts, shifts, i.timezone), at, by: i.by?.name ?? '' }) } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'The changes could not be saved.' } }
-    return { ok: true, roster: { ...now.row, shifts }, waiting: true, ...(merged ? { merged } : {}) }
+    let wasWorking = now.shifts
+    try { const p = await loadPending(i.businessId, now.outletId, weekStart); if (p) wasWorking = withPending(now.shifts, p); await savePending(i.businessId, now.outletId, weekStart, { base: now.shifts, shifts: lockedAsStored(now.row.shifts, shifts, i.timezone), at, by: i.by?.name ?? '' }) } catch (e) { return { ok: false, error: e instanceof Error ? e.message : 'The changes could not be saved.' } }
+    return { ok: true, roster: { ...now.row, shifts }, waiting: true, ...(merged ? { merged } : {}), ...(await keep(true, wasWorking, shifts)) }
   }
   // TEAM-1 — a browser sends back the week as it was when the page opened. Confirmations, declines and ticked jobs that
   // arrived since then live only in the stored row, so they are read from there, never from the request.
@@ -217,7 +222,7 @@ export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<Sa
     // Published, or taken back: nothing is waiting any more. If this fails the week is still right, so it is logged, not reported as a failed save.
     if (now.published || published) await dropPending(i.businessId, now.outletId, weekStart)
     await remember(String(now.row.id))
-    return { ok: true, roster: data as RosterRow, ...(merged ? { merged } : {}) }
+    return { ok: true, roster: data as RosterRow, ...(merged ? { merged } : {}), ...(now.published ? {} : await keep(false, now.shifts, carried)) }
   }
   const { data, error } = await db.from('pos_rosters').insert(values).select('*').single()
   if (error) {
@@ -226,7 +231,7 @@ export async function saveWeek(db: SupabaseClient, i: SaveWeekInput): Promise<Sa
     return { ok: false, error: now.outletId ? error.message : 'Set up an outlet before saving a roster (' + error.message + ')' }
   }
   if (data) await remember(String((data as RosterRow).id))   // the history never undoes a save
-  return { ok: true, roster: data as RosterRow }
+  return { ok: true, roster: data as RosterRow, ...(await keep(false, [], carried)) }
   }
   return { ok: false, error: SAVE_RACE }
 }

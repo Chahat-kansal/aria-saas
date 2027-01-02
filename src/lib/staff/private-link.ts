@@ -5,7 +5,7 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
-export type LinkPurpose = 'join' | 'applicant' | 'pay'
+export type LinkPurpose = 'join' | 'applicant' | 'pay' | 'waitlist' | 'report'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const secret = () => { const s = process.env.MANAGER_TOKEN_SECRET ?? process.env.CRON_SECRET; if (!s) throw new Error('MANAGER_TOKEN_SECRET (or CRON_SECRET) is not set'); return s }
 const raw = (id: string) => { if (!UUID.test(id)) throw new Error('private link needs a uuid'); return Buffer.from(id.replace(/-/g, ''), 'hex') }

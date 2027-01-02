@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
+import { ForecastLines, ForecastNote, useItemForecasts } from '@/components/forecast/ItemForecast'
 
 interface Plan {
   id: string; product_id: string; product_name: string
@@ -64,6 +65,7 @@ export default function ProductionPlanPage() {
     setEditing(null)
   }
 
+  const expected = useItemForecasts(date >= today ? plans.map(p => p.product_id).filter(Boolean) : [], 1, date)   // M140
   const total = plans.reduce((s,p) => s + p.planned_qty, 0)
   const done  = plans.filter(p => p.actual_qty != null).length
 
@@ -118,6 +120,7 @@ export default function ProductionPlanPage() {
           <div style={{display:'grid', gridTemplateColumns:'2fr 1fr 1fr 1fr', gap:0, padding:'8px 16px', fontSize:11, fontWeight:700, color:C.dim, textTransform:'uppercase', letterSpacing:'0.06em', marginBottom:4}}>
             <span>Product</span><span style={{textAlign:'center'}}>Planned</span><span style={{textAlign:'center'}}>Actual</span><span style={{textAlign:'center'}}>Status</span>
           </div>
+          <ForecastNote read={expected} dim={C.muted} />
           {plans.map(p => {
             const pct = p.actual_qty != null ? (p.actual_qty / p.planned_qty) * 100 : null
             const statusColor = pct == null ? C.dim : pct >= 100 ? C.green : pct >= 80 ? C.amber : C.red
@@ -145,6 +148,7 @@ export default function ProductionPlanPage() {
                   )}
                 </div>
                 <div style={{textAlign:'center', fontSize:12, fontWeight:700, color:statusColor}}>{statusLabel}</div>
+                <div style={{gridColumn:'1 / -1'}}><ForecastLines read={expected} id={p.product_id} color={C.text} dim={C.muted} /></div>
               </div>
             )
           })}

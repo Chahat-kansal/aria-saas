@@ -1,6 +1,8 @@
 'use client'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useRef, useEffect } from 'react'
+import { ManagerPinModal } from '@/components/pos/ManagerPinModal'
+import type { House } from '@/components/pos/HouseAccount'
 import { addUp } from '@/lib/pos/sale-lines'
 
 export interface CartItemForSplit {
@@ -23,13 +25,15 @@ interface Props {
    * the whole cart, paid by those tenders: stock, kitchen, points, discounts and the unsaved-sales safety net
    * all apply. Before, "Save split" parked the bill as an open sale that no screen could ever take money for.
    */
-  onPay?: (shares: SplitShare[]) => void
+  onPay?: (shares: SplitShare[], managerToken?: string | null) => void
+  /** M103 — set when the customer on the sale may buy on account: a share can go on it. */
+  house?: House
   /** POS-2 — tips are off until the owner turns them on. */
   tips?: boolean
 }
 
-export interface SplitShare { label: string; amount: number; tip: number; method: 'cash' | 'card'; group_member_id?: string | null; group_id?: string | null; /** POS-2 — taken earlier, already on the open bill. */ prior?: boolean }
-type Unpaid = Omit<SplitShare, 'method'> & { method: 'cash' | 'card' | null }
+export interface SplitShare { label: string; amount: number; tip: number; method: 'cash' | 'card' | 'account'; group_member_id?: string | null; group_id?: string | null; /** POS-2 — taken earlier, already on the open bill. */ prior?: boolean }
+type Unpaid = Omit<SplitShare, 'method'> & { method: SplitShare['method'] | null }
 const r2 = (n: number) => Math.round(n * 100) / 100
 const cash5 = (n: number) => Math.round(n * 20) / 20
 
@@ -50,7 +54,7 @@ const inp: React.CSSProperties = { background: 'var(--bg-base)', border: '1px so
 const OVERLAY: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center' }
 const PANEL: React.CSSProperties = { background: 'var(--bg-elevated)', borderRadius: 16, width: 'min(680px, 96vw)', maxHeight: '90vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 80px rgba(0,0,0,0.5)' }
 
-export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSaved, onClose, onPay, tips = true }: Props) {
+export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSaved, onClose, onPay, tips = true, house }: Props) {
   // ── Draft bootstrapping ────────────────────────────────────────────
   const [resolvedSaleId, setResolvedSaleId] = useState(saleId || '')
   const [bootstrapping, setBootstrapping] = useState(!saleId && !onPay)
@@ -129,11 +133,13 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
     list[list.length - 1].amount = r2(list[list.length - 1].amount + off)
     setError(''); setPaying(list)
   }
-  const due = (r: Unpaid, how: 'cash' | 'card') => how === 'cash' ? cash5(r.amount + r.tip) : r2(r.amount + r.tip)
-  function finishPaying() {
+  const due = (r: Unpaid, how: SplitShare['method']) => how === 'cash' ? cash5(r.amount + r.tip) : r2(r.amount + r.tip)
+  const onIt = addUp(paying ?? [], r => r.method === 'account' ? r.amount : 0), ask = onIt > 0 ? house?.ask(onIt) ?? null : null, [pin, setPin] = useState(false)
+  function finishPaying(managerToken: string | null = null) {
     if (!paying || !onPay || paying.some(r => !r.method)) return
+    if (ask?.asks && !ask.old && !managerToken) { setPin(true); return }
     // Cash is rounded to 5c for each person who pays cash; the rounding belongs to the bill, not the tip.
-    onPay(paying.map(r => ({ ...r, method: r.method!, amount: r.method === 'cash' ? r2(cash5(r.amount + r.tip) - r.tip) : r.amount })))
+    onPay(paying.map(r => ({ ...r, method: r.method!, amount: r.method === 'cash' ? r2(cash5(r.amount + r.tip) - r.tip) : r.amount })), managerToken)
   }
   /** Aria's suggestion reads the items from a saved draft. It is made only when asked, and voided at once. */
   async function draftForAria(): Promise<string | null> {
@@ -359,7 +365,7 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
 
   if (paying) {
     const waiting = paying.filter(r => !r.method).length
-    const pick = (n: number, m: 'cash' | 'card') => setPaying(p => p && p.map((r, i) => i === n ? { ...r, method: r.method === m ? null : m } : r))
+    const pick = (n: number, m: SplitShare['method']) => setPaying(p => p && p.map((r, i) => i === n ? { ...r, method: r.method === m ? null : m } : r))
     return (
       <div style={OVERLAY}>
         <div style={PANEL} role="dialog" aria-label="Take each payment">
@@ -374,18 +380,20 @@ export default function SplitModal({ saleId, saleTotal, saleTax, cartItems, onSa
                   <div style={{ fontSize: 14, fontWeight: 700, overflowWrap: 'anywhere' }}>{r.label}</div>
                   <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>A${due(r, r.method ?? 'card').toFixed(2)}{r.tip > 0 ? ` with A$${r.tip.toFixed(2)} tip` : ''}</div>
                 </div>
-                {(['cash', 'card'] as const).map(m => (
-                  <button key={m} type="button" aria-pressed={r.method === m} aria-label={`${r.label} paid by ${m}`} onClick={() => pick(i, m)}
+                {([...(['cash', 'card'] as const), ...(house?.account && !(r.tip > 0) ? ['account' as const] : [])]).map(m => (
+                  <button key={m} type="button" aria-pressed={r.method === m} aria-label={m === 'account' ? `${r.label} on account` : `${r.label} paid by ${m}`} onClick={() => pick(i, m)}
                     style={{ minWidth: 92, minHeight: 48, borderRadius: 10, border: '1px solid ' + (r.method === m ? 'transparent' : 'var(--divider)'), background: r.method === m ? '#2D5240' : 'transparent', color: r.method === m ? '#fff' : 'var(--text-primary)', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
-                    {r.method === m ? '✓ ' : ''}{m === 'cash' ? 'Cash' : 'Card'}
+                    {r.method === m ? '✓ ' : ''}{m === 'cash' ? 'Cash' : m === 'card' ? 'Card' : 'On account'}
                   </button>
                 ))}
               </div>
             ))}
           </div>
+          {ask && <p role={ask.asks ? 'alert' : undefined} style={{ margin: 0, padding: '10px 20px 0', fontSize: 14, lineHeight: 1.5, color: ask.asks ? 'var(--destructive)' : 'var(--text-secondary)' }}>{ask.words}{ask.old ? ' ' + ask.old : ''}</p>}
+          {pin && ask && <ManagerPinModal title="Over the account limit" message={ask.words} onClose={() => setPin(false)} onSuccess={t => { setPin(false); finishPaying(t) }} />}
           <div style={{ padding: '14px 20px', borderTop: '1px solid var(--divider)', display: 'flex', gap: 8 }}>
             <button type="button" onClick={() => setPaying(null)} style={{ minHeight: 48, padding: '0 18px', borderRadius: 10, border: '1px solid var(--divider)', background: 'transparent', color: 'var(--text-secondary)', fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}>Back</button>
-            <button type="button" onClick={finishPaying} disabled={waiting > 0} style={{ flex: 1, minHeight: 48, borderRadius: 10, border: 'none', background: '#2D5240', color: '#fff', fontSize: 14, fontWeight: 800, cursor: waiting ? 'not-allowed' : 'pointer', opacity: waiting ? 0.5 : 1, fontFamily: 'inherit' }}>
+            <button type="button" onClick={() => finishPaying()} disabled={waiting > 0} style={{ flex: 1, minHeight: 48, borderRadius: 10, border: 'none', background: '#2D5240', color: '#fff', fontSize: 14, fontWeight: 800, cursor: waiting ? 'not-allowed' : 'pointer', opacity: waiting ? 0.5 : 1, fontFamily: 'inherit' }}>
               {waiting > 0 ? `${waiting} still to pay` : 'Complete sale'}
             </button>
           </div>

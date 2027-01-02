@@ -122,6 +122,8 @@ export const terminalActions = {
   recordMissedDemand: (body: MissedDemandRequest) => send('/api/pos/missed-demand', 'POST', body),
 
   /* ─── Customers and the customer display ───────────────────────── */
+  /** M103 — who may buy on account, their limit and what they owe. Asked only in a shop that has accounts. */
+  loadAccounts: () => remembered('/api/pos/accounts?till=1'),
   loadCustomerPrices: (customerId: Id) => remembered(`/api/pos/customer-prices?customer_id=${customerId}`),
   searchCustomers: (q: string, businessId: Id | null) =>
     fetch(`/api/pos/customers?q=${encodeURIComponent(q)}${businessId ? '&business_id=' + businessId : ''}`),

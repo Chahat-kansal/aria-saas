@@ -1,6 +1,7 @@
 'use client'
 /** M222 — every 18+ sale that was refused, at the till, online or at the door. To read, or to print for the regulator. */
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { usePrintOnly } from '@/components/print/usePrintOnly'
 import Link from 'next/link'
 import { useRead } from '@/lib/query/use-read'
 import { venueDay, venueTime } from '@/lib/ui/venue-time'
@@ -13,13 +14,7 @@ const long = (ymd: string) => new Date(ymd + 'T12:00:00Z').toLocaleDateString('e
 export default function RefusedPage() {
   const [span, setSpan] = useState({ from: '', to: '' })
   const { data: d, error: err } = useRead<Answer>(`/api/compliance/refusals?from=${span.from}&to=${span.to}`, { what: 'the refusal list' })
-  // Only this page prints; the menu around it stays off the paper.
-  useEffect(() => {
-    const st = document.createElement('style')
-    st.textContent = '@media print{body *{visibility:hidden}#refused-list,#refused-list *{visibility:visible}#refused-list{position:absolute;inset:0 auto auto 0;width:100%}}'
-    document.head.appendChild(st)
-    return () => st.remove()
-  }, [])
+  usePrintOnly('refused-list')
   return (
     <main id="refused-list" className={s.page}>
       <h1>Refused 18+ sales</h1>

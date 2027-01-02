@@ -11,6 +11,7 @@ import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { staffCanAdjust } from '@/lib/inventory/adjust'
 import { reorderSuggestions, createDraftPO, approveAndSendPO, supplierPriceList, type DraftLineIn } from '@/lib/inventory/buying'
 import { z } from 'zod'
+import { loadItemForecasts } from '@/lib/forecast/item-forecast-load'
 import { validateOptionalBody, zId } from '@/lib/api/validate'
 
 // M21 B6 — called by the installed inventory staff app, whose offline queue (enqueueSafe) can replay
@@ -40,7 +41,11 @@ async function _GET(req: Request, { params }: Params) {
   const perm = await staffCanAdjust(supabaseAdmin, bid, acting.staff_id)
 
   if (sp.get('reorder') === '1') {
-    const data = await reorderSuggestions(supabaseAdmin, bid, outletId)
+    const suggested = await reorderSuggestions(supabaseAdmin, bid, outletId)
+    // M140 — what the week ahead should sell, beside what is suggested. The list never waits on it being possible.
+    const ids = suggested.groups.flatMap(g => g.items.map(i => i.product_id))
+    const forecast = ids.length ? await loadItemForecasts(bid, ids, { days: 7, outletId }).catch(e => { console.error('[buying] forecast not read:', e instanceof Error ? e.message : e); return null }) : null
+    const data = { ...suggested, forecast }
     if (!perm.allowed) {
       const rawData = data as unknown as { groups?: Array<{ items?: Array<Record<string, unknown>>; [key: string]: unknown }> }
       const groups = (rawData.groups ?? []).map(g => ({

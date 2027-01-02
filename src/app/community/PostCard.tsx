@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useRef, Fragment } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -232,14 +233,7 @@ export function PostCard({ post, onAfterAction, onHideBusiness, showHide = true,
       {/* Header */}
       <header style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px' }}>
         <Link href={`/community/businesses/${post.business_id}`} style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, textDecoration: 'none', color: 'inherit' }}>
-          <div style={{
-            width: 30, height: 30, borderRadius: 10,
-            background: post.business?.logo_url ? `url(${post.business.logo_url}) center/cover` : PALETTE.ink,
-            color: PALETTE.accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontWeight: 700, fontSize: 13, flexShrink: 0,
-          }}>
-            {!post.business?.logo_url && (post.business?.name?.[0]?.toLowerCase() ?? '?')}
-          </div>
+          <ShopLogo src={post.business?.logo_url} name={post.business?.name} size={30} style={{ borderRadius: 10 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <p style={{ fontSize: 12, fontWeight: 700, margin: 0, color: PALETTE.ink, letterSpacing: '-0.01em', display: 'flex', alignItems: 'center', gap: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {(post.business?.name ?? '').toLowerCase()}

@@ -146,7 +146,7 @@ export function PushOptIn({ businessId }: { businessId: string }) {
     <div style={box}>
       <div style={{ fontWeight: 600, fontSize: 15, color: INK }}>Get buzzed when a decision needs you</div>
       <div style={{ fontSize: 13, color: SUBTEXT, marginTop: 4, lineHeight: 1.5 }}>
-        One notification per decision — never one per event. Nothing for routine sales or job steps.
+        One notification per decision — never one per event. Nothing for job steps, and nothing for sales unless you turn that on in See each sale.
         {quietHours ? ' Quiet ' + quietHours + '.' : ''}
       </div>
       <button onClick={enable} disabled={busy}

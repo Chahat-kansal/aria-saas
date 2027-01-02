@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import { AgeAsk, ageNeeded, type AgeNeeded } from '@/components/licence/AgeAsk'
@@ -135,7 +136,7 @@ export default function StorefrontPage() {
     <div style={{ minHeight: '100vh', background: '#f6f5f1', color: '#1d2a24', fontFamily: 'var(--font-body, Outfit), system-ui, sans-serif', paddingBottom: 120 }}>
       <header style={{ background: theme, color: '#fff', padding: '28px 20px' }}>
         <div style={{ maxWidth: 760, margin: '0 auto' }}>
-          {store.logo_url && <img src={store.logo_url} alt="" style={{ width: 56, height: 56, borderRadius: 14, objectFit: 'cover', marginBottom: 12, display: 'block', background: '#fff' }} />}
+          <ShopLogo src={store.logo_url} name={store.store_name} size={56} on={theme} style={{ borderRadius: 14, marginBottom: 12 }} />
           <h1 style={{ fontFamily: 'var(--font-display, Georgia), serif', fontStyle: 'italic', fontSize: 34, fontWeight: 600, margin: 0 }}>{store.store_name}</h1>
           <p style={{ opacity: .92, fontSize: 14, marginTop: 4 }}>{store.accept_orders ? 'Order online' : 'Not taking online orders right now'}{store.accept_orders && store.prep_time_minutes ? ` · ready in about ${store.prep_time_minutes} min` : ''}</p>
           {store.description && <p style={{ opacity: .9, fontSize: 14, margin: '10px 0 0', lineHeight: 1.45 }}>{store.description}</p>}

@@ -1,4 +1,5 @@
 'use client'
+import { ShopLogo } from '@/components/brand/ShopLogo'
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { Search, BadgeCheck, MapPin, Store, ChevronLeft } from 'lucide-react'
@@ -134,14 +135,7 @@ function BusinessRow({ biz }: { biz: BizHit }) {
       background: C.surface, border: `1.5px solid ${C.border}`, borderRadius: RADIUS.lg,
       textDecoration: 'none', color: C.text,
     }}>
-      <div style={{
-        width: 48, height: 48, borderRadius: '50%',
-        background: biz.logo_url ? `url(${biz.logo_url}) center/cover` : C.accentDeep,
-        color: C.accent, display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontWeight: 700, fontSize: 18, border: `1.5px solid ${C.border}`, flexShrink: 0,
-      }}>
-        {!biz.logo_url && (biz.name?.[0] ?? '?')}
-      </div>
+      <ShopLogo src={biz.logo_url} name={biz.name} size={48} round style={{ border: `1.5px solid ${C.border}` }} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ fontSize: 14, fontWeight: 700, margin: 0, display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%' }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{biz.name}</span>

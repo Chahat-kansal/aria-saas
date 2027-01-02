@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import CatchInput from '@/components/catch/CatchInput'
-import { Btn, Card, dayWords, Empty, Failed, FIELD, fs, Label, Note, PageTop, send, Sheet, Skeleton, T } from '@/components/staff-app/ui'
+import { Btn, Card, dayWords, Empty, Failed, FIELD, fs, Label, Note, PageTop, send, Sheet, Skeleton, T, Row, Rows } from '@/components/staff-app/ui'
 
 interface Doc { id: string; name: string; type_label: string; expiry: string | null; state: 'expired' | 'soon' | 'ok' | 'none'; words: string; has_file: boolean; checked: boolean; source: 'brought' | 'aria' }
 
@@ -23,6 +23,7 @@ export default function StaffDocumentsPage() {
   return (
     <div>
       <PageTop title="Certificates" sub="You and your manager see these, and both get a reminder here before one runs out." />
+      <div style={{ marginBottom: 12 }}><Rows label="At work"><Row href="/staff/portal/food" title="Food safety checks" sub="Write down temperatures, cooling, cleaning and deliveries" /></Rows></div>
       {state === 'failed' && <Failed what="Your certificates" onTry={() => { setState('loading'); void load() }} />}
       {state === 'loading' && <Skeleton blocks={[110, 110]} />}
       {state === 'ok' && !docs.length && <Empty title="None added yet.">Start with the ones you need for your job, like RSA or food safety.</Empty>}

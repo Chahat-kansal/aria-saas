@@ -1,4 +1,6 @@
 'use client';
+import { saveFetch } from '@/lib/api/save-fetch'
+import { onDataChanged } from '@/lib/query/changed'
 import Mark from '@/components/pos/shop/Mark'
 import { POSAriaInsight } from '@/components/pos/POSAriaInsight';
 import { ProductMultiPick, usePickables } from '@/components/promotions/ProductPick';
@@ -88,7 +90,7 @@ export default function PromotionsPage() {
   const load = useCallback(() => {
     fetch('/api/pos/promotions').then(r => r.json()).then(d => { setPromos(d.promotions ?? []); setLoading(false); }).catch(() => setLoading(false));
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return onDataChanged(load); }, [load]);
 
   const [error, setError] = useState<string | null>(null);
   const { products } = usePickables(showAdd);
@@ -168,7 +170,8 @@ export default function PromotionsPage() {
     const method = editPromo ? 'PATCH' : 'POST';
     const url = editPromo ? `/api/pos/promotions?id=${editPromo.id}` : '/api/pos/promotions';
 
-    const r = await fetch(url, {
+    const r = await saveFetch(url, {
+      inline: true,
       method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -184,7 +187,7 @@ export default function PromotionsPage() {
   async function toggle(id: string, cur: boolean) {
     // DB column is 'active' not 'is_active'
     setPromos(prev => prev.map(p => p.id === id ? { ...p, active: !cur } : p));
-    const r = await fetch(`/api/pos/promotions?id=${id}`, {
+    const r = await saveFetch(`/api/pos/promotions?id=${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ active: !cur }),
@@ -193,9 +196,9 @@ export default function PromotionsPage() {
   }
 
   async function del(id: string) {
-    if (!confirm('Delete this promotion?')) return;
+    if (!confirm('Delete this promotion? You can undo it for an hour, unless a customer has already used it.')) return;
     setPromos(prev => prev.filter(p => p.id !== id));
-    await fetch(`/api/pos/promotions?id=${id}`, { method: 'DELETE' });
+    if (!(await saveFetch(`/api/pos/promotions?id=${id}`, { method: 'DELETE' })).ok) load();
   }
 
   const now = new Date();

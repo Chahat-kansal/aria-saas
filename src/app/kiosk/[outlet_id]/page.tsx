@@ -164,7 +164,7 @@ export default function KioskPage() {
 
   return (
     <div style={{ minHeight: '100dvh', background: '#f8f9fa', color: '#0f1a26', fontFamily: "'Manrope',system-ui,sans-serif" }}>
-      {bizName && <h1 style={{ margin: 0, background: '#0f1a26', color: '#fff', padding: '18px 20px 4px', fontSize: 'clamp(20px, 3vw, 30px)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 14 }}><ShopLogo src={logo} size={48} />{bizName}</h1>}
+      {bizName && <h1 style={{ margin: 0, background: '#0f1a26', color: '#fff', padding: '18px 20px 4px', fontSize: 'clamp(20px, 3vw, 30px)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 14 }}><ShopLogo name={bizName} on="#0f1a26" src={logo} size={48} />{bizName}</h1>}
       {/* Category bar */}
       <div style={{ position: 'sticky', top: 0, zIndex: 10, background: '#0f1a26', padding: '12px 16px', display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none' }}>
         {[...cats, ...(loose ? [{ id: 'other', name: 'More' }] : [])].map(c => (

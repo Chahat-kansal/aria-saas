@@ -1,4 +1,5 @@
 'use client';
+import MadeFoodNote from '@/components/recipes/MadeFoodNote'
 import { announce } from '@/lib/pos/announce';
 import { useState, useEffect } from 'react';
 import { currentTillUserId } from '@/lib/pos/till-user';
@@ -108,6 +109,7 @@ export default function SalesPage() {
                       style={{ fontSize: 18, background: 'none', border: 'none', color: C.muted, cursor: 'pointer', lineHeight: 1 }}>×</button>
                   </div>
                 </div>
+                {selected.status === 'completed' && <MadeFoodNote color={C.muted} />}
                 {problem && <p role="alert" style={{ margin: '0 0 12px', padding: '8px 12px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', fontSize: 12 }}>{problem}</p>}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
                   {[

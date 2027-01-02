@@ -279,7 +279,7 @@ export default function LoyaltySignInPage() {
   const wrap = (children: React.ReactNode) => (
     <div style={{ minHeight: '100vh', background: CREAM, fontFamily: FONT, color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div style={{ width: '100%', maxWidth: 440 }}>
-        <ShopLogo src={program.logo} size={64} style={{ margin: '0 auto 12px' }} />
+        <ShopLogo name={bizName} src={program.logo} size={64} style={{ margin: '0 auto 12px' }} />
         <h1 style={{ fontSize: 26, fontWeight: 800, textAlign: 'center', margin: '0 0 18px', fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>{program.name || 'Rewards'}</h1>
         {children}
         <div style={{ textAlign: 'center', marginTop: 18, fontSize: 12, color: INK_SOFT }}>Powered by Aria</div>

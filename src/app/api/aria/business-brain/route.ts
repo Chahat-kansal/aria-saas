@@ -21,6 +21,7 @@ import {
   generateDailyDecisions,
   generateReorderPlan,
 } from '@/lib/aria/business-brain';
+import { readHealth } from '@/lib/aria/health-read';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { ariaInvoke } from '@/lib/aria/invoke';
 import { z } from 'zod';
@@ -173,6 +174,9 @@ export const POST = withErrorCapture('aria/business-brain', async (req: Request)
       })
     }
 
+    // M77 — the same score as the menu and Ask Aria, worked out in code. Read beside the model, so it costs no wait.
+    const healthP = readHealth(supabase, businessId).catch(() => null)
+
     // Fetch live weather for daily briefing mode
     const weatherCtx = mode === 'daily'
       ? await getWeatherContext(
@@ -194,9 +198,11 @@ export const POST = withErrorCapture('aria/business-brain', async (req: Request)
     } catch (err: unknown) {
       const isTimeout = err instanceof Error && err.message === 'claude_timeout';
       if (isTimeout) {
+        const health = await healthP
         return NextResponse.json({
           summary: 'Your business briefing is loading — refresh in a moment.',
-          business_health_score: null,
+          business_health_score: health?.score ?? null,
+          business_health: health ?? undefined,
           data_status: businessData.data_status,
           observations: [],
           recommendations: [],
@@ -228,8 +234,11 @@ export const POST = withErrorCapture('aria/business-brain', async (req: Request)
       weatherPrefix = composeWeatherOpener(weatherCtx)
     }
 
+    const health = await healthP
     const result = {
       ...output,
+      business_health_score: health?.score ?? null,
+      business_health: health ?? undefined,
       summary: weatherPrefix ? weatherPrefix + (output.summary ?? '') : output.summary,
       weather: weatherCtx ?? undefined,
       saved_actions,

@@ -4,15 +4,16 @@ import { useEffect, useRef, useState } from 'react'
 import { useReader } from '@/lib/query/use-read'
 
 export interface MobileBuyer { id: string; name: string }
-export default function MobileCustomer({ buyer, onPick, businessId }: { buyer: MobileBuyer | null; onPick: (b: MobileBuyer | null) => void; businessId: string | null }) {
+export default function MobileCustomer({ buyer, onPick, businessId, kept }: { buyer: MobileBuyer | null; onPick: (b: MobileBuyer | null) => void; businessId: string | null; /** Customers with an account, kept on this till for when there is no signal. */ kept?: (q: string) => MobileBuyer[] }) {
   const [q, setQ] = useState(''), [found, setFound] = useState<MobileBuyer[]>([]), [said, setSaid] = useState<string | null>(null)
   const reader = useReader(), read = useRef(reader); read.current = reader
+  const own = useRef(kept); own.current = kept
   useEffect(() => {
     setSaid(null); if (q.trim().length < 2) { setFound([]); return }
     let gone = false
     const t = setTimeout(() => {
       read.current<{ customers?: MobileBuyer[] }>(`/api/pos/customers?q=${encodeURIComponent(q.trim())}${businessId ? '&business_id=' + businessId : ''}`, { fresh: true }).then(d => { if (!gone) { setFound((d.customers ?? []).slice(0, 6)); if (!d.customers?.length) setSaid('Nobody found.') } })
-        .catch(() => { if (!gone) { setFound([]); setSaid('Customers cannot be looked up without a connection. The normal price is charged.') } })
+        .catch(() => { if (!gone) { const mine = own.current?.(q) ?? []; setFound(mine); setSaid(mine.length ? 'No connection. These customers have an account.' : 'Customers cannot be looked up without a connection. The normal price is charged.') } })
     }, 250)
     return () => { gone = true; clearTimeout(t) }
   }, [q, businessId])

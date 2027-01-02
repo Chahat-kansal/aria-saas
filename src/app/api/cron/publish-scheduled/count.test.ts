@@ -81,7 +81,12 @@ describe('cron/publish-scheduled', () => {
     expect(fetched.some((u) => u.includes('may-post') || u.includes('just-stale'))).toBe(false)
     expect(out).toMatchObject({ published: 3, stale: 2, total: 3 })
     expect(writes).toEqual([])
-    expect(warn.mock.calls.filter((c) => String(c[0]).includes('stale'))).toHaveLength(2)
+    // MS-FOOD — was one line per stale post, every 5 minutes. Now one line with the count; the ids only in the 09:00 UTC run.
+    const said = () => warn.mock.calls.map((c) => String(c[0])).filter((c) => c.includes('stale'))
+    expect(said()).toHaveLength(1)
+    expect(said()[0]).toContain('2 stale posts'); expect(said()[0]).not.toContain('may-post')
+    vi.setSystemTime(new Date('2026-12-19T09:00:20Z')); warn.mockClear(); await run()
+    expect(said()).toHaveLength(1); expect(said()[0]).toContain('may-post')
     warn.mockRestore()
   })
 })

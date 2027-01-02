@@ -2,6 +2,7 @@
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
 import type { PhoneActions, TileData } from '@/lib/owner-app/phone-data'
 import { INFORMATIONAL_KINDS } from '@/lib/decisions/informational'
+import { needsSignIn } from '@/lib/decisions/link-rule'
 import { daySpan, spanAt, type HoursRow } from '@/lib/trading-hours'
 import { HOME_APPS } from './apps'
 
@@ -55,8 +56,8 @@ export function comingUp(a: PhoneActions | null, today: string): Next[] {
 }
 /** Only small things can be approved from the list: no money, no PIN, and never a sign-in warning. */
 export const quickApprove = (d: OwnerDecision) => !d.requires_stepup && d.amount_cents == null && !(d.kind ?? '').startsWith('security_') && d.domain !== 'money'
-/** And only some of those with one tap: a connector sends something to somebody the moment it is approved, so that one is opened, or pushed aside first. */
-export const oneTap = (d: OwnerDecision) => quickApprove(d) && !(d.kind ?? '').startsWith('connector_')
+/** And only some of those with one tap: the same rule as answering by a link or a text (M188). Anything Aria carries out on a yes is opened, or pushed aside first. */
+export const oneTap = (d: OwnerDecision) => quickApprove(d) && !needsSignIn({ ...d, description: d.subtitle, action_data: d.payload })
 /** Something Aria saw and nobody has to answer. Never money, a PIN, a sign-in or anything the law asks for, whatever kind it says it is. */
 export const isNews = (d: OwnerDecision) => INFORMATIONAL_KINDS.has(d.kind ?? '') && quickApprove(d) && d.domain !== 'compliance'
 

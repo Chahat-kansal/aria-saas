@@ -7,6 +7,7 @@ import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { reorderSuggestions } from '@/lib/inventory/buying'
 import { tempStatus, expiryGroundTruth } from '@/lib/inventory/fresh'
 import { computeAvT } from '@/lib/inventory/avt'
+import { latestDailyScoredAt } from '@/lib/inventory/daily-scores'
 import { businessToday } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { periodRange } from '@/lib/inventory/reports'
@@ -77,10 +78,10 @@ export async function weatherInsight(sb: SupabaseClient, businessId: string): Pr
 // ── velocity ──────────────────────────────────────────────────────────────────────────────────────────────
 export interface VelocitySignal { product_id: string; name: string; velocity_vs_avg: number; pct: number; abc_tier: string }
 export async function velocitySignals(sb: SupabaseClient, businessId: string, min = 1.2, limit = 5): Promise<VelocitySignal[]> {
-  const { data: latest } = await sb.from('product_performance_scores').select('scored_at').eq('business_id', businessId).order('scored_at', { ascending: false }).limit(1).maybeSingle()
-  if (!latest?.scored_at) return []
+  const scoredAt = await latestDailyScoredAt(sb, businessId)
+  if (!scoredAt) return []
   const { data: scores } = await sb.from('product_performance_scores')
-    .select('product_id, velocity_vs_avg, abc_tier').eq('business_id', businessId).eq('scored_at', latest.scored_at as string)
+    .select('product_id, velocity_vs_avg, abc_tier').eq('business_id', businessId).eq('scored_at', scoredAt)
     .gte('velocity_vs_avg', min).order('velocity_vs_avg', { ascending: false }).limit(limit)
   const ids = (scores ?? []).map(s => s.product_id as string)
   if (!ids.length) return []
@@ -110,7 +111,7 @@ export async function generateGuidanceTasks(sb: SupabaseClient, businessId: stri
 
   let velAdded = 0
   if (!haveVel) {
-    const vs = await velocitySignals(sb, businessId, 1.2, 3)
+    const vs = await velocitySignals(sb, businessId, 1.2, 3).catch((e: Error) => { console.error('[guidance]', e.message); return [] as VelocitySignal[] }) // the other tasks do not wait on it
     if (vs.length) {
       const inserts = vs.map(v => ({
         business_id: businessId, outlet_id: outletId, task_type: 'velocity', product_id: v.product_id,

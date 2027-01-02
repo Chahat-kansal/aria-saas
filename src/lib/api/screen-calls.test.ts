@@ -20,8 +20,6 @@ const routes = walk(API).filter(p => /route\.tsx?$/.test(p)).map(p => {
 
 // Known and listed for a decision in docs/aria/RUN-PHONE-PASS.md. Take a line out when it is fixed; never add one.
 const KNOWN = [
-  'app/dashboard/customer-tabs/page.tsx PATCH /api/pos/customers/X/balance', // money: how a tab payment is recorded
-  'app/dashboard/customer-tabs/page.tsx POST /api/pos/customers/X/statement', // emails a customer about a debt
   'app/pos/customers/page.tsx DELETE /api/pos/customers',
   'app/pos/price-sets/page.tsx DELETE /api/pos/price-sets', // already switched off in the page (PRICE_SETS_WRITABLE)
   'app/pos/setup/welcome/page.tsx POST /api/pos/setup',

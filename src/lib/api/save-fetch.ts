@@ -10,6 +10,7 @@
 import { API_ERROR_EVENT } from './client'
 import { dataChanged } from '@/lib/query/changed'
 
+export const UNDO_EVENT = 'aria:undo'
 const LOST = 'That did not go through: the connection dropped. Check your internet and try again.'
 
 /** The sentence an owner sees. A server message is used only when it reads like one, never a raw database error. */
@@ -42,7 +43,9 @@ export async function saveFetch(url: string | URL, options?: RequestInit & { inl
   }
   if (/json/.test(res.headers?.get?.('content-type') ?? '')) {
     // Part of it saved. The server names what did not (lib/db/saved.ts), and the owner should hear it.
-    const body = await res.clone().json().catch(() => null) as { not_saved?: unknown } | null
+    const body = await res.clone().json().catch(() => null) as { not_saved?: unknown; undo_id?: unknown; undo_what?: unknown; undo_for?: unknown } | null
+    // M90 — the server wrote down how to put this back. UndoBar offers it, and the same change stays in Aria's list for the hour.
+    if (typeof body?.undo_id === 'string' && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(UNDO_EVENT, { detail: { id: body.undo_id, what: String(body.undo_what ?? ''), for: body.undo_for } }))
     if (Array.isArray(body?.not_saved) && body.not_saved.length) tell('Saved, except for: ' + body.not_saved.slice(0, 5).map(String).join(', ') + '. Please check these.')
   }
   if (!alone && (init.method ?? 'GET').toUpperCase() !== 'GET') await dataChanged()

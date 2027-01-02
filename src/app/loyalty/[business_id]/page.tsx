@@ -113,7 +113,7 @@ export default function LoyaltyEnrolPage() {
     <div>
       {/* Hero */}
       <div style={{ background: SURFACE, border: BORDER, borderRadius: 22, padding: 24, textAlign: 'center', boxShadow: '4px 4px 0 #0a0a0a', marginBottom: 16 }}>
-        <ShopLogo src={biz.logo_url} size={64} style={{ margin: '0 auto 12px' }} fallback={<div style={{ width: 56, height: 56, borderRadius: 16, border: BORDER, background: ACCENT, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', fontSize: 26 }}>★</div>} />
+        <ShopLogo src={biz.logo_url} name={biz.name} size={64} style={{ margin: '0 auto 12px' }} />
         <h1 style={{ fontSize: 26, fontWeight: 800, margin: '0 0 6px', fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>{biz.program_name ?? biz.name + ' Rewards'}</h1>
         <p style={{ color: INK_SOFT, fontSize: 14, margin: 0 }}>
           {isStamps ? `Collect stamps — ${config.stamp_reward_text ?? 'a free reward'} after ${config.stamps_to_reward ?? 10} visits` : `Earn ${config.points_per_dollar ?? 1} ${Number(config.points_per_dollar ?? 1) === 1 ? 'point' : 'points'} per $1 spent`}

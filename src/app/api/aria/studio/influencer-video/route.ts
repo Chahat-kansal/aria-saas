@@ -9,6 +9,8 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { put } from '@vercel/blob'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric } from '@/lib/api/validate'
+import { resolveOwnerBusinessId } from '@/lib/community/resolveOwnerBusinessId'
+import { requireStudioVideo } from '@/lib/studio/paid-media-gate'
 
 // M21 — a Reel request. No in-repo caller, so the id and the duration are typed wide.
 const InfluencerVideoBody = z.object({
@@ -91,6 +93,12 @@ async function _POST(req: NextRequest) {
 
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) return NextResponse.json({ error: 'GEMINI_API_KEY not configured' }, { status: 500 })
+
+  // STUDIO-SPEND-GATE — same lock and daily limit as studio/generate-video.
+  const callerBusinessId = await resolveOwnerBusinessId(supabase, user.id)
+  if (!callerBusinessId) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  const denied = await requireStudioVideo(callerBusinessId)
+  if (denied) return denied
 
   const industry = body.industry ?? 'other'
   const scenePrompt = getScenePrompt(industry, body.custom_prompt ?? undefined)

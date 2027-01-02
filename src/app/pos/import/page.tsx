@@ -106,6 +106,7 @@ export default function ImportPage() {
       const d = await res.json();
       if (!d.ok) { setImportError(d.error || 'Import failed'); setImporting(null); return; }
       setResults(r => ({ ...r, [platform]: d }));
+      if (d.warning) setImportError(d.warning);
 
       const newStatus = await fetch(`/api/integrations/status?business_id=${bid}`).then(r => r.json());
       setStatus(normalizeImportStatus(newStatus));

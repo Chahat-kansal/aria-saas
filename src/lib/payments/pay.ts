@@ -30,9 +30,9 @@ export type { Ready }
 export const payReady = (bid: string): Promise<Ready> => shopAccount(bid)
 
 export type Started = { url: string } | { error: string; status: number }
-interface Ask { bid: string; ref: string; cents: number; name: string; back: string; metadata: Record<string, string> }
+export interface Ask { bid: string; ref: string; cents: number; name: string; back: string; metadata: Record<string, string>; /** When the page closes, in seconds since 1970, where the caller needs it exact. Otherwise within the hour. */ until?: number }
 /** One open Stripe page for each thing being paid: a second tap gets the same page, and a changed amount closes the old one first. */
-async function start(a: Ask, now: Date): Promise<Started> {
+export async function start(a: Ask, now: Date): Promise<Started> {
   const ready = await payReady(a.bid); if (!ready.ok) return { error: 'This business does not take card payments online yet. Please pay by bank transfer or cash.', status: 409 }
   if (!Number.isInteger(a.cents) || a.cents < MIN_CENTS || a.cents > MAX_CENTS) return { error: 'This amount cannot be paid by card online. Please contact the business.', status: 409 }
   // A direct charge: the payment is made on the shop's own account and never passes through Aria's.
@@ -46,18 +46,27 @@ async function start(a: Ask, now: Date): Promise<Started> {
       if (page.status === 'open') await s.checkout.sessions.expire(had.id, {}, on)
     }
     // The same half hour asks Stripe for the same page, so two taps at once cannot make two.
-    const slot = Math.floor(secs / HALF_HOUR), until = (slot + 2) * HALF_HOUR + 60
+    const slot = Math.floor(secs / HALF_HOUR), until = a.until ?? (slot + 2) * HALF_HOUR + 60
     const page = await s.checkout.sessions.create({
       mode: 'payment', payment_method_types: ['card'], client_reference_id: a.ref, expires_at: until,
       line_items: [{ quantity: 1, price_data: { currency: 'aud', unit_amount: a.cents, product_data: { name: a.name.slice(0, 200) } } }],
       // The page itself carries no metadata: the subscription webhook reads that and must see nothing of ours.
       payment_intent_data: { metadata: a.metadata },
       success_url: a.back + (a.back.includes('?') ? '&' : '?') + 'card=sent', cancel_url: a.back,
-    }, { idempotencyKey: `aria-pay:${a.ref}:${a.cents}:${slot}:${had?.id.slice(-8) ?? 'first'}`, ...on })
+    }, { idempotencyKey: `aria-pay:${a.ref}:${a.cents}:${a.until ?? slot}:${had?.id.slice(-8) ?? 'first'}`, ...on })
     if (!page.url) throw new Error('no page address')
     await change(a.bid, d => ({ doc: { ...d, sessions: { ...Object.fromEntries(Object.entries(d.sessions).filter(([, x]) => x.until > secs)), [a.ref]: { id: page.id, account: ready.account, cents: a.cents, until } } } }))
     return { url: page.url }
   } catch (e) { console.error('[pay] could not start:', (e as Error).message); return { error: 'The payment could not start. Nothing was charged. Please try again.', status: 502 } }
+}
+
+/** Nobody can pay on this page any more. False when it was paid first. */
+export async function closePage(bid: string, ref: string): Promise<boolean> {
+  const had = (await load(bid)).sessions[ref]; if (!had) return true
+  const on = { stripeAccount: had.account }, s = stripe(), page = await s.checkout.sessions.retrieve(had.id, {}, on)
+  if (page.status === 'complete') return false
+  if (page.status === 'open') await s.checkout.sessions.expire(had.id, {}, on)
+  return true
 }
 
 const OPEN = ['sent', 'overdue', 'pending_payment_confirm']
