@@ -14,11 +14,12 @@ export async function getLifetimePointsBatch(customerIds: string[]): Promise<Map
   const map = new Map<string, number>()
   const ids = [...new Set(customerIds)].filter(Boolean)
   if (!ids.length) return map
-  const { data } = await allRowsFor(ids, some => supabaseAdmin
+  const { data, error } = await allRowsFor(ids, some => supabaseAdmin
     .from('pos_loyalty_transactions')
     .select('customer_id, points_delta')
     .in('customer_id', some)
     .gt('points_delta', 0).order('id'))
+  if (error) throw new Error('points not read: ' + error.message) // M196 — nought points and "could not read" are not the same
   for (const r of data ?? []) {
     const id = r.customer_id as string
     map.set(id, (map.get(id) ?? 0) + (Number(r.points_delta) || 0))

@@ -81,7 +81,7 @@ export async function GET(_req: Request, { params }: Params) {
       if (link) {
         const [lifetimePoints, thresholds] = await Promise.all([
           getLifetimePoints(link.customerId),
-          getLevelThresholds(supabaseAdmin, id),
+          getLevelThresholds(supabaseAdmin, id, { orUsual: true }),
         ])
         const level = pointsToLevel(lifetimePoints, thresholds)
 
