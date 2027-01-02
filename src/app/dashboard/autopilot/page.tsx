@@ -1,4 +1,5 @@
 'use client'
+import { decisionPrint } from '@/lib/decisions/exact'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { useState } from 'react'
 import { useRead } from '@/lib/query/use-read'
@@ -53,7 +54,9 @@ export default function AutopilotPage() {
   }
 
   async function updateAction(id: string, status: string) {
-    await saveFetch('/api/aria/autopilot?id=' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+    const seen = status === 'approved' ? actions.find(a => a.id === id) : undefined // S5-2
+    const r = await saveFetch('/api/aria/autopilot?id=' + id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, ...(seen ? { shown: decisionPrint(seen as unknown as Record<string, unknown>) } : {}) }) })
+    if (r.status === 409) { const j = await r.json().catch(() => null) as { changed?: boolean; error?: string } | null; if (j?.changed) setError(j.error ?? null) }
     await Promise.all([waiting.reload(), done.reload()])
   }
 

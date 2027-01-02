@@ -43,6 +43,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'disagreements'
   // MB12 — casual staff with regular weeks the owner has already looked at (lib/staff/casual-pattern.ts).
   | 'casual_checked'
+  // M11P2 — which price, order line or roster week an approved card has changed (lib/decisions/write-claims.ts).
+  | 'write_claims'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

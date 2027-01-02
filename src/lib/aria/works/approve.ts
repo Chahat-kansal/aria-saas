@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { recordEvent } from '@/lib/moat/recordEvent'
-import { PLAN_COLUMNS, type PlanRow, type PlanStatus } from './persist'
+import { planPrint } from '@/lib/decisions/exact'
+import { keepPrints, loadPlan, PLAN_COLUMNS, type PlanRow, type PlanStatus } from './persist'
 
 /**
  * M11B PHASE 2 — APPROVE.
@@ -28,6 +29,8 @@ export type ApproveResult =
   /** Already approved, already running, already reported, or abandoned. Not an error. */
   | { ok: false; reason: 'not_proposed' }
   | { ok: false; reason: 'not_found' }
+  /** S5-2 — the steps are not the ones on the card that was pressed. */
+  | { ok: false; reason: 'changed' }
   | { ok: false; reason: 'error'; message: string }
 
 /**
@@ -37,8 +40,13 @@ export type ApproveResult =
  * RLS entirely, so the filter in the statement is the only thing standing between two businesses.
  * `userId` is recorded in `approved_by` — who said yes is part of the record, not a detail.
  */
-export async function approvePlan(planId: string, businessId: string, userId: string): Promise<ApproveResult> {
+export async function approvePlan(planId: string, businessId: string, userId: string, shown?: string | null): Promise<ApproveResult> {
   const now = new Date().toISOString()
+
+  // S5-2 — the steps are read before the yes is recorded, and each one's print is kept beside it. The runner does only what still matches.
+  const before = await loadPlan(planId, businessId).catch((e: Error) => e)
+  if (before instanceof Error) return { ok: false, reason: 'error', message: before.message }
+  if (shown && before?.plan.status === 'proposed' && planPrint(before.steps) !== shown) return { ok: false, reason: 'changed' }
 
   const { data, error } = await supabaseAdmin
     .from('aria_plans')
@@ -69,6 +77,9 @@ export async function approvePlan(planId: string, businessId: string, userId: st
   }
 
   const plan = data as unknown as PlanRow
+
+  // S5-2 — what was agreed to, kept beside each step. If it cannot be kept the yes is taken back: a plan that cannot be checked is not run.
+  if (before && !(await keepPrints(before))) return { ok: false, reason: 'error', message: 'Your yes was not saved. Nothing has run. Try again.' }
 
   // The spine already allows this: business_events_event_type_check includes 'approved', and
   // entity_type 'job' is the lane a plan lives in. No CHECK is extended.

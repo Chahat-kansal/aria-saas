@@ -17,6 +17,8 @@ export interface Approval {
   cannot_undo?: boolean
   urgent: boolean
   created_at: string
+  /** S5-2 — by id: a print of what this line shows. The press sends it back. */
+  prints?: Record<string, string>
 }
 /** M54 — one kind of thing waiting. `unpriced` are the titles that give no amount: they are never counted as $0. */
 export interface ApprovalGroup { sort: string; count: number; amount_cents: number; unpriced: string[] }
@@ -40,9 +42,9 @@ export function groupApprovals(items: Approval[]): ApprovalGroup[] {
 }
 
 /** The request one tap makes. Client-safe shape; the routes decide. */
-export function approvalRequest(a: Pick<Approval, 'queue'>, id: string, businessId: string, yes: boolean, stepup?: string): { url: string; method: 'POST' | 'PATCH'; body: Record<string, unknown> } {
+export function approvalRequest(a: Pick<Approval, 'queue' | 'prints'>, id: string, businessId: string, yes: boolean, stepup?: string): { url: string; method: 'POST' | 'PATCH'; body: Record<string, unknown> } {
   return a.queue === 'decision'
-    ? { url: '/api/owner/decisions', method: 'POST', body: { business_id: businessId, id, action: yes ? 'approve' : 'decline', ...(stepup ? { stepup_token: stepup } : {}) } }
+    ? { url: '/api/owner/decisions', method: 'POST', body: { business_id: businessId, id, action: yes ? 'approve' : 'decline', ...(stepup ? { stepup_token: stepup } : {}), ...(yes && a.prints?.[id] ? { shown: a.prints[id] } : {}) } }
     : { url: '/api/aria/actions/' + id, method: 'PATCH', body: { status: yes ? 'approved' : 'ignored' } }
 }
 

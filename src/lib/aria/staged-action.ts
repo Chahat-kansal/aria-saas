@@ -7,7 +7,7 @@
  * host the word `confirm` to send as an ordinary turn (the server's pending-action lane and every gate
  * behind it decide), Reject names the route that only clears.
  */
-import { actionDecisionRequest } from './action-approval'
+import { actionDecisionRequest, type ProposedAction } from './action-approval'
 
 export type StagedState = 'pending' | 'working' | 'approved' | 'rejected' | 'replaced' | 'error'
 export type StagedTap = 'approve' | 'save_plan' | 'edit' | 'reject'
@@ -28,12 +28,12 @@ export const BUSY_NOTE = 'Aria is still answering — tap again in a moment. Not
 export const NO_CONVERSATION_NOTE = 'This is not attached to a conversation yet, so it cannot be approved. Nothing has run.'
 export const CANCEL_FAILED_NOTE = 'Could not cancel just now. It has NOT run — tap Reject again, or it expires on its own in 30 minutes.'
 
-export function stagedTap(tap: StagedTap, ctx: { conversationId: string | null; busy?: boolean }): StagedOutcome {
+export function stagedTap(tap: StagedTap, ctx: { conversationId: string | null; busy?: boolean; planned?: ProposedAction }): StagedOutcome {
   switch (tap) {
     case 'approve':
       if (ctx.busy) return { note: BUSY_NOTE }
       if (!ctx.conversationId) return { state: 'error', note: NO_CONVERSATION_NOTE }
-      return { state: 'approved', note: null, send: String(actionDecisionRequest('approve', ctx.conversationId).body.message) }
+      return { state: 'approved', note: null, send: String(actionDecisionRequest('approve', ctx.conversationId, ctx.planned).body.message) }
     case 'save_plan':
       if (ctx.busy) return { note: BUSY_NOTE }
       return { state: 'approved', note: null, send: '[ARIA_SAVE_PLAN]' }

@@ -8,7 +8,7 @@ import { executeApprovedDecision } from '@/lib/pos/agent-executor'
 
 type Params = { params: Promise<{ id: string }> }
 
-async function _POST(_req: Request, { params }: Params) {
+async function _POST(req: Request, { params }: Params) {
   const { id } = await params
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -41,7 +41,9 @@ async function _POST(_req: Request, { params }: Params) {
   // LIVE-REPAIR-5 — don't execute a decision whose review could not be recorded.
   if (reviewErr) return NextResponse.json({ error: reviewErr.message }, { status: 500 })
 
-  const result = await executeApprovedDecision(id, supabase)
+  const body = await req.json().catch(() => ({})) as { even?: unknown }
+  const result = await executeApprovedDecision(id, supabase, typeof body?.even === 'string' ? body.even : null)
+  if (result.asks) return NextResponse.json({ ok: false, already: true, message: result.message, error: result.message, even: result.asks.even }, { status: 409 })
   waitUntil(learnFromAnswer(decision.business_id as string)) // M87
 
   return NextResponse.json({
