@@ -1,4 +1,6 @@
 'use client'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { useReader } from '@/lib/query/use-read'
 import { useCallback, useEffect, useState } from 'react'
 
 /** M148 — labels on a customer that stop by themselves on a date. Ending one keeps it under "Before". */
@@ -10,13 +12,14 @@ const day = (s: string) => new Date(s).toLocaleDateString('en-AU', { day: 'numer
 export function CustomerLabels({ customerId }: { customerId: string }) {
   const [labels, setLabels] = useState<L[] | null>(null), [past, setPast] = useState<L[]>([]), [bad, setBad] = useState<string | null>(null)
   const [name, setName] = useState(''), [until, setUntil] = useState(''), [busy, setBusy] = useState(false)
+  const read = useReader()
   const url = '/api/customers/' + customerId + '/labels'
-  const call = useCallback(async (u: string, init?: RequestInit) => {
-    const r = await fetch(u, init), j = await r.json().catch(() => ({}))
+  const call = useCallback(async (u: string, init: RequestInit) => {
+    const r = await saveFetch(u, { ...init, inline: true }), j = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(j.error || 'That did not work. Try again.')
     return j
   }, [])
-  const load = useCallback(async () => { try { const j = await call(url); setLabels(j.labels); setPast(j.past); setBad(null) } catch { setBad('Labels could not be read just now.') } }, [call, url])
+  const load = useCallback(async () => { try { const j = await read<{ labels: L[]; past: L[] }>(url, { fresh: true }); setLabels(j.labels); setPast(j.past); setBad(null) } catch { setBad('Labels could not be read just now.') } }, [read, url])
   useEffect(() => { void load() }, [load])
   async function change(work: () => Promise<unknown>) {
     setBusy(true); setBad(null)

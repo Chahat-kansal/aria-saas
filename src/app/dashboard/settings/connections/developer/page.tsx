@@ -1,5 +1,6 @@
 'use client'
 import Link from 'next/link'
+import { useReader } from '@/lib/query/use-read'
 import { useCallback, useEffect, useState } from 'react'
 
 /** M51 — for whoever sets up the owner's AI assistant: the address, what it can ask, and what it asked lately. No key and no answer is shown. */
@@ -17,14 +18,12 @@ const WENT = { ok: 'Answered', bad_args: 'Something it needed was missing or wro
 
 export default function McpDeveloperPage() {
   const [d, setD] = useState<Data | null>(null), [bad, setBad] = useState<string | null>(null), [key, setKey] = useState('')
+  const read = useReader()
   const load = useCallback(async () => {
     try {
-      const r = await fetch('/api/connectors/mcp-tokens/calls' + (key ? '?key=' + key : ''))
-      const j = await r.json()
-      if (!r.ok) throw new Error(j.error)
-      setD(j); setBad(null)
+      setD(await read<Data>('/api/connectors/mcp-tokens/calls' + (key ? '?key=' + key : ''), { fresh: true })); setBad(null)
     } catch (e) { setBad((e as Error).message || 'The calls could not be read. Check your connection.') }
-  }, [key])
+  }, [key, read])
   useEffect(() => { void load() }, [load])
   const nameOf = (id: string | null) => { const k = d?.keys.find(x => x.id === id); return k ? k.name + ' ' + k.hint + (k.revoked ? ' (revoked)' : '') : 'A key that is gone' }
 

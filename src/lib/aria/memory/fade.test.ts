@@ -56,6 +56,6 @@ describe('the clean-up job', () => {
   })
   it('one word can change everything, so those are not twins', () => {
     const s = (a: string, b: string) => sameMemory(m('1', a), m('2', b))
-    expect(s('We open on Mondays', 'We do not open on Mondays')).toBe(false); expect(s('Tuesday is the busiest day', 'Thursday is the busiest day')).toBe(false); expect(s('We open at 7', 'we open at 7.')).toBe(true)
+    expect(s('We open on Mondays', 'We do not open on Mondays')).toBe(false); expect(s('Tuesday is the busiest day', 'Thursday is the busiest day')).toBe(false); expect(s('We add 1.5 hours', 'We add 5.1 hours')).toBe(false); expect(s('We open at 7', 'we open at 7.')).toBe(true)
   })
 })

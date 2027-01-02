@@ -29,7 +29,7 @@ Read this before starting any row. The index itself says "not started" for many 
 | M32 | FRIDGE-SENSORS | GATED | no temperature code in src | Founder: choose and buy a sensor brand; then readings, alerts and records | L | yes |
 | M33 | FOOD-SAFETY-322A | PART | src/app/api/compliance/route.ts; src/app/api/training/starter-library/route.ts | Only certificates and training tracked; no daily temperature, cleaning or cooling records, or inspector export | M | yes |
 | M34 | CLOSE-THE-DAY | PART | src/app/pos/end-of-day/page.tsx; src/app/dashboard/cash-up/page.tsx | Card settlement, invoices, roster hours and temperature logs are not in one signed record | M | yes |
-| M35 | VENUE-MEMORY | PART | src/lib/aria/memory/semantic.ts, write-gate.ts | Recall and write rules exist; memories never fade or get re-checked; no links between memories | M | no |
+| M35 | VENUE-MEMORY | DONE | src/lib/aria/memory/fade.ts; RUN-MS-AGENTS.md | Memories fade, are asked about and link; nothing is deleted without the owner | M | no |
 | M36 | GENERATIVE-UI | PART | RUN-PARITY-7-8.md; src/components/aria/ToolAppFrame.tsx | Mini-apps and approval cards work in Ask, not inside other screens | L | no |
 | M37 | ON-DEVICE-TIER | PART | src/lib/ai/nano.ts (used only in GeneralTab.tsx) | Only a product-description helper; no on-device receipt sorting or removal of personal data | L | no |
 | M38 | CASHFLOW-PACK | GATED | no lender pack in src | Founder: choose a licensed Australian lender and confirm legal position | L | yes |
@@ -40,13 +40,13 @@ Read this before starting any row. The index itself says "not started" for many 
 | M42 | ASK-DELIVERABLES | DONE | RUN-BRAIN-8.md; src/lib/artifacts/artifacts.test.ts | - | - | no |
 | M43 | ASK-MEMORY | DONE | RUN-PARITY-FEAT-1.md; src/app/dashboard/aria/memory | - | - | no |
 | M44 | ASK-ARTIFACTS | DONE | RUN-BRAIN-8.md; src/components/aria/DocPane.tsx | - | - | no |
-| M45 | ASK-AGENT-BUILDER-1 | PART | src/lib/aria/agents/composer.ts, hire.ts | Built by chat only; no template gallery, event triggers or per-agent knowledge screen | M | no |
-| M46 | ASK-AGENT-BUILDER-2 | PART | RUN-PARITY-10.md; src/lib/aria/agents/tier-caps.test.ts | Tool permissions exist; no practice run, per-agent run history, spend cap or versions | M | yes |
+| M45 | ASK-AGENT-BUILDER-1 | DONE | src/lib/aria/agents/gallery.ts, events.ts, knows.ts; RUN-MS-AGENTS.md | Nine ready-made agents; starts on low stock, new review or supplier bill; what each may use | M | no |
+| M46 | ASK-AGENT-BUILDER-2 | DONE | /owner/[slug]/agents; src/lib/aria/agents/job-scope.ts, spend.ts, versions.ts, practice.ts; RUN-MS-AGENTS.md | Practice run, history, monthly limit and versions, no database change | M | yes |
 | M47 | ASK-POLISH | DONE | RUN-PARITY-15A.md; RUN-ASK-MOBILE-3.md; RUN-PARITY-10.md | - | - | no |
 | M48 | ASK-MCP-CLIENT-1 | DONE | RUN-PARITY-11.md; src/lib/connectors/vault.ts | - | - | no |
-| M49 | ASK-MCP-CLIENT-2 | PART | src/lib/connectors/broker.ts | A connected tool that changes its definition is not noticed; no per-tool caps | S | no |
+| M49 | ASK-MCP-CLIENT-2 | DONE | src/lib/connectors/tool-guard.ts, broker.ts; RUN-MS-AGENTS.md | Changed tools are paused until looked at; daily limit per tool | S | no |
 | M50 | ASK-MCP-SERVER-1 | PART | src/app/api/public/mcp/route.ts; src/lib/connectors/mcp-server.test.ts | Works with revocable keys; standard sign-in (OAuth) for outside AI apps is missing | M | no |
-| M51 | ASK-MCP-SERVER-2 | PART | src/app/api/public/mcp/route.ts (60 a minute) | Propose-only writes and rate limit done; no usage count per key or developer mode | S | no |
+| M51 | ASK-MCP-SERVER-2 | DONE | src/lib/connectors/mcp-usage.ts; /dashboard/settings/connections/developer; RUN-MS-AGENTS.md | Calls per key and the last 50 calls | S | no |
 | M52 | ASK-VERIFIER-PLACEMENT | DROPPED | RUN-BRAIN-1-3.md; RUN-MIND-1.md | Superseded by one verifier and one model; the council no longer answers first | - | no |
 | M53 | ASK-CHATTER | NONE | no record strip in src; only src/components/aria/AskAboutLink.tsx | History, explanation and outcome strip on each product, customer, supplier and order | L | yes |
 | M54 | ASK-KANBAN-APPROVAL | PART | src/components/aria/ApprovalsList.tsx | One dollar total over a list; no columns with a total each | S | no |
@@ -180,12 +180,12 @@ Read this before starting any row. The index itself says "not started" for many 
 | M129 | EXC-ANOM-1 | PART | RUN-SCAM-1; src/lib/pos/till-fraud-watch.ts | Discount patterns are not watched; refunds and voids are | S | no |
 | M130 | SHRINK-1 | PART | src/app/pos/reports/cashier; src/lib/pos/drawer-detective.ts (RUN-POS-2 6) | Cashier report counts voids and no-sales; nothing flags unusual trends over weeks | S | no |
 | M132 | I2-GOAL-AWARE | DONE | src/lib/aria/goal-context.ts, used by Ask and briefing |  | S | no |
-| M133 | I3-PATTERN-MEMORY | PART | src/app/api/cron/pattern-memory/route.ts through dispatch/h03 | Works nightly, but no test covers it | S | no |
+| M133 | I3-PATTERN-MEMORY | DONE | src/lib/aria/pattern-detection.test.ts; RUN-MS-AGENTS.md | Tested; runs on Mondays, not nightly; clock, part months and wording fixed | S | no |
 | M134 | I4-OUTCOME-LOOP | DONE | src/lib/aria/hypothesis/outcome-learning.ts; api/aria/outcomes; RUN-FEEDBACK-LEARN-1 |  | S | no |
 | M135 | I5-I12 | DROPPED | Superseded by RUN-BRAIN-1-3, RUN-BRAIN-QUALITY-3, RUN-MIND-1 |  |  | no |
 | M136 | GROUNDED-MIGRATION | PART | src/lib/ai/direct-anthropic-callers.test.ts stops growth | 166 non-test files still create Anthropic directly | L | no |
-| M137 | BRAIN-BACKLOG-1 | PART | src/lib/cron-auth.ts, waitUntil in 84 files; no run log names these items | Five sub-items have no closing record; re-check each | S | no |
-| M138 | BRAIN-BACKLOG-2 | PART | src/lib/aria/business-timezone.ts; src/lib/aria/memory/write-gate.ts; src/app/docs/spells | Six sub-items have no closing record; re-check each | S | no |
+| M137 | BRAIN-BACKLOG-1 | DONE | RUN-MS-AGENTS.md has a closing line for each | Closed. Left open by choice: 38 places still write the AI log without reading the error (a test stops more) | S | no |
+| M138 | BRAIN-BACKLOG-2 | DONE | RUN-MS-AGENTS.md has a closing line for each | Closed | S | no |
 | M139 | ASK-SQL-1 | PART | query_business_data in src/lib/aria-tools.ts (fixed queries) | Free questions over own sales; ddl-pack 12 read-only role not in code | M | yes |
 | M140 | FCST-1 | PART | src/lib/staff/sales-plan.ts, team bar 1 green | Sales per day only; no item forecast; no measured accuracy | M | no |
 | M141 | AGENT-CROSS-1 | DONE | RUN-GAPS-1 9-10; RUN-PARITY-12; src/app/dashboard/approvals |  | S | no |
@@ -195,7 +195,7 @@ Read this before starting any row. The index itself says "not started" for many 
 | M145 | ARIA-GATE-1 | DONE | src/lib/aria/ask/action-executor.ts; RUN-PARITY-12; RUN-PARITY-10 |  | S | no |
 | M146 | ARIA-INVARIANT-1 | PART | canon-rail-guard and cron/inertness-scan do part | Live checks on data (one owner per number) with one registry | M | no |
 | M147 | TS-DEFECT-1 | DONE | RUN-FIX-MONEY-1 P7 |  | S | no |
-| M148 | TS-1-REST | PART | cron/decision-expiry-sweep in dispatch/h06; src/lib/team/polls.ts used by chat | src/lib/team/labels.ts has no caller | S | no |
+| M148 | TS-1-REST | DONE | src/components/customers/CustomerLabels.tsx; api/customers/[id]/labels; RUN-MS-AGENTS.md | Labels with an end date on a customer | S | no |
 | M149 | TS-2 | DONE | src/app/staff/portal/chat; src/app/dashboard/staff/messages; RUN-TEAM-2 |  | S | no |
 | M150 | TS-3 | PART | src/app/staff/portal/checkins; src/lib/staff/person-hr.ts | Work anniversaries, thanks between staff, go-first nudge | S | no |
 | M150b | WHATSAPP-BSP | GATED | grep: no WABA or embedded signup | Founder: WhatsApp provider account and Meta verification | L | yes |
@@ -243,9 +243,9 @@ Read this before starting any row. The index itself says "not started" for many 
 | M191 | NN-PUSH | DONE | src/lib/push/notifyOwner.ts; public/owner-sw.js; staff-sw.js; community-sw.js |  | S | no |
 | M192 | OO-OFFLINE | DONE | public/owner-offline.html; public/owner-sw.js; src/lib/owner-app/pwa.ts |  | S | no |
 | M193 | CX-UI-POLISH | PART | RUN-CX-APP-2; RUN-EXTERNAL-LINKS; RUN-PHONE-PASS | Customer app done; community and loyalty pages not restyled in one pass | M | no |
-| M194 | CX-D2 | PART | src/app/community/dm/[businessId]; src/app/community/live | Who is here now, and the "busy or quiet" pulse from the till | M | no |
-| M195 | CX-D3 | PART | src/lib/community/cold-start-cards.ts used by api/community/feed | Built and used in the feed, but no test covers it | S | no |
-| M196 | CX-GAME | PART | src/lib/community/levels.ts; level-awards.ts and leaderboard-awards.ts run from cron/menu-engineering | Built with rewards and digest, but no test covers it | S | no |
+| M194 | CX-D2 | PART | src/lib/community/shop-pulse.ts; RUN-MS-AGENTS.md | Busy or quiet line built, off until switched on. "Who is here now" left out: nobody has said they are there | M | no |
+| M195 | CX-D3 | DONE | src/lib/community/cold-start-cards.test.ts; RUN-MS-AGENTS.md | Tested; no longer says how many sales a shop made | S | no |
+| M196 | CX-GAME | DONE | src/lib/community/game.test.ts; RUN-MS-AGENTS.md | Tested; a failed read or an empty week no longer gives rewards | S | no |
 | M197 | BOOK-TABLE-RESTORE | DONE | src/components/booking/BookingFlow.tsx (area and table modes) |  | S | no |
 | M198 | BOOK-DEPOSITS | PART | src/lib/bookings/no-show.ts records no-shows | Deposits when booking; no-show score per guest | M | yes |
 | M199 | BOOK-WAITLIST | NONE | grep: no waitlist file in src | Join a list; text the next guest when a table frees | M | yes |

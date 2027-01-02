@@ -9,12 +9,14 @@ import { agentCard } from '@/lib/aria/agents/card'
 import { GALLERY, galleryFor } from '@/lib/aria/agents/gallery'
 import { hireRole } from '@/lib/aria/agents/hire'
 import { describeSchedule } from '@/lib/aria/proactive/schedule'
-import { validateOptionalBody } from '@/lib/api/validate'
+import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
 import { z } from 'zod'
 
 // GET /api/owner/agents?business_id=X — the agents (standing jobs) this business has.
 async function _GET(req: Request) {
-  const business_id = new URL(req.url).searchParams.get('business_id')
+  const q = validateQuery(req, z.object({ business_id: z.string().optional() }).passthrough())
+  if ('error' in q) return q.error
+  const business_id = q.data.business_id
   const who = await agentManager(business_id)
   if (who instanceof NextResponse) return who
   const { data, error } = await supabaseAdmin.from('aria_user_tasks').select(AGENT_COLUMNS).eq('business_id', business_id!).not('schedule', 'is', null).order('created_at', { ascending: true }).limit(200)

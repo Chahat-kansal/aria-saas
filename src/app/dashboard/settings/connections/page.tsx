@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import type { CardTool, ConnectorCard, ToolLook } from '@/lib/connectors/directory'
+import { saveFetch } from '@/lib/api/save-fetch'
 import type { PermissionMode } from '@/lib/connectors/permissions'
 import AriaMcpKeys from '@/components/connectors/AriaMcpKeys'
 
@@ -135,9 +136,9 @@ export default function ConnectionsPage() {
   /** M49 — a daily limit, or the owner taking a changed tool as it is now. */
   async function saveTool(card: ConnectorCard, tool: string, body: { daily_cap?: number | null; accept?: string }): Promise<void> {
     setError(null)
-    const r = await fetch(`/api/connectors/${card.key}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool, integration_key: card.integration_key, ...body }) }).catch(() => null)
-    const j = r ? await r.json().catch(() => ({})) : {}
-    if (!r?.ok) setError(j.error ?? 'Could not save. Check your connection and try again.')
+    const r = await saveFetch(`/api/connectors/${card.key}`, { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool, integration_key: card.integration_key, ...body }) })
+    const j = await r.json().catch(() => ({}))
+    if (!r.ok) setError(j.error ?? 'Could not save. Check your connection and try again.')
     else setNotice(body.accept ? 'Aria may use it again. It asks you first each time.' : body.daily_cap ? `At most ${body.daily_cap} a day.` : 'No daily limit.')
     void load()
   }

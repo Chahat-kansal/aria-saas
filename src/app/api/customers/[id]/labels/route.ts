@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { validateBody } from '@/lib/api/validate'
+import { validateBody, validateQuery } from '@/lib/api/validate'
 import { resolveMembership } from '@/lib/access/membership'
 import { toAESTEnd, todayAEST } from '@/lib/date-au'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -51,7 +51,9 @@ async function _POST(req: Request, { params }: Params) {
   return label ? NextResponse.json({ label: view(label) }) : NextResponse.json({ error: 'The label was not saved. Try again.' }, { status: 503 })
 }
 async function _DELETE(req: Request, { params }: Params) {
-  const { id } = await params, label = new URL(req.url).searchParams.get('label') ?? ''
+  const q = validateQuery(req, z.object({ label: z.string().optional() }).passthrough())
+  if ('error' in q) return q.error
+  const { id } = await params, label = q.data.label ?? ''
   const who = await shopOf(id)
   if (who instanceof NextResponse) return who
   if (!UUID.test(label)) return NextResponse.json({ error: 'Not found' }, { status: 404 })

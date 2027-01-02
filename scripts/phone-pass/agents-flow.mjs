@@ -3,7 +3,8 @@
 import { mkdirSync } from 'node:fs'
 import chromiumPack from '@sparticuz/chromium'
 import { chromium } from 'playwright-core'
-import { BIZ, id } from './fixtures.mjs'
+import { BIZ } from './fixtures.mjs'
+const id = (t, i) => t.slice(0, 4).split('').map(c => c.charCodeAt(0).toString(16)).join('') + '-0000-4000-8000-' + String(i).padStart(12, '0')
 const opt = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] }
 const out = opt('out', '/tmp/agents-flow'), BASE = opt('base', 'http://127.0.0.1:3199'), FAKE = opt('fake', 'http://127.0.0.1:54399')
 mkdirSync(out, { recursive: true })

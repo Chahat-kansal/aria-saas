@@ -1,5 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { useReader } from '@/lib/query/use-read'
 import { INK, SUBTEXT, BORDER } from '@/app/owner/theme'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -29,13 +31,14 @@ export function AgentCardView({ agent, businessId, onChanged }: { agent: AgentCa
   const [cap, setCap] = useState(agent.cap_cents ? (agent.cap_cents / 100).toFixed(2) : ''), [start, setStart] = useState(() => splitStart(agent.schedule))
   const url = '/api/owner/agents/' + agent.id
 
-  const call = useCallback(async (init?: RequestInit) => {
-    const res = await fetch(init ? url : url + '?business_id=' + businessId, init)
+  const call = useCallback(async (init: RequestInit) => {
+    const res = await saveFetch(url, { ...init, inline: true })
     const j = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(j.error || 'That did not work. Try again.')
     return j
-  }, [url, businessId])
-  const read = useCallback(async () => { try { setD(await call()) } catch (e) { setBad((e as Error).message) } }, [call])
+  }, [url])
+  const ask = useReader()
+  const read = useCallback(async () => { try { setD(await ask<Detail>(url + '?business_id=' + businessId, { fresh: true })) } catch (e) { setBad((e as Error).message) } }, [ask, url, businessId])
   useEffect(() => { if (open && !d) void read() }, [open, d, read])
   useEffect(() => { setCap(agent.cap_cents ? (agent.cap_cents / 100).toFixed(2) : ''); setStart(splitStart(agent.schedule)) }, [agent.cap_cents, agent.schedule])
 
@@ -69,7 +72,7 @@ export function AgentCardView({ agent, businessId, onChanged }: { agent: AgentCa
         <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid ' + BORDER }}>
           <div style={small}>Practice only. Nothing was saved, sent or changed.</div>
           <div style={{ marginTop: 8, fontSize: 14, color: INK, overflowX: 'auto', lineHeight: 1.5 }}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ td: p => <td style={{ padding: '6px 12px 6px 0', borderTop: '1px solid ' + BORDER }}>{p.children}</td>, th: p => <th style={{ padding: '6px 12px 6px 0', textAlign: 'left', fontWeight: 600 }}>{p.children}</th> }}>{practice.text}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ td: p => <td style={{ padding: '6px 12px 6px 0', borderTop: '1px solid ' + BORDER }}>{p.children}</td>, th: p => <th style={{ padding: '6px 12px 6px 0', textAlign: 'left', fontWeight: 600 }}>{p.children}</th> }}>{practice.text.replace(/([^\n|])\n(?![\n|])/g, '$1  \n')}</ReactMarkdown>
           </div>
           <button type="button" style={{ ...agentBtn, marginTop: 8 }} onClick={() => setPractice(null)}>Hide</button>
         </div>

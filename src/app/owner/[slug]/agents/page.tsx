@@ -1,5 +1,7 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
+import { saveFetch } from '@/lib/api/save-fetch'
+import { useReader } from '@/lib/query/use-read'
 import Link from 'next/link'
 import { useOwnerBusiness } from '../OwnerBusinessContext'
 import { INK, SUBTEXT, BORDER } from '@/app/owner/theme'
@@ -19,19 +21,18 @@ export default function OwnerAgentsPage() {
   const [agents, setAgents] = useState<AgentCard[] | null>(null)
   const [gallery, setGallery] = useState<Pick[]>([]), [chat, setChat] = useState<ChatAgent[] | null>([]), [hiring, setHiring] = useState<string | null>(null)
   const [bad, setBad] = useState<string | null>(null)
+  const read = useReader()
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/owner/agents?business_id=' + business.id)
-      const j = await res.json()
-      if (!res.ok) throw new Error(j.error)
+      const j = await read<{ agents: AgentCard[]; gallery?: Pick[]; chat_agents: ChatAgent[] | null }>('/api/owner/agents?business_id=' + business.id, { fresh: true })
       setAgents(j.agents); setGallery(j.gallery ?? []); setChat(j.chat_agents); setBad(null)
     } catch (e) { setBad((e as Error).message || 'Your agents could not be read. Check your connection.') }
-  }, [business.id])
+  }, [business.id, read])
   useEffect(() => { void load() }, [load])
   async function hire(id: string) {
     setHiring(id)
     try {
-      const res = await fetch('/api/owner/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, hire: id }) })
+      const res = await saveFetch('/api/owner/agents', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: business.id, hire: id }) })
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error)
       await load()
     } catch (e) { setBad((e as Error).message || 'That did not reach Aria. Check your connection and try again.') }

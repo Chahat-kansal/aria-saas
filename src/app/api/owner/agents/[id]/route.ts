@@ -6,7 +6,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { validateOptionalBody } from '@/lib/api/validate'
+import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
 import { AGENT_COLUMNS, agentManager, readAgent, type AgentTask } from '@/lib/aria/agents/gate'
 import { agentCard } from '@/lib/aria/agents/card'
 import { changeAgent, goBack, validAgentCap, versionsOf } from '@/lib/aria/agents/versions'
@@ -22,7 +22,9 @@ const gone = () => NextResponse.json({ error: 'That agent is not here any more.'
 // GET — its runs, what it has cost this month, and its versions.
 async function _GET(req: Request, { params }: Params) {
   const { id } = await params
-  const business_id = new URL(req.url).searchParams.get('business_id')
+  const q = validateQuery(req, z.object({ business_id: z.string().optional() }).passthrough())
+  if ('error' in q) return q.error
+  const business_id = q.data.business_id
   const who = await agentManager(business_id)
   if (who instanceof NextResponse) return who
   const a = await readAgent(business_id!, id)
