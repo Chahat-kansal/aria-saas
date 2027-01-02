@@ -1,9 +1,10 @@
 'use client'
+import { lineUnitCost } from '@/lib/inventory/recipe-cost'
 import { useState, useEffect } from 'react'
 import { RecipeGaps, StockSelect, UnitSelect, useCoverage } from '@/components/recipes/RecipeStock'
 
-interface Ingredient { id: string; ingredient_name: string; quantity: number; unit: string | null; cost_cents: number | null; product_id: string | null }
-interface Recipe { id: string; name: string; product_id: string | null; description: string | null; category: string | null; serves: number; prep_time_minutes: number | null; cost_cents: number | null; sell_price_cents: number | null; notes: string | null; recipe_ingredients: Ingredient[] }
+interface Ingredient { id: string; ingredient_name: string; quantity: number; unit: string | null; cost_cents: number | null; cost_per_unit?: number | null; product_id: string | null }
+interface Recipe { total_cost?: number | null; margin?: number | null; missing_costs?: string[]; id: string; name: string; product_id: string | null; description: string | null; category: string | null; serves: number; prep_time_minutes: number | null; cost_cents: number | null; sell_price_cents: number | null; notes: string | null; recipe_ingredients: Ingredient[] }
 
 const inp: React.CSSProperties = { background: 'var(--bg-base)', border: '1px solid var(--divider)', borderRadius: 8, padding: '8px 12px', color: 'var(--text-primary)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: '100%', boxSizing: 'border-box' }
 
@@ -126,7 +127,7 @@ export default function RecipesPage() {
                 <input style={inp} placeholder="Ingredient name" value={ing.ingredient_name} onChange={e => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, ingredient_name: e.target.value } : x))} />
                 <input style={inp} type="number" step="0.1" placeholder="Qty" value={ing.quantity} onChange={e => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, quantity: e.target.value } : x))} />
                 <UnitSelect style={inp} value={ing.unit} onChange={u => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, unit: u } : x))} />
-                <input style={inp} type="number" step="0.01" placeholder="Cost $" value={ing.cost_cents} onChange={e => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, cost_cents: e.target.value } : x))} />
+                <input style={inp} type="number" step="0.01" placeholder="$ per unit" title="What one unit costs, such as 2.00 for a litre" value={ing.cost_cents} onChange={e => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, cost_cents: e.target.value } : x))} />
                 <button onClick={() => setIngredients(arr => arr.filter((_, j) => j !== i))} style={{ background: 'none', border: 'none', color: 'var(--destructive)', cursor: 'pointer', fontSize: 16 }}>×</button>
                 <div style={{ gridColumn: '1 / -1' }}><StockSelect items={coverage.data?.stock_items ?? []} productId={ing.product_id} quantity={parseFloat(ing.quantity)} unit={ing.unit} style={inp} onChange={(id, name) => setIngredients(arr => arr.map((x, j) => j === i ? { ...x, product_id: id, ingredient_name: x.ingredient_name || name || '' } : x))} /></div>
               </div>
@@ -155,9 +156,8 @@ export default function RecipesPage() {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {recipes.map(r => {
-            const margin = r.cost_cents && r.sell_price_cents
-              ? Math.round(((r.sell_price_cents - r.cost_cents) / r.sell_price_cents) * 100)
-              : null
+            // RECIPE-COST — the server's figures, the same ones the recipes page shows.
+            const margin = r.margin != null ? Math.round(r.margin) : null
             const isOpen = expanded === r.id
             return (
               <div key={r.id} style={{ background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 12, overflow: 'hidden' }}>
@@ -170,12 +170,13 @@ export default function RecipesPage() {
                       {r.serves > 1 && <span style={{ marginRight: 8 }}>Serves {r.serves}</span>}
                       {r.prep_time_minutes && <span style={{ marginRight: 8 }}>{r.prep_time_minutes} min</span>}
                       <span style={{ color: '#94A3B8' }}>{r.recipe_ingredients?.length ?? 0} ingredients</span>
+                      {!!r.missing_costs?.length && <span style={{ marginLeft: 8, color: '#F59E0B' }}>No cost yet: {r.missing_costs.join(', ')}</span>}
                     </div>
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-                    {r.cost_cents && <div style={{ textAlign: 'right' }}>
+                    {r.total_cost != null && <div style={{ textAlign: 'right' }}>
                       <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Cost</div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: '#EF4444' }}>A${(r.cost_cents / 100).toFixed(2)}</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#EF4444' }}>A${r.total_cost.toFixed(2)}</div>
                     </div>}
                     {r.sell_price_cents && <div style={{ textAlign: 'right' }}>
                       <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Sell</div>
@@ -204,7 +205,7 @@ export default function RecipesPage() {
                             <td style={{ padding: '5px 8px', color: 'var(--text-primary)' }}>{ing.ingredient_name}</td>
                             <td style={{ padding: '5px 8px', color: 'var(--text-secondary)' }}>{ing.quantity}</td>
                             <td style={{ padding: '5px 8px', color: 'var(--text-secondary)' }}>{ing.unit ?? '—'}</td>
-                            <td style={{ padding: '5px 8px', color: 'var(--text-secondary)' }}>{ing.cost_cents ? `A$${(ing.cost_cents / 100).toFixed(2)}` : '—'}</td>
+                            <td style={{ padding: '5px 8px', color: 'var(--text-secondary)' }}>{lineUnitCost(ing) !== null ? `A$${+lineUnitCost(ing)!.toFixed(4)}${ing.unit ? ' / ' + ing.unit : ''}` : '—'}</td>
                           </tr>
                         ))}
                       </tbody>

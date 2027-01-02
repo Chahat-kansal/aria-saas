@@ -8,6 +8,7 @@ import ScaleModal from '@/components/dashboard/RecipeScaleModal';
 import WasteModal from '@/components/dashboard/RecipeWasteModal';
 import { RecipeGaps, StockSelect, UnitSelect, useCoverage } from '@/components/recipes/RecipeStock';
 import ProductionTab from '@/components/dashboard/RecipeProductionTab';
+import { lineUnitCost } from '@/lib/inventory/recipe-cost';
 import InsightsTab from '@/components/dashboard/RecipeInsightsTab';
 
 interface Ingredient {
@@ -51,6 +52,7 @@ interface Recipe {
   suggested_price?: number | null;
   last_costed_at?: string | null;
   last_cost_updated_at?: string | null;
+  missing_costs?: string[];
 }
 
 const CATEGORIES = ['coffee', 'food', 'drink', 'cocktail', 'juice', 'other'];
@@ -215,11 +217,13 @@ export default function RecipesPage() {
 
   function totalCost(ings: Ingredient[]): number {
     return ings.reduce((sum, i) => {
-      const cpu = i.cost_per_unit ?? (i.cost_cents != null ? Number(i.cost_cents) / 100 : 0);
+      const cpu = lineUnitCost(i) ?? 0;
       const wastage = i.wastage_pct ?? 0;
       return sum + (Number(i.quantity ?? 0) * Number(cpu ?? 0) * (1 + wastage / 100));
     }, 0);
   }
+
+  const noCost = form.ingredients.filter(i => i.ingredient_name.trim() && lineUnitCost(i) === null).length;
 
   async function saveRecipe() {
     if (!business?.id || !form.name.trim()) return;
@@ -227,9 +231,9 @@ export default function RecipesPage() {
     const ings = form.ingredients.filter(i => i.ingredient_name.trim());
     const serves = Number(form.serves) || 1;
     const recipeCost = totalCost(ings);
-    const cost_per_serve = serves > 0 ? recipeCost / serves : recipeCost;
+    const cost_per_serve = noCost ? null : serves > 0 ? recipeCost / serves : recipeCost;
     const menu_price = form.menu_price ? Number(form.menu_price) : null;
-    const margin_percent = menu_price && menu_price > 0 ? ((menu_price - cost_per_serve) / menu_price) * 100 : null;
+    const margin_percent = menu_price && menu_price > 0 && cost_per_serve !== null ? ((menu_price - cost_per_serve) / menu_price) * 100 : null;
     const payload = {
       business_id: business.id,
       name: form.name,
@@ -282,8 +286,13 @@ export default function RecipesPage() {
     setRecalculating(id);
     try {
       const res = await fetch('/api/pos/recipes/' + id + '/cost').then(r => r.json());
-      if (res.total_cost != null) {
-        setRecipes(prev => prev.map(r => r.id === id ? { ...r, total_cost: res.total_cost, margin: res.margin ?? r.margin, suggested_price: res.suggested_price } : r));
+      if ('total_cost' in res) {
+        const now = { total_cost: res.total_cost, cost_per_serving: res.cost_per_serving, cost_per_serve: res.cost_per_serving, margin: res.margin, margin_percent: res.margin, suggested_price: res.suggested_price, missing_costs: res.missing_costs };
+        // The ingredients too: Edit opened straight after this showed the old costs.
+        const costs = new Map(((res.ingredients ?? []) as Array<{ id: string; cost_per_unit: number | null }>).map(i => [i.id, i.cost_per_unit]));
+        const fresh = (r: Recipe): Recipe => ({ ...r, ...now, recipe_ingredients: r.recipe_ingredients.map(i => (i.id && costs.has(i.id) ? { ...i, cost_per_unit: costs.get(i.id) ?? null } : i)) });
+        setRecipes(prev => prev.map(r => r.id === id ? fresh(r) : r));
+        setDetailModal(prev => prev?.id === id ? fresh(prev) : prev);
       }
     } catch (e) { console.warn('[non-fatal]', e) }
     setRecalculating(null);
@@ -515,6 +524,7 @@ export default function RecipesPage() {
                       {r.total_cost != null && <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'rgba(255,255,255,0.05)', color: '#9ca3af' }}>Total cost: {fmt(r.total_cost)}</span>}
                       {r.menu_price != null && <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'rgba(29,158,117,0.1)', color: '#1D9E75' }}>Sell: {fmt(r.menu_price)}</span>}
                       {r.suggested_price != null && !r.menu_price && <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'rgba(245,158,11,0.1)', color: '#f59e0b' }}>Suggested: {fmt(r.suggested_price)}</span>}
+                      {!!r.missing_costs?.length && <span className="text-xs" style={{ color: '#f59e0b' }}>No cost yet: {r.missing_costs.join(', ')}</span>}
                       {r.last_costed_at && <span className="text-xs" style={{ color: '#9CA3AF' }}>Costed: {new Date(r.last_costed_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}</span>}
                     </div>
 
@@ -588,6 +598,7 @@ export default function RecipesPage() {
             {/* Cost breakdown */}
             <div className="rounded-xl p-3 mb-4" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}>
               <div className="text-xs font-medium uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.55)' }}>Cost breakdown</div>
+              {!!detailModal.missing_costs?.length && <p className="text-xs mb-2" style={{ color: '#f59e0b' }}>No cost yet for {detailModal.missing_costs.join(', ')}, so the total and margin are unknown. Type a cost, or link the ingredient to a stock item you have bought.</p>}
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
                 <span style={{ color: '#9ca3af' }}>Ingredient cost</span>
                 <span className="text-right text-white font-medium">{fmt(detailModal.total_cost)}</span>
@@ -627,7 +638,7 @@ export default function RecipesPage() {
                   </thead>
                   <tbody>
                     {detailModal.recipe_ingredients.map((ing, i) => {
-                      const cpu = ing.cost_per_unit ?? (ing.cost_cents != null ? ing.cost_cents / 100 : null);
+                      const cpu = lineUnitCost(ing);
                       const wastage = ing.wastage_pct ?? 0;
                       const effectiveCpu = cpu != null ? cpu * (1 + wastage / 100) : null;
                       const line = effectiveCpu != null ? effectiveCpu * ing.quantity : null;
@@ -850,17 +861,18 @@ export default function RecipesPage() {
                       <StockSelect items={coverage.data?.stock_items ?? []} productId={ing.product_id} quantity={Number(ing.quantity)} unit={ing.unit} className={inputCls}
                         onChange={(id, name) => setForm(f => ({ ...f, ingredients: f.ingredients.map((x, j) => j === i ? { ...x, product_id: id, ingredient_name: x.ingredient_name || name || '' } : x) }))} />
                       <p className="text-xs" style={{ color: '#9CA3AF' }}>
-                        Line cost: A${(Number(ing.quantity ?? 0) * Number(ing.cost_per_unit ?? 0) * (1 + (ing.wastage_pct ?? 0) / 100)).toFixed(2)}
+                        Line cost: {lineUnitCost(ing) === null ? 'not known yet' : `A$${totalCost([ing]).toFixed(2)}`}
                         {(ing.wastage_pct ?? 0) > 0 && <span style={{ color: '#f59e0b' }}> (incl {ing.wastage_pct}% wastage)</span>}
                       </p>
                     </div>
                   ))}
                 </div>
                 <div className="mt-2 rounded-lg p-2 flex items-center justify-between" style={{ background: 'rgba(29,158,117,0.08)', border: '1px solid rgba(29,158,117,0.2)' }}>
-                  <span className="text-xs" style={{ color: '#9ca3af' }}>Total recipe cost</span>
+                  <span className="text-xs" style={{ color: '#9ca3af' }}>{noCost ? `Cost so far (${noCost} with no cost)` : 'Total recipe cost'}</span>
                   <span className="text-sm font-semibold text-white">A${totalCost(form.ingredients).toFixed(2)}</span>
                 </div>
-                {form.menu_price && Number(form.menu_price) > 0 && (() => {
+                {noCost > 0 && <p className="text-xs mt-1" style={{ color: '#9ca3af' }}>When you save, ingredients linked to stock get their cost from what you last paid.</p>}
+                {!noCost && form.menu_price && Number(form.menu_price) > 0 && (() => {
                   const serves = Number(form.serves) || 1;
                   const cps = totalCost(form.ingredients) / serves;
                   const mp = Number(form.menu_price);
@@ -874,10 +886,10 @@ export default function RecipesPage() {
                   );
                 })()}
                 {/* Suggested price preview */}
-                {totalCost(form.ingredients) > 0 && (
+                {!noCost && totalCost(form.ingredients) > 0 && (
                   <div className="mt-1.5 rounded-lg p-2 flex items-center justify-between" style={{ background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.2)' }}>
                     <span className="text-xs" style={{ color: '#9ca3af' }}>Suggested sell price (65% GM)</span>
-                    <span className="text-xs font-semibold" style={{ color: '#f59e0b' }}>A${(totalCost(form.ingredients) / 0.35).toFixed(2)}</span>
+                    <span className="text-xs font-semibold" style={{ color: '#f59e0b' }}>A${(totalCost(form.ingredients) / (Number(form.serves) || 1) / 0.35).toFixed(2)}</span>
                   </div>
                 )}
               </div>

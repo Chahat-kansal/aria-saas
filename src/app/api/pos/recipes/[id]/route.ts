@@ -7,6 +7,8 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { replaceIngredients } from '@/lib/inventory/recipe-lines'
+import { lineUnitCost, withCost } from '@/lib/inventory/recipe-cost'
+import { pricesFor, refreshRecipeCost } from '@/lib/inventory/recipe-cost-store'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
 
@@ -48,21 +50,8 @@ async function _GET(_req: Request, { params }: { params: { id: string } }) {
 
   if (!full) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  // Compute enriched fields
-  const ings = (full.recipe_ingredients ?? []) as Array<{
-    quantity: unknown; cost_per_unit: unknown; wastage_pct: unknown
-  }>
-  const ingredient_count = ings.length
-  const total_cost = full.total_cost != null ? Number(full.total_cost) : null
-  const cost_per_serving = total_cost != null && full.yield_qty
-    ? total_cost / Number(full.yield_qty)
-    : full.cost_per_serve != null ? Number(full.cost_per_serve) : null
-  const margin = full.margin != null ? Number(full.margin) : full.margin_percent != null ? Number(full.margin_percent) : null
-  const suggested_price = full.suggested_price != null
-    ? Number(full.suggested_price)
-    : total_cost != null && total_cost > 0 ? total_cost / 0.35 : null
-
-  return NextResponse.json({ recipe: { ...full, ingredient_count, cost_per_serving, margin, suggested_price } })
+  const price = (await pricesFor(recipe.business_id as string, [full]))(full)
+  return NextResponse.json({ recipe: withCost(full, price) })
 }
 
 async function _PATCH(req: Request, { params }: { params: { id: string } }) {
@@ -104,43 +93,21 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
     }
   }
 
-  // When linked_product_id changes, compute margin
+  // The margin follows from the product: refreshRecipeCost below.
   if (linked_product_id !== undefined) {
     // Store in both product_id (legacy) and linked_product_id
     updates.product_id = linked_product_id
     updates.linked_product_id = linked_product_id
 
-    if (linked_product_id) {
-      // Get current recipe total_cost if not being updated
-      const costToUse = total_cost !== undefined && total_cost != null
-        ? Number(total_cost)
-        : await (async () => {
-            const { data: rec } = await supabaseAdmin.from('recipes').select('total_cost').eq('id', params.id).maybeSingle()
-            return rec?.total_cost != null ? Number(rec.total_cost) : null
-          })()
-
-      const { data: prod } = await supabaseAdmin.from('pos_products').select('price').eq('id', linked_product_id).maybeSingle()
-
-      if (prod?.price != null && costToUse != null) {
-        const price = Number(prod.price)
-        const marginPct = price > 0 ? ((price - costToUse) / price) * 100 : null
-        updates.margin = marginPct
-        updates.margin_percent = marginPct
-
-        // Auto-set suggested_price if not already set
-        if (updates.suggested_price === undefined && costToUse > 0) {
-          updates.suggested_price = costToUse / 0.35
-        }
-      }
-    } else {
-      updates.margin = null
-      updates.margin_percent = null
-    }
   }
 
   // M123 — the edit page always sent its ingredients and they were dropped: a changed recipe kept the old ones and said "saved".
   // A page loaded before this change does not know a line's stock item, supplier or allergens: its lines are left out, as they always were.
   if (Array.isArray(body.ingredients) && body.ingredients.every(l => !!l && typeof l === 'object' && 'product_id' in l)) {
+    // A total that was added up from the old ingredients goes with them. One that was typed or imported (no ingredient had a cost) stays.
+    const old = await supabaseAdmin.from('recipe_ingredients').select('cost_per_unit, cost_cents').eq('recipe_id', params.id)
+    if (old.error) return NextResponse.json({ error: 'The ingredients were not changed. Please try again.' }, { status: 500 })
+    if (total_cost == null && (old.data ?? []).some(l => lineUnitCost(l) !== null)) updates.total_cost = null
     const bad = await replaceIngredients(params.id, owned.business_id as string, body.ingredients)
     if (bad) return NextResponse.json({ error: bad }, { status: 500 })
   }
@@ -154,15 +121,10 @@ async function _PATCH(req: Request, { params }: { params: { id: string } }) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  // Compute enriched return fields
-  const tc = updated.total_cost != null ? Number(updated.total_cost) : null
-  const costPerServing = tc != null && updated.yield_qty
-    ? tc / Number(updated.yield_qty)
-    : updated.cost_per_serve != null ? Number(updated.cost_per_serve) : null
-  const margin = updated.margin != null ? Number(updated.margin) : updated.margin_percent != null ? Number(updated.margin_percent) : null
-  const suggestedPrice = updated.suggested_price != null ? Number(updated.suggested_price) : tc != null && tc > 0 ? tc / 0.35 : null
-
-  return NextResponse.json({ recipe: { ...updated, cost_per_serving: costPerServing, margin, suggested_price: suggestedPrice } })
+  // RECIPE-COST — new ingredients, serves or product mean new figures. They used to keep the old total until somebody pressed recalculate.
+  const c = await refreshRecipeCost(params.id, owned.business_id as string).catch((e: Error) => { console.error('[recipes] not costed:', e.message); return null })
+  const shown = c ?? { total_cost: null, cost_per_serving: null, margin: null, suggested_price: null, missing_costs: [] }
+  return NextResponse.json({ recipe: { ...updated, ...shown, cost_per_serve: shown.cost_per_serving, margin_percent: shown.margin, ingredients: undefined } })
 }
 
 async function _DELETE(_req: Request, { params }: { params: { id: string } }) {
