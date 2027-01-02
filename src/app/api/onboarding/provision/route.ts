@@ -10,6 +10,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { CAFE_CATEGORIES, CAFE_SEED_PRODUCTS } from '@/lib/pos/cafe-seed-products'
 import { seedDefaultTrainingPack } from '@/lib/training/seed-default-pack'
+import { validateHoursPayload } from '@/lib/trading-hours'
 import { ensureDefaultOutlet } from '@/lib/pos/ensure-default-outlet'
 
 type ProvStep = { step: string; label: string; status: 'pending' | 'running' | 'done' | 'failed'; error?: string }
@@ -222,8 +223,10 @@ async function runProvision(
       .select('id', { count: 'exact', head: true })
       .eq('business_id', bizId)
     if (!count || count === 0) {
+      // V16 — hours the owner confirmed from their own website come before the usual ones.
+      const own = validateHoursPayload(stepData.site_hours)
       // 0=Sun,1=Mon,...,6=Sat — seed Mon–Sat 9am–6pm, Sun 10am–5pm
-      const hourRows = [
+      const hourRows = own.ok ? own.rows : [
         { day_of_week: 1, open_time: '09:00', close_time: '18:00', is_closed: false },
         { day_of_week: 2, open_time: '09:00', close_time: '18:00', is_closed: false },
         { day_of_week: 3, open_time: '09:00', close_time: '18:00', is_closed: false },

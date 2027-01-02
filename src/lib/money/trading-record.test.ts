@@ -22,7 +22,7 @@ describe('the record', () => {
     expect(r.gaps.join(' ')).toMatch(/No sales are recorded in November 2026/); expect(r.gaps.join(' ')).toMatch(/2 sales have no GST/); expect(r.gaps.join(' ')).toMatch(/No ABN/)
   })
   it('any changed figure or name changes the code; the order it was stored in does not', () => {
-    const r = toRecord(h.pack as never), c = checkCode(r); expect(c).toMatch(/^([0-9A-F]{4}-){3}[0-9A-F]{4}$/); expect(checkCode(JSON.parse(JSON.stringify({ totals: r.totals, ...r, business: { gst: 'Registered', abn: null, name: 'Sip' } })))).toBe(c)
+    const r = toRecord(h.pack as never), c = checkCode(r); expect(c).toMatch(/^([0-9A-F]{4}-){3}[0-9A-F]{4}$/); expect(checkCode(JSON.parse(JSON.stringify({ months: [], ...Object.fromEntries(Object.entries(r).reverse()), business: { gst: 'Registered', abn: null, name: 'Sip' } })))).toBe(c)
     const m = structuredClone(r); m.months[1].sales = 1001; expect(checkCode(m)).not.toBe(c); const g = structuredClone(r); g.gaps.pop(); expect(checkCode(g)).not.toBe(c)
   })
   it('never says anyone verified or audited it', () => { for (const f of ['src/components/money/TradingRecordBody.tsx', 'src/app/record/[shop]/[token]/page.tsx', 'src/app/print/trading-record/page.tsx', 'src/lib/money/trading-record.ts']) expect(readFileSync(f, 'utf8').replace('No accountant or auditor has checked them', '')).not.toMatch(/verified|audited|certified|guarantee/i) })

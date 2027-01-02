@@ -1,6 +1,6 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 15
+export const maxDuration = 30
 
 import { NextResponse } from 'next/server'
 import { lookup } from 'node:dns/promises'
@@ -9,10 +9,13 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { parseBody } from '@/lib/api/validate'
+import { joinFacts, readSite, type SiteFacts } from '@/lib/onboarding/read-site'
 
 // M21 — the website address to preview. A bad body keeps the route's own 'invalid_url' reply.
 const SitePreviewBody = z.object({
   url: z.string().nullish(),
+  /** V16 — also read what the site says about the shop, for the owner to confirm. */
+  read: z.boolean().nullish(),
 }).passthrough()
 
 // ── Shared types (component imports these via `import type`) ────────────────
@@ -30,7 +33,8 @@ export type SitePreviewError = {
   error: 'site_unreachable' | 'site_blocked' | 'invalid_url'
   message: string
 }
-export type SitePreviewResult = ({ ok: true } & SitePreview) | SitePreviewError
+export type SitePreviewResult = ({ ok: true; facts?: SiteFacts } & SitePreview) | SitePreviewError
+export type { SiteFacts }
 
 const UA = 'Mozilla/5.0 (compatible; AriaPreview/1.0; +https://ariaos.site)'
 const TIMEOUT_MS = 7000
@@ -231,6 +235,17 @@ function extract(html: string, finalUrl: string): SitePreview {
   }
 }
 
+/** V16 — the page itself and, for what it does not say, up to two more of the same site's pages. Every one goes through the guarded fetch above. */
+async function readFacts(html: string, finalUrl: string): Promise<SiteFacts> {
+  const first = readSite(html, finalUrl), home = new URL(finalUrl).origin; let facts = first.facts
+  for (const url of first.more.slice(0, 2)) {
+    if (!facts.missing.length) break
+    const page = await fetchHtml(url)
+    if (!('error' in page) && new URL(page.finalUrl).origin === home) facts = joinFacts(facts, readSite(page.html, page.finalUrl).facts)
+  }
+  return facts
+}
+
 async function _POST(req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
@@ -250,7 +265,8 @@ async function _POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'invalid_url', message: error ?? "That doesn't look like a valid website." } as SitePreviewResult, { status: 200 })
   }
 
-  const cached = previewCache.get(url)
+  const key = (body.read ? 'read:' : '') + url
+  const cached = previewCache.get(key)
   if (cached && cached.expires > Date.now()) return NextResponse.json(cached.result)
 
   const fetched = await fetchHtml(url)
@@ -260,8 +276,8 @@ async function _POST(req: Request) {
   }
 
   const preview = extract(fetched.html, fetched.finalUrl)
-  const result: SitePreviewResult = { ok: true, ...preview }
-  previewCache.set(url, { result, expires: Date.now() + CACHE_TTL_MS })
+  const result: SitePreviewResult = { ok: true, ...preview, ...(body.read ? { facts: await readFacts(fetched.html, fetched.finalUrl) } : {}) }
+  previewCache.set(key, { result, expires: Date.now() + CACHE_TTL_MS })
   return NextResponse.json(result)
 }
 
