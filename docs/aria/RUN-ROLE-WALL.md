@@ -1,6 +1,6 @@
 # RUN — ROLE-WALL (M91), 3 Jan 2027
 
-**Built on branch `role-wall`. Not live. No database change.**
+**Live 3 Jan 2027 with the founder's yes. No database change.**
 
 What may an owner, a manager and a cashier each open with their own login? `npm run check:walls` now also asks as a working manager and as a manager who was changed to cashier.
 

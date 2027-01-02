@@ -14,7 +14,7 @@ Read this before starting any row. The index itself says "not started" for many 
 
 **Claim (2 Jan 2027):** SHOP-WALL, M81, every route refuses another shop, Live 2 Jan 2027. See RUN-SHOP-WALL.md.
 
-**Claim (2 Jan 2027):** ROLE-WALL, M91, what an owner, manager and cashier may each open, being built on branch role-wall.
+**Claim (2 Jan 2027):** ROLE-WALL, M91, what an owner, manager and cashier may each open, Live 3 Jan 2027. See RUN-ROLE-WALL.md.
 
 ## Phases A to E
 
