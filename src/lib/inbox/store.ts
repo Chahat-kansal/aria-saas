@@ -47,6 +47,8 @@ type AgentType = (typeof AGENT_TYPES)[keyof typeof AGENT_TYPES] | 'loyalty_extra
   | 'write_claims'
   // V14 — each goal's weekly checks, and which goal is a food-cost goal (lib/aria/goals/weekly-run.ts).
   | 'goal_checks'
+  // MB4 + G5 — the standing checks somebody has been offered, and their answer (lib/aria/proactive/standing-offer-load.ts).
+  | 'standing_offers'
 
 // ── agent_settings documents (CAS) ──────────────────────────────────────────────────────────────
 

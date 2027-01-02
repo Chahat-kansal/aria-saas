@@ -1,5 +1,6 @@
 'use client'
 import DailyMinute from '@/components/aria/DailyMinute'
+import StandingOffer from '@/components/aria/StandingOffer'
 import Disagreements from '@/components/aria/Disagreements'
 import ApprovalsList from '@/components/aria/ApprovalsList'
 import { askAboutText } from '@/lib/aria/approvals-shared'
@@ -14,6 +15,7 @@ export default function ApprovalsPage() {
       </p>
       <div style={{ marginBottom: 20 }}><DailyMinute /></div>
       <Disagreements />
+      <StandingOffer />
       <ApprovalsList onAsk={a => { window.location.href = '/dashboard/ask-aria?q=' + encodeURIComponent(askAboutText(a)) }} />
     </main>
   )
