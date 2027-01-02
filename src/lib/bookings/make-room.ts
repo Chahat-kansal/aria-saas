@@ -9,6 +9,7 @@ import { toMin } from '@/lib/booking/availability'
 import { addDaysYmd, businessToday, toAESTWallClock } from '@/lib/date-au'
 import { holdEnded } from './deposit-store'
 import { clashes, planKey, planRoom, tidyMoves, type Move, type MoveEntry, type RoomBooking, type RoomPlan, type RoomTable, type RoomWant } from './make-room-rules'
+import { moveInOne, type Booking, type Moved } from './move-in-one'
 import { changeMoves, loadMoves } from './table-moves'
 import { isOutdoors } from '@/lib/booking/outside'
 
@@ -64,20 +65,6 @@ export async function look(bid: string, date: string, want: RoomWant, now = new 
 }
 
 type Step = Pick<Move, 'booking_id' | 'from' | 'to'>
-/** What confirm_booking_atomic is given, for the booking the room is made for. */
-export type Booking = Record<string, string | number | null>
-export type Moved = { state: 'done'; booking: Record<string, unknown> | null } | { state: 'changed' } | { state: 'no_function' }
-/**
- * Moves, and the booking they are for, in one database step: all or none, with the tables locked. 'no_function' = the founder has not added it yet
- * (docs/aria/ddl-pack/36): a person's press then goes the older way below, and nothing moves by itself.
- */
-export async function moveInOne(bid: string, moves: Step[], book: Booking | null = null): Promise<Moved> {
-  const { data, error } = await supabaseAdmin.rpc('move_bookings_atomic' as never, { p_business_id: bid, p_moves: moves.map(({ booking_id, from, to }) => ({ booking_id, from, to })), p_book: book } as never)
-  if (!error) return { state: 'done', booking: book ? data as unknown as Record<string, unknown> : null }
-  if (error.code === 'PGRST202' || error.code === '42883') return { state: 'no_function' }
-  if (error.code === 'P0001' || error.code === '40P01') return { state: 'changed' }
-  throw new Error('bookings not moved: ' + error.message)
-}
 export const canMoveInOne = async (bid: string): Promise<boolean> => (await moveInOne(bid, [])).state === 'done'
 const note = async (bid: string, date: string, today: string, steps: Step[], entry: Pick<MoveEntry, 'why' | 'label'>, now: Date): Promise<string> => {
   const e: MoveEntry = { id: randomUUID(), at: now.toISOString(), ...entry, date, moves: steps.map(({ booking_id, from, to }) => ({ booking_id, from, to })), undone_at: null }

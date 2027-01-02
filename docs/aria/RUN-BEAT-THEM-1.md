@@ -65,3 +65,5 @@ Still not proven: a real forecast (the address cannot be reached from here), row
 ## The race, and the one database step
 Four groups at one time: with moving and booking as two steps, one table went out twice in 1 of 8 rounds. `ddl-pack/36_move_bookings_atomic.sql` does both in one step with the tables locked. With it: 30 rounds, 120 tries, 30 guests told "booked", 30 bookings saved, no table twice.
 **36 is NOT applied.** It needs the founder's yes. Until then "Make room by itself" refuses to switch on and says so, and a person's press works the older way (steps 1 to 5, 9, 10 and 13 passed without the function too).
+
+Went live without the call to 36: the schema rail refuses code for a function that is not in the live database, and it is right to. `src/lib/bookings/move-in-one.ts` says "not there" until then; the version that calls it is `ddl-pack/36_move-in-one.ts.txt`. To finish: apply 36, add it to `scripts/db-shape/functions.json`, swap that file in.
