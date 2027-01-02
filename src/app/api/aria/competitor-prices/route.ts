@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 30
 
+import { OWNER_PHOTO } from '@/lib/aria/input/price-photo'
 import { resolveCostFor } from '@/lib/inventory/resolve-cost'
 import * as Sentry from '@sentry/nextjs'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
@@ -65,7 +66,7 @@ async function _POST(req: Request) {
       .order('searched_at', { ascending: false }).limit(10)
 
     // Exclude any previously cached entries that were AI-estimated (confidence: 'low')
-    const validCached = (cached || []).filter(r => r.confidence !== 'low')
+    const validCached = (cached || []).filter(r => r.confidence !== 'low' && r.source !== OWNER_PHOTO) // M104b — a price the owner saw on a shelf is kept a week; it does not stand in for a fresh search
     if (validCached.length >= 2) {
       return buildResponse(product_name, ownPriceCents, ownMarginPct, validCached.map(r => ({
         competitor_name: r.competitor_name,

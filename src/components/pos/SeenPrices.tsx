@@ -2,7 +2,7 @@
 import { useRead } from '@/lib/query/use-read'
 import type { CostFell } from '@/lib/pos/cost-fell'
 
-interface Answer { price: number; cost: number | null; cost_from: string | null; margin: number | null; seen: Array<{ who: string; where: string | null; price: number; at: string; url: string }>; fell: CostFell | null }
+interface Answer { price: number; cost: number | null; cost_from: string | null; margin: number | null; seen: Array<{ who: string; where: string | null; price: number; at: string; url: string | null }>; fell: CostFell | null }
 const $ = (n: number) => 'A$' + n.toFixed(2), day = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
 const old = (iso: string) => Date.now() - Date.parse(iso) > 30 * 86_400_000
 /** M104e — what other shops were seen charging, beside what this one keeps. */
@@ -22,8 +22,8 @@ export default function SeenPrices({ productId }: { productId: string }) {
       {d && d.seen.length > 0 && <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead><tr>{['Shop', 'Price', 'Against yours', 'Seen'].map(h => <th key={h} style={{ ...cell, fontSize: 12, color: 'var(--text-secondary)' }}>{h}</th>)}</tr></thead>
         <tbody>{d.seen.map(s => { const gap = s.price - d.price; return (
-          <tr key={s.url + s.who} style={{ borderTop: '1px solid var(--divider)' }}>
-            <td style={cell}><a href={s.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>{s.who}</a>{s.where && <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{s.where}</div>}</td>
+          <tr key={(s.url ?? '') + s.who} style={{ borderTop: '1px solid var(--divider)' }}>
+            <td style={cell}>{s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'underline' }}>{s.who}</a> : <>{s.who}<div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Seen by you, from a picture</div></>}{s.where && <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{s.where}</div>}</td>
             <td style={cell}>{$(s.price)}</td><td style={cell}>{Math.abs(gap) < 0.005 ? 'same' : `${$(Math.abs(gap))} ${gap < 0 ? 'cheaper' : 'dearer'}`}</td>
             <td style={cell}>{day(s.at)}{old(s.at) ? ', may be out of date' : ''}</td>
           </tr>) })}</tbody></table></div>}

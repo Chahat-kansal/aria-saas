@@ -427,6 +427,17 @@
       "rateCaveat": "Haiku 4.5 $1/$5, Sonnet 4.6 $3/$15 per M tokens (this file's pricing table)."
     },
     {
+      "key": "m104_price_photo",
+      "label": "M104b/M104d — a picture of another shop's price copied into lines to confirm (gemini-2.5-flash vision via callGemini, agentKey document_vision). Only when the owner presses; behind checkSpendAllowed.",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0001,
+      "usdPerBusinessPerDayHigh": 0.002,
+      "basis": "Per picture: ~1,300 image tokens + ~350 prompt tokens in, <=1,500 out at gemini.ts rates ($0.10/M in, $0.40/M out) = at most $0.0008. Mid 0.15 pictures/day, high 3 a day.",
+      "rateCaveat": "Rates as hard-coded in src/lib/aria/providers/gemini.ts; not re-read from Google today, unverified."
+    },
+    {
       "key": "parity3_shelf_vision",
       "label": "PARITY-3 P1 — shelf photo → proposed count (gemini-2.5-flash vision via callGemini, agentKey document_vision). A docket photo reuses the existing readDocument call — no new call for dockets.",
       "source": "estimate",
