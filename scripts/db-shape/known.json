@@ -97,6 +97,12 @@
    "fault": "write_sale_together rpc FUNCTION missing",
    "since": "2027-01-02",
    "why": "M57: docs/aria/ddl-pack/34_sale_atomic.sql is a draft. Called only when ARIA_SALE_ATOMIC=on, which is set after it is applied. Take this line out then."
+  },
+  {
+   "file": "src/lib/inventory/velocity.ts",
+   "fault": "sales_speed rpc FUNCTION missing",
+   "since": "2027-01-02",
+   "why": "SALES-SPEED: docs/aria/ddl-pack/35_sales_speed.sql is applied before this goes live. Take this line out then."
   }
  ]
 }
