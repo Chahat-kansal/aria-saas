@@ -93,7 +93,8 @@ describe('TS-1 phase 2 · the expiry sweep', () => {
     expect(vercel).toContain('src/app/api/cron/**/*.ts')
     const cfg = JSON.parse(vercel) as { functions?: Record<string, unknown> }
     // 13 since SCHEDULED-SEND-1: the four marketing senders are named with 300 seconds, because the general 60-second line also matches them.
-    expect(Object.keys(cfg.functions ?? {}).length, 'function entries moved').toBe(13)
+    // 14 since ARIA-PHONE-7: an errand on the web is named for the same reason.
+    expect(Object.keys(cfg.functions ?? {}).length, 'function entries moved').toBe(14)
   })
 
   it('MUTATION PROBE — reordering after decision-notify-sweep goes red', () => {

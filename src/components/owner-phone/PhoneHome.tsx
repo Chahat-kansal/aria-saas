@@ -1,5 +1,6 @@
 'use client'
 import './phone.css'
+import './system.css'
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import localFont from 'next/font/local'
@@ -24,8 +25,13 @@ import { askForTilt, useDepth } from './depth'
 import { companionOn, COMPANION_EVENT, COMPANION_KEY, setCompanion } from '@/lib/aria-live/desk'
 import { herLines } from '@/lib/owner-phone/space'
 import { DateRow, HoldToClear, SalesCard, useDock, WaitingCard, WeatherFull, WeatherPill, type FullWeather } from './polish'
+import { saveFetch } from '@/lib/api/save-fetch'
 import { PHONE_KEY } from './PhoneHomeBar'
 import { useDrag, type Drag } from './use-drag'
+import { DoItForMe, type Errands } from './DoItForMe'
+import { PhoneSettings } from './PhoneSettings'
+import { findSetting, pageOf, type System } from '@/lib/owner-phone/about'
+import { match, type Hands } from '@/lib/owner-phone/phone-tools'
 import { usePhoneData } from './use-phone-data'
 
 // An iPhone uses its own system font. Inter (SIL Open Font License 1.1) is for every other phone, and only then is it fetched.
@@ -37,9 +43,9 @@ const LOOKS: [Look, string][] = [['grid', 'Grid'], ['list', 'List'], ['tiles', '
 const THEMES: [Theme, string][] = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']]
 const HomeAria = dynamic(() => import('./HomeAria'), { ssr: false })
 const toneOf = (href: string): Tone => (/^\/owner\/[^/]+\/space\/shelf/.test(href) ? 'Stock' : /^\/owner\/[^/]+\/space\/sales/.test(href) ? 'Money' : /^\/owner\/[^/]+\/space\//.test(href) ? 'Team' : href.startsWith('/') ? areaOf(href) : 'Phone')
-type Layer = 'shade' | 'control' | 'library' | 'add' | 'weather'
+type Layer = 'shade' | 'control' | 'library' | 'add' | 'weather' | 'settings' | 'do'
 /** Panels that come up from the bottom. */
-const fromBelow = (l: Layer | null) => l === 'library' || l === 'add' || l === 'weather'
+const fromBelow = (l: Layer | null) => l === 'library' || l === 'add' || l === 'weather' || l === 'settings' || l === 'do'
 interface Found { products: { id: string; name: string; price: number | null; stock: number | null }[]; customers: { id: string; name: string; last_visit_at: string | null }[]; staff: { id: string; name: string; position: string | null }[] }
 
 const store = {
@@ -59,7 +65,7 @@ function Card({ t, wide, waiting, label, children, onHold }: { t: Tile; wide: bo
 }
 
 export interface Place { lat: number; lng: number; label: string; tz: string }
-export function PhoneHome({ isOwner, industry, name = '', place: where = null }: { isOwner: boolean; industry: string; name?: string; place?: Place | null }) {
+export function PhoneHome({ isOwner, industry, name = '', place: where = null, build = null }: { isOwner: boolean; industry: string; name?: string; place?: Place | null; /** The published code this page came from. */ build?: string | null }) {
   const business = useOwnerBusiness()
   const root = useRef<HTMLDivElement>(null), home = useRef<HTMLElement>(null), pages = useRef<HTMLDivElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null), photosRef = useRef<HTMLInputElement>(null)
@@ -78,6 +84,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const [torch, setTorch] = useState(false)
   const [net, setNet] = useState<{ wifi?: boolean; mobile?: boolean; bluetooth?: boolean }>({})
   const [level, setLevel] = useState({ bright: 50, volume: 50 })
+  const [sys7, setSys7] = useState<System | null>(null), [setPage7, setSetPage] = useState<string | null>(null), [mic, setMic] = useState(false), [errands, setErrands] = useState<Errands | null>(null)
   const [nightOut, setNightOut] = useState(false)
   const dark = saved.theme === 'dark' || (saved.theme === 'auto' && nightOut)
   useEffect(() => { const m = matchMedia('(prefers-color-scheme: dark)'), f = () => setNightOut(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
@@ -113,6 +120,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const show = (n: Layer, p = 0) => { if (layerNow.current && layerNow.current !== n) { panel.current!.grab(); panel.current!.p = 1; p = 1 } layerNow.current = n; if (n === 'library') setQ(''); panel.current!.grab(); panel.current!.p = p; setMenu(null); setLayer(n) }
   // a panel that is not drawn yet starts to move as soon as it is
   const openPanel = (n: Layer) => { const same = layerNow.current === n; show(n); if (same) panel.current!.go(true); else going.current = true }
+  const openPanel7 = useRef(openPanel); openPanel7.current = openPanel
   /** The keyboard goes before the panel does. A search box that still has the keyboard while it slides away makes the browser drag the whole phone after it. */
   const quiet = () => (document.activeElement as HTMLElement | null)?.blur?.()
   const shut = useCallback(() => { quiet(); panel.current!.go(false) }, [])
@@ -198,7 +206,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const stepBack = useRef<() => boolean>(() => false)
   stepBack.current = () => {
     if (apps.mode !== 'home') return deck.current?.back() ?? false
-    if (open) setOpen(null); else if (menu) setMenu(null); else if (layer) shut(); else if (editing) setEditing(false)
+    if (open) setOpen(null); else if (menu) setMenu(null); else if (layer === 'settings' && setPage7) setSetPage(null); else if (layer) shut(); else if (editing) setEditing(false)
     else if (pages.current && (pages.current.scrollLeft > 4 || pages.current.scrollTop > 4)) pages.current.scrollTo({ left: 0, top: 0, behavior: 'smooth' })
     else return false
     return true
@@ -207,9 +215,11 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     const w = window as Window & { ariaBack?: () => boolean }, goHome = () => { deck.current?.home(); setOpen(null); setMenu(null); setEditing(false); if (layerNow.current) shut(); pages.current?.scrollTo({ left: 0, top: 0, behavior: 'smooth' }) }
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') stepBack.current() }
     w.ariaBack = () => stepBack.current()
-    window.addEventListener('aria-home', goHome); window.addEventListener('keydown', k)
-    return () => { delete w.ariaBack; window.removeEventListener('aria-home', goHome); window.removeEventListener('keydown', k) }
-  }, [shut])
+    // the phone's own assistant button
+    const assist = () => { if (!isOwner) return; deck.current?.home(); setOpen(null); setMenu(null); setEditing(false); setGlance(false); setMic(true); openPanel7.current('do') }
+    window.addEventListener('aria-home', goHome); window.addEventListener('keydown', k); window.addEventListener('aria-assist', assist)
+    return () => { delete w.ariaBack; window.removeEventListener('aria-assist', assist); window.removeEventListener('aria-home', goHome); window.removeEventListener('keydown', k) }
+  }, [shut, isOwner])
 
   const onMode = useCallback((mode: 'home' | 'app' | 'deck', count: number) => setApps(o => (o.mode === mode && o.count === count ? o : { mode, count })), [])
 
@@ -220,6 +230,8 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     store.set(K + '_used', String(Date.now()))
     if (a.href === CAMERA) { cameraRef.current?.click(); return }
     if (a.href === PHOTOS) { photosRef.current?.click(); return }
+    // the phone has one Settings: this shop's settings are its first row
+    if (a.id === 'settings') { setSetPage(null); openPanel7.current('settings'); return }
     if (!a.href.startsWith('/')) {
       if (isNative()) { void native('link', a.id ?? a.href).then(ok => { if (ok !== true) window.location.href = a.href }); return }
       if (/^https:/.test(a.href)) window.open(a.href, '_blank', 'noopener'); else window.location.href = a.href
@@ -231,7 +243,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     deck.current?.open({ href: a.href, label: k?.label ?? a.label ?? library.find(l => l.href === path)?.label ?? 'Aria', icon: k?.id ?? (a.id && !a.id.startsWith('added:') ? a.id : undefined), tone, color: (root.current && getComputedStyle(root.current).getPropertyValue('--b-' + tone).trim()) || toneColor(tone)}, r ? { l: r.left, t: r.top, w: r.width, h: r.height } : null)
   }, [K, known, library, saveOs])
   // the page starts to load when the thumb lands, before it lifts
-  const touch = useCallback((t: Tile) => { if (t.app?.href.startsWith('/')) deck.current?.ready(t.app.href) }, [])
+  const touch = useCallback((t: Tile) => { if (t.app?.id !== 'settings' && t.app?.href.startsWith('/')) deck.current?.ready(t.app.href) }, [])
 
   /* ── what there is ── */
   const day = ymd(now ?? new Date(0)), t0 = now?.getTime() ?? 0
@@ -272,10 +284,11 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const money = (d: OwnerDecision) => (d.amount_cents != null ? dollars(d.amount_cents / 100) : null)
   const cardTile = (key: string, label: string, run: (el?: HTMLElement) => void): Tile => ({ key, label, tone: 'Home', run })
   const face = (n: string, i: number) => <i key={n + i} data-i={i % 4}>{n.trim().charAt(0).toUpperCase()}</i>
+  const talk7 = (listen: boolean) => { setMic(listen); openPanel('do') }
   const toAria = (el: HTMLElement) => openApp({ href: '/owner/' + business.slug + '/aria' }, el)
   const cards: Record<string, { label: string; owner?: boolean; off?: boolean; still?: boolean; view: (wide: boolean) => JSX.Element }> = {
     'w:hello': { label: 'Greeting', still: true, view: () => <Hello hour={now?.getHours() ?? null} name={name} shop={business.name} /> },
-    'w:ask': { label: 'Ask Aria', still: true, view: () => <Ask bar={picture} say={toAria} scan={isOwner ? el => openApp({ href: '/dashboard/receipt-scan', label: 'Scan a receipt' }, el) : undefined} /> },
+    'w:ask': { label: 'Ask Aria', still: true, view: () => <Ask bar={picture} say={isOwner ? () => talk7(false) : toAria} mic={isOwner ? () => talk7(true) : undefined} scan={isOwner ? el => openApp({ href: '/dashboard/receipt-scan', label: 'Scan a receipt' }, el) : undefined} /> },
     'w:date': { label: 'Date and weather', still: true, view: () => { const said = (month: 'long' | 'short') => now?.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month }).replace(',', '') ?? ' ', date = said('long').length > 19 ? said('short') : said('long'), h = now?.getHours() ?? null; return <DateRow title={design === 'aqua' && h !== null ? (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (name ? ', ' + name : '') : date} sub={design === 'aqua' ? date : undefined}><WeatherPill w={weather} place={!!where} open={seeWeather} /></DateRow> } },
     'w:weather': { label: 'Weather', off: !where, view: wide => <Card wide={wide} onHold={hold} t={cardTile('w:weather', 'Weather', seeWeather)}><WeatherFace w={weather} label={where?.label || business.name} /></Card> },
     'w:sales': { label: 'Today', owner: true, view: wide => (wide && picture ? <SalesCard onHold={hold} sales={today && { total: today.sales, count: today.covers }} tile={usual} failed={todayFailed} asOf={asOf} t={cardTile('w:sales', business.name, el => openApp({ href: '/owner/' + business.slug + '/tile', label: 'Today so far' }, el))} /> :
@@ -420,6 +433,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const foundApps = libShown ? library.filter(l => hit(l.label) || hit(known.get(l.href)?.label)) : []
   const foundReal = libShown ? [...phoneTiles, ...realTiles].filter(t => hit(t.label)) : []
   const actions = needle && isOwner ? HOME_APPS.flatMap(a => (a.quick ?? []).map(x => ({ ...x, a }))).filter(x => hit(x.label)) : []
+  const foundSettings = needle.length > 2 ? findSetting(needle, isOwner).slice(0, 3) : []
   const foundWaiting = needle ? [...toAnswer, ...news, ...later].filter(p => hit(p.d.title) || hit(p.d.subtitle)).slice(0, 4) : []
   const nowPart = partOfDay(now?.getHours() ?? 9)
   const likely = suggest(saved.habits, nowPart).map(k => tiles.get(k) ?? dock.find(t => t.key === k)).filter((t): t is Tile => !!t)
@@ -462,6 +476,37 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
   const ctl = (label: string, icon: JSX.Element, run: (el: HTMLElement) => void, on?: boolean) => <button type="button" className="ap-ct" aria-pressed={on} onClick={e => run(e.currentTarget)}><i>{icon}</i><span>{label}</span></button>
   const pill = (label: string, sub: string, icon: JSX.Element, run: () => void, on?: boolean) => <button type="button" className="ap-pill" data-on={on || undefined} onClick={run}>{icon}<span><b>{label}</b><small>{sub}</small></span></button>
   const I = { size: 24, strokeWidth: 2, 'aria-hidden': true } as const
+
+  /* ── the same controls in the control panel and in Settings ── */
+  const resetAll = () => { saveArr(EMPTY); saveOs(s => ({ ...FRESH, design: s.design, ...START[s.design], kept: s.kept, look: s.look, theme: s.theme, later: s.later, hidden: s.hidden, depth: s.depth, habits: s.habits })) }
+  const lookSet = <>
+          <h2>Design</h2>
+          <div className="ap-wears" role="group" aria-label="Design">{WEAR.map(([d, n]) => <button type="button" key={d} aria-pressed={design === d} onClick={() => { buzz(); pages.current?.scrollTo({ left: 0, top: 0 }); setPage(0); saveOs(s => wearing(s, d)) }}><i data-paper={d === 'canopy' ? PAPERS[paper] : d}></i>{n}</button>)}</div>
+          <h2>Home screen</h2>
+          <div className="ap-looks" role="group" aria-label="Home screen">{LOOKS.map(([l, n]) => <button type="button" key={l} aria-pressed={look === l} onClick={() => { buzz(); setPage(0); saveOs(s => ({ ...s, look: l })) }}><LookPicture look={l} />{n}</button>)}</div>
+  </>
+  const themeSet = <div className="ap-seg" role="group" aria-label="Light or dark">{THEMES.map(([t, n]) => <button type="button" key={t} aria-pressed={saved.theme === t} onClick={() => saveOs(s => ({ ...s, theme: t }))}>{n}</button>)}</div>
+  const wallSet = <>{design === 'canopy' && <><h2>Wallpaper</h2>
+          <div className="ap-wps">{(Object.keys(PAPERS) as Paper[]).map(w => <button type="button" key={w} aria-pressed={paper === w} onClick={() => savePaper(w)}><i data-paper={PAPERS[w]} />{w}</button>)}</div></>}</>
+  /* ── Settings and Do it for me ── */
+  const system = can.includes('system')
+  const reread = useCallback(() => { if (system) void native<System>('about').then(v => { if (v) setSys7(v) }) }, [system])
+  useEffect(() => { if (layer === 'settings') reread() }, [layer, reread])
+  // back from one of Android's own pages, what was changed there shows
+  useEffect(() => { if (layer !== 'settings') return; const f = () => { if (document.visibilityState === 'visible') reread() }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [layer, reread])
+  const readErrands = useCallback(() => { if (isOwner) ask<Errands>('/api/owner/errands?business_id=' + business.id, { fresh: true }).then(setErrands, () => undefined) }, [isOwner, ask, business.id])
+  const erring = !!errands?.errands.some(e => e.status === 'running' || e.status === 'stopping')
+  useEffect(() => { if (layer === 'do' || layer === 'settings') readErrands() }, [layer, readErrands])
+  useEffect(() => { if (layer !== 'do' || !erring) return; const t = window.setInterval(readErrands, 3000); return () => window.clearInterval(t) }, [layer, erring, readErrands])
+  const allowErrands = async (on: boolean) => { const r = await saveFetch('/api/aria/capabilities', { inline: true, method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ capabilities: { errands: on } }) }).catch(() => null); if (r?.ok) setErrands(o => (o ? { ...o, allowed: on } : o)); return !!r?.ok }
+  const setLevelTo = (k: string, v: number) => { if (k === 'bright' || k === 'volume') setLevel(l => ({ ...l, [k]: v })); void native('level', { which: k, value: v }) }
+  const hands: Hands = {
+    installed, system,
+    openAria: n => { const t = match([...dock, ...homeTiles, ...phoneTiles].filter(x => x.app), n) ?? null, l = t ? null : match(library, n); if (!t && !l) return false; then.current = () => { if (t) t.run(); else if (l) openApp({ href: l.href, label: l.label }) }; shut(); return true },
+    setting: pg => { const to = pageOf(pg); if (to?.android && isNative() && system) { void native('page', to.android); return } setSetPage(to?.page ?? null); openPanel('settings') },
+    dark: on => saveOs(s => ({ ...s, theme: on ? 'dark' : 'light' })), depth: on => { if (on) askForTilt(); saveOs(s => ({ ...s, depth: on })) },
+    camera: () => openApp({ href: CAMERA }), level: setLevelTo,
+  }
 
   const flat = look === 'grid' ? order : order.filter(k => k !== 'w:hello')
   const shared = { dom: look === 'grid' ? dom.current : dom.current.filter(k => k !== 'w:hello'), order: flat, tiles, cards, saved: { ...saved, wide: [...wideNow, ...ACROSS] }, editing, onHold: hold, onTouch: touch, remove, resize, canRemove, scroller: pages, onScroll: onTurn }
@@ -522,7 +567,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
         <section className="ap-layer down" data-panel="control" role="dialog" tabIndex={-1} aria-label="Control panel">
           <div className="ap-sh clock"><h1><time>{now ? clock(now) : ' '}</time><small>{now?.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })}</small></h1>
             <button type="button" className="ap-x" aria-label="Arrange home screen" onClick={() => { then.current = startEdit; shut() }}><Pencil size={20} strokeWidth={2} aria-hidden="true" /></button>
-            {can.includes('panel') && <button type="button" className="ap-x" aria-label="Phone settings" onClick={() => void native('panel', 'settings')}><Settings size={21} strokeWidth={2} aria-hidden="true" /></button>}
+            {<button type="button" className="ap-x" aria-label="Settings" onClick={() => { setSetPage(null); openPanel('settings') }}><Settings size={21} strokeWidth={2} aria-hidden="true" /></button>}
             <button type="button" className="ap-x" aria-label="Close" onClick={shut}><X size={20} strokeWidth={2.4} aria-hidden="true" /></button></div>
           <div className="ap-pills">
             {can.includes('panel') && <>{pill('Wi-Fi', net.wifi ? 'Connected' : 'Off or not in range', <Wifi {...I} />, () => void native('panel', 'internet'), net.wifi)}{pill('Bluetooth', net.bluetooth ? 'On' : 'Off', <Bluetooth {...I} />, () => void native('panel', 'bluetooth'), net.bluetooth)}{pill('Mobile data', net.mobile ? 'In use' : net.wifi ? 'Ready' : 'Off', <Signal {...I} />, () => void native('panel', 'internet'), net.mobile)}</>}
@@ -544,18 +589,14 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
             {can.length ? ctl('Photos', <Images {...I} />, () => openApp({ href: PHOTOS })) : ctl('Texts', <MessageSquare {...I} />, el => { (phoneTiles.find(x => x.key === 'sys-sms') ?? phoneTiles.find(x => x.key === 'sys-mail'))?.run(el) })}
             {ctl('Arrange', <LayoutGrid {...I} />, () => { then.current = startEdit; shut() })}
           </div>
-          <h2>Design</h2>
-          <div className="ap-wears" role="group" aria-label="Design">{WEAR.map(([d, n]) => <button type="button" key={d} aria-pressed={design === d} onClick={() => { buzz(); pages.current?.scrollTo({ left: 0, top: 0 }); setPage(0); saveOs(s => wearing(s, d)) }}><i data-paper={d === 'canopy' ? PAPERS[paper] : d}></i>{n}</button>)}</div>
-          <h2>Home screen</h2>
-          <div className="ap-looks" role="group" aria-label="Home screen">{LOOKS.map(([l, n]) => <button type="button" key={l} aria-pressed={look === l} onClick={() => { buzz(); setPage(0); saveOs(s => ({ ...s, look: l })) }}><LookPicture look={l} />{n}</button>)}</div>
+          {lookSet}
           <h2>Light or dark</h2>
-          <div className="ap-seg" role="group" aria-label="Light or dark">{THEMES.map(([t, n]) => <button type="button" key={t} aria-pressed={saved.theme === t} onClick={() => saveOs(s => ({ ...s, theme: t }))}>{n}</button>)}</div>
-          {design === 'canopy' && <><h2>Wallpaper</h2>
-          <div className="ap-wps">{(Object.keys(PAPERS) as Paper[]).map(w => <button type="button" key={w} aria-pressed={paper === w} onClick={() => savePaper(w)}><i data-paper={PAPERS[w]} />{w}</button>)}</div></>}
+          {themeSet}
+          {wallSet}
           <div className="ap-ls gap">
             {can.includes('panel') && row('phone', <PhoneIcon id="settings" tone="Phone" size={30} />, 'Phone settings', null, null, () => void native('panel', 'settings'))}
             {isNative() && isHome === false && row('home', <PhoneIcon id="aria" tone="Home" size={30} />, 'Make this my home screen', 'You can switch back in Android settings', null, () => void native('setHome'))}
-            {row('reset', <PhoneIcon id="settings" tone="Settings" size={30} />, 'Put everything back as it was', 'Icons, cards, sizes and their order', null, () => { saveArr(EMPTY); saveOs(s => ({ ...FRESH, design: s.design, ...START[s.design], kept: s.kept, look: s.look, theme: s.theme, later: s.later, hidden: s.hidden, depth: s.depth, habits: s.habits })) })}
+            {row('reset', <PhoneIcon id="settings" tone="Settings" size={30} />, 'Put everything back as it was', 'Icons, cards, sizes and their order', null, resetAll)}
           </div>
           {grab}
         </section>
@@ -566,7 +607,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
           <div className="ap-sh"><h1>Search</h1><button type="button" className="ap-x" aria-label="Close" onClick={shut}><X size={20} strokeWidth={2.4} aria-hidden="true" /></button></div>
           <label className="ap-in"><Search size={17} strokeWidth={2.4} aria-hidden="true" /><input value={q} onChange={e => setQ(e.target.value)} placeholder={isOwner ? 'Apps, products, customers, staff' : 'Apps'} aria-label="Search" autoComplete="off" enterKeyHint="search" /></label>
           {!needle && likely.length > 0 && <><h2>{likelyWhen}</h2><div className="ap-grid">{likely.map(t => <AppTile key={t.key} t={t} onTouch={touch} />)}</div></>}
-          {needle && <div className="ap-ls">{row('ask', <PhoneIcon id="aria" tone="Home" size={30} />, 'Ask Aria “' + q.trim() + '”', null, null, el => openApp({ href: '/dashboard/ask-aria?draft=' + encodeURIComponent(q.trim()), label: 'Ask Aria' }, el))}{actions.map(x => row(x.href, <PhoneIcon id={x.a.id} tone={toneOf(x.a.href)} size={30} />, x.label, null, x.a.label, el => openApp({ href: x.href, label: x.label }, el)))}</div>}
+          {needle && <div className="ap-ls">{foundSettings.map(f => row('set:' + f.page + (f.android ?? ''), <PhoneIcon id="settings" tone="Settings" size={30} />, f.label, f.under ?? null, 'Settings', () => { if (f.android && isNative() && can.includes('system')) void native('page', f.android); else { setSetPage(f.page); openPanel('settings') } }))}{row('ask', <PhoneIcon id="aria" tone="Home" size={30} />, 'Ask Aria “' + q.trim() + '”', null, null, el => openApp({ href: '/dashboard/ask-aria?draft=' + encodeURIComponent(q.trim()), label: 'Ask Aria' }, el))}{actions.map(x => row(x.href, <PhoneIcon id={x.a.id} tone={toneOf(x.a.href)} size={30} />, x.label, null, x.a.label, el => openApp({ href: x.href, label: x.label }, el)))}</div>}
           {foundWaiting.length > 0 && <><h2>Waiting for you</h2><div className="ap-ls">{foundWaiting.map(p => row(p.key, decisionIcon(p.d, 30), p.d.title ?? '', asked(p), money(p.d), () => setOpen(p)))}</div></>}
           {found && found.products.length > 0 && <><h2>Products</h2><div className="ap-ls">{found.products.map(p => row(p.id, <PhoneIcon id="stock" tone="Stock" size={30} />, p.name, p.stock === null ? 'Stock is not counted' : p.stock + ' in stock', p.price != null ? '$' + (Number(p.price) || 0).toFixed(2) : null, el => openApp({ href: '/dashboard/inventory' }, el)))}</div></>}
           {found && found.customers.length > 0 && <><h2>Customers</h2><div className="ap-ls">{found.customers.map(c => row(c.id, <PhoneIcon id="customers" tone="Customers" size={30} />, c.name, c.last_visit_at ? 'Last here ' + new Date(c.last_visit_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : null, null, el => openApp({ href: '/dashboard/customers/' + c.id, label: c.name }, el)))}</div></>}
@@ -584,6 +625,21 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
           {offApps.length > 0 && <><h2>Apps you removed</h2><div className="ap-grid">{offApps.map(t => <AppTile key={t.key} t={{ ...t, badge: undefined, run: () => { buzz(); saveArr({ ...arr, hidden: arr.hidden.filter(x => x !== t.key) }) } }} />)}</div></>}
           {!offCards.length && !offApps.length && <p className="ap-mu">Every card and app is on your home screen already.</p>}
           {isOwner && <div className="ap-ls gap">{row('all', <PhoneIcon id="today" tone="Home" size={30} />, 'Add any Aria page', 'Find it, hold it, then Add to home screen', null, () => { setEditing(false); layerNow.current = 'library'; setQ(''); setLayer('library') })}</div>}
+        </section>
+      )}
+
+      {layer === 'settings' && (
+        <section className="ap-layer sheet" data-panel="settings" role="dialog" tabIndex={-1} aria-label="Settings">
+          <PhoneSettings page={setPage7} go={setSetPage} close={shut} isOwner={isOwner} name={name} shop={business.name} build={build} sys={sys7} app={isNative()} system={system} call={native} reread={reread} installed={installed}
+            openIn={(a, el) => openApp(a, el)} look={<>{lookSet}{wallSet}</>} theme={themeSet} depth={[saved.depth, () => hands.depth(!saved.depth)]} her={[herOn, () => setCompanion(!herOn)]} level={level} setLevel={setLevelTo} isHome={isHome} reset={resetAll} errands={errands} allow={allowErrands}
+            live={() => ask<{ build: string | null }>('/api/owner/phone-build', { fresh: true }).then(v => v.build)} slug={business.slug} forget={() => saveOs(s => ({ ...s, habits: {}, later: {}, hidden: [] }))}
+            space={() => { try { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; n += (k.length + (localStorage.getItem(k)?.length ?? 0)) * 2 } return { used: n } } catch { return null } }} />
+        </section>
+      )}
+
+      {layer === 'do' && isOwner && (
+        <section className="ap-layer sheet" data-panel="do" role="dialog" tabIndex={-1} aria-label="Do it for me">
+          <DoItForMe businessId={business.id} hands={hands} mic={mic} errands={errands} reload={readErrands} allow={() => allowErrands(true)} openJobs={el => openApp({ href: '/owner/' + business.slug + '/jobs', label: 'Aria’s jobs' }, el)} close={shut} />
         </section>
       )}
 

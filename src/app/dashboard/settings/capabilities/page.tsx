@@ -9,7 +9,7 @@ import { ProgressButton } from '@/components/motion/ProgressButton'
 // Mobile-first: one column, 44px targets, works at 375px. Every save shows its real result; a failed
 // read says so (never a default dressed up as the owner's choice).
 
-type Cap = 'web_search' | 'voice' | 'connectors' | 'artifacts' | 'sharing' | 'browser_helper'
+type Cap = 'web_search' | 'voice' | 'connectors' | 'artifacts' | 'sharing' | 'browser_helper' | 'errands'
 interface CapsResp {
   capabilities: Record<Cap, boolean>; labels: Record<Cap, { title: string; detail: string }>
   default_depth: Record<'owner' | 'manager' | 'staff', 'quick' | 'think'>; can_edit: boolean; readable: boolean

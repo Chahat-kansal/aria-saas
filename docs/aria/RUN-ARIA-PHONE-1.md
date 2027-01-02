@@ -124,3 +124,17 @@ Found by the tests and fixed: the new icons had pushed Stock off the first page 
 Checks: touch test 151/151 at 390x800 and 360x640. Not done: a physical phone, a real login, `check:live`. Tilt measured 21 fps in the moments she is moving, on a machine without a graphics chip; not measured on a phone.
 
 Gates: tsc 0, vitest 10,597 green, lint 0 errors, `BUILD_EXIT=0`. This machine allows 6 GB, so type check, lint and compile ran one after another (`BENCH_BUILD=1`), not in one process; Vercel's preview runs them together. An open bill is decided by the till's own `isOpen`, so a paid bill left on a table is not counted.
+
+## ARIA-PHONE-7: Settings like a real OS, and "Do it for me" (2 Jan 2027, branch `phone-os-7`, cut from `aria-phone` at 5d965817)
+
+He asked for "whatever a phone has even in setting like a real os including version and os version everything" and "an ai assistant that does everything for you in your phone, like Muse and Lava", mainly for business.
+
+- **Settings** (`PhoneSettings.tsx`, `about.ts`): 15 pages and a search. The Settings icon opens it; the shop's own settings are its first row. About phone, battery, storage and the rest are read from Android when the page opens (`PhoneSystem.java`); a figure Android will not give is left out. What an app may not flip (Wi-Fi, hotspot, language and so on) opens Android's own page, from an allow-list. In a browser it says a web page only sees part of a phone.
+- **Aria OS version**: `OS` and `NOTES` in `about.ts`; the build is the published commit. Software update compares this page's build with the live one (`GET /api/owner/phone-build`).
+- **Do it for me** (`DoItForMe.tsx`, `do-it.ts`, `phone-tools.ts`): the Ask bar, its microphone, and the phone's assistant button. Alarms, timers, torch, levels, apps, settings, directions, calls and plain texts are understood on the phone with no model. The rest becomes checked steps from `POST /api/owner/phone-assistant`. Questions about the shop go to the same `/api/owner/ask`; long work to the same jobs.
+- **Errands** (`lib/errands`, `GET/POST /api/owner/errands`): a loop over the remote browser of PARITY-14+15. INERT: needs BROWSERBASE_API_KEY or STEEL_API_KEY, and the new owner switch `errands` (off). Until then an errand opens the right search, filled in. Each is one `aria_action_log` row. No schema change.
+- **The line, in code and not in the prompt**: never the last button (pay, confirm, send, sign up, or "Book" once a name or number is in), never a password, card, code, passport or licence field, only public https, and a price or link only if it was on the page. A text, call, email or event opens ready and he finishes it.
+- **No accessibility service.** Google Play does not allow an assistant that works other apps through it. So Aria does not tap inside other apps; she opens them ready, or uses the website.
+- New Android permissions: SET_ALARM (no question) and READ_CONTACTS (asked when he first says a name; names stay on the phone). App is 1.7 (2).
+- Checks: new touch test 217 of 217 (web, Android imitated, dark at 360x640), the old one 151 of 151, a real-browser errand 8 of 8 against a pretend booking site, types 0, all unit tests, production build, Android app and its lint. Named in vercel.json with 300 seconds, because the general 60-second line also matches it.
+- Not done: a physical phone, a real login, a real model answer, a real booking site, `check:live`. Not read: what the remote browser costs a minute.

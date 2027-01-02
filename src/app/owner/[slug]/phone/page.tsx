@@ -4,6 +4,7 @@ import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { resolveMembership } from '@/lib/access/membership'
+import { buildId } from '@/lib/owner-phone/about'
 import { PhoneHome } from '@/components/owner-phone/PhoneHome'
 
 export const dynamic = 'force-dynamic'
@@ -26,7 +27,7 @@ export default async function OwnerPhonePage({ params }: { params: Promise<{ slu
   if (!membership) redirect('/dashboard')
   const { data, error } = await supabaseAdmin.from('businesses').select('industry, lat, lng, suburb, city, timezone, owner_name').eq('id', id).maybeSingle()
   if (error) console.error('[owner-phone] industry read failed:', error.message)
-  return <PhoneHome isOwner={membership.is_owner} industry={String(data?.industry ?? '')}
+  return <PhoneHome build={buildId()} isOwner={membership.is_owner} industry={String(data?.industry ?? '')}
     name={membership.is_owner ? String(data?.owner_name ?? '').trim().split(/\s+/)[0] : ''}
     place={typeof data?.lat === 'number' && typeof data?.lng === 'number' ? { lat: data.lat, lng: data.lng, label: String(data.suburb ?? data.city ?? ''), tz: String(data.timezone ?? '') } : null} />
 }

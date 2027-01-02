@@ -6,5 +6,6 @@
   <string name="retry">Try again</string>
   <string name="many_waiting">%1$d things are waiting for your call</string>
   <string name="use_email">In this app, sign in with your email and password. No password yet? Tap Forgot password to set one.</string>
+  <string name="say">What needs doing?</string>
   <string name="tap">Tap to decide</string>
 </resources>

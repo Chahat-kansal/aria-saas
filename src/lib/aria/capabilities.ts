@@ -4,7 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
  * PARITY-14+15 P2 (P3, P9) — THE OWNER'S CAPABILITY SWITCHES, AND THE DEFAULT ANSWER DEPTH PER ROLE.
  *
  * One switch per capability that costs money, reaches outside Aria, or makes something shareable:
- *   web_search · voice · connectors · artifacts · sharing · browser_helper
+ *   web_search · voice · connectors · artifacts · sharing · browser_helper · errands (ARIA-PHONE-7, starts OFF)
  * Defaults keep today's behaviour exactly (RULE 0): everything that works today stays ON until the
  * owner turns it off. The browser helper is NEW and reaches supplier websites with the owner's logins,
  * so it starts OFF — the owner turns it on deliberately.
@@ -22,11 +22,11 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
  * switch off features the owner never turned off, nor switch on the browser helper.
  */
 
-export const CAPABILITIES = ['web_search', 'voice', 'connectors', 'artifacts', 'sharing', 'browser_helper'] as const
+export const CAPABILITIES = ['web_search', 'voice', 'connectors', 'artifacts', 'sharing', 'browser_helper', 'errands'] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
 export const CAPABILITY_DEFAULTS: Record<Capability, boolean> = {
-  web_search: true, voice: true, connectors: true, artifacts: true, sharing: true, browser_helper: false,
+  web_search: true, voice: true, connectors: true, artifacts: true, sharing: true, browser_helper: false, errands: false,
 }
 
 export const CAPABILITY_LABEL: Record<Capability, { title: string; detail: string }> = {
@@ -36,6 +36,7 @@ export const CAPABILITY_LABEL: Record<Capability, { title: string; detail: strin
   artifacts: { title: 'Documents & files', detail: 'Aria may make PDFs, slides, spreadsheets and charts for you.' },
   sharing: { title: 'Share links', detail: 'You can make links that let your accountant or partner view a thread or document.' },
   browser_helper: { title: 'Supplier website helper', detail: 'Aria may fill a supplier website’s cart from an order you approved, then stop before checkout for you to finish. Off until you turn it on.' },
+  errands: { title: 'Errands on the web', detail: 'Aria may use websites for you from your phone: find, compare and fill in bookings and forms. It never pays, confirms, signs in or types a card or password; it stops there for you. Off until you turn it on.' },
 }
 
 export const ROLES = ['owner', 'manager', 'staff'] as const

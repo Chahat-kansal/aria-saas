@@ -10,6 +10,9 @@
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <!-- "Set an alarm", said to Aria: the clock app sets it. Names: only when he says "text Priya", asked for then, and never sent anywhere. -->
+  <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+  <uses-permission android:name="android.permission.READ_CONTACTS" />
   <uses-feature android:name="android.hardware.camera" android:required="false" />
   <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
@@ -42,6 +45,11 @@
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.HOME" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+      <!-- Lets the owner CHOOSE Aria as what the power or home button opens. -->
+      <intent-filter>
+        <action android:name="android.intent.action.ASSIST" />
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
     </activity>

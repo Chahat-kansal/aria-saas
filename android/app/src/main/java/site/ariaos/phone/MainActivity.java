@@ -70,7 +70,7 @@ import org.json.JSONObject;
  */
 public class MainActivity extends Activity {
   static volatile boolean visible = false;
-  private static final int PICK = 1, SHOOT = 2, ROLE = 3, PERM_SHOOT = 10, PERM_PAGE = 11, PERM_NOTE = 12;
+  private static final int PICK = 1, SHOOT = 2, ROLE = 3, PERM_SHOOT = 10, PERM_PAGE = 11, PERM_NOTE = 12, PERM_LATER = 13, HEAR = 4;
 
   private WebView web;
   private FrameLayout root;
@@ -80,7 +80,11 @@ public class MainActivity extends Activity {
   private PermissionRequest pageAsk;
   private Insets bars = Insets.NONE;
   private int keyboard = 0;
-  private boolean torch = false, darkIcons = false;
+  private boolean torch = false, darkIcons = false, assistWaiting = false;
+  /** One question at a time waits for Android's own screen: a permission, or listening. */
+  private androidx.webkit.JavaScriptReplyProxy laterTo;
+  private int laterId;
+  private String laterName;
   private final ExecutorService work = Executors.newSingleThreadExecutor();
 
   @Override protected void onCreate(Bundle b) {
@@ -100,6 +104,8 @@ public class MainActivity extends Activity {
       return WindowInsetsCompat.CONSUMED;
     });
     setUpWeb();
+    if (Aria.prefs(this).getBoolean("awake", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    assistWaiting = b == null && Intent.ACTION_ASSIST.equals(getIntent().getAction());
     if (b == null || web.restoreState(b) == null) web.loadUrl(Aria.home());
   }
 
@@ -129,7 +135,7 @@ public class MainActivity extends Activity {
         final int id = m.optInt("id");
         if ("apps".equals(m.optString("cmd"))) {
           work.execute(() -> { Object r = apps(); runOnUiThread(() -> answer(reply, id, r)); });
-        } else answer(reply, id, handle(m.optString("cmd"), m.opt("arg")));
+        } else if (!later(m.optString("cmd"), m.optString("arg"), reply, id)) answer(reply, id, handle(m.optString("cmd"), m.opt("arg")));
       });
     }
 
@@ -151,7 +157,11 @@ public class MainActivity extends Activity {
       }
       // Aria moves between its pages without loading a new one, so this is where a change of screen shows.
       @Override public void doUpdateVisitedHistory(WebView v, String url, boolean again) { fitBars(); }
-      @Override public void onPageFinished(WebView v, String url) { fitBars(); }
+      @Override public void onPageFinished(WebView v, String url) {
+        fitBars();
+        // the page needs a moment after loading before it can hear anything
+        if (assistWaiting && onPhoneScreen()) { assistWaiting = false; v.postDelayed(MainActivity.this::assist, 1200); }
+      }
       @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) { if (offline != null) { root.removeView(offline); offline = null; } }
       @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) showOffline(); }
       @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) { recreate(); return true; }
@@ -207,7 +217,7 @@ public class MainActivity extends Activity {
       case "link": return link(s);
       case "isHome": return isHome();
       case "setHome": askHome(); return true;
-      case "can": { JSONArray c = new JSONArray(); c.put("panel"); c.put("level"); if (torchId() != null) c.put("torch"); return c; }
+      case "can": { JSONArray c = new JSONArray(); c.put("panel"); c.put("level"); c.put("system"); if (torchId() != null) c.put("torch"); return c; }
       case "torchOn": return torch;
       case "torch": return setTorch(!torch);
       case "panel": return panel(s);
@@ -217,6 +227,20 @@ public class MainActivity extends Activity {
       case "level":
         if (arg instanceof JSONObject) setLevel(((JSONObject) arg).optString("which"), ((JSONObject) arg).optInt("value"));
         return true;
+      case "about": return PhoneSystem.about(this, isHome());
+      case "page": return PhoneSystem.page(this, s);
+      case "appInfo": return PhoneSystem.appInfo(this, s);
+      case "alarm": return arg instanceof JSONObject && PhoneSystem.alarm(this, (JSONObject) arg);
+      case "timer": return arg instanceof JSONObject && PhoneSystem.timer(this, (JSONObject) arg);
+      case "event": return arg instanceof JSONObject && PhoneSystem.event(this, (JSONObject) arg);
+      case "navigate": return PhoneSystem.navigate(this, s);
+      case "play": return PhoneSystem.play(this, s);
+      case "askAssistant": return PhoneSystem.askAssistant(this);
+      case "awake":
+        if (Boolean.TRUE.equals(arg)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Aria.prefs(this).edit().putBoolean("awake", Boolean.TRUE.equals(arg)).apply();
+        return true;
+      case "clearCache": web.clearCache(true); return true;
       case "watch":
         if (arg instanceof JSONObject) {
           JSONObject o = (JSONObject) arg;
@@ -278,8 +302,7 @@ public class MainActivity extends Activity {
   private void setLevel(String which, int v) {
     float p = Math.max(0, Math.min(100, v)) / 100f;
     if ("bright".equals(which)) { WindowManager.LayoutParams a = getWindow().getAttributes(); a.screenBrightness = Math.max(.02f, p); getWindow().setAttributes(a); }
-    AudioManager am = getSystemService(AudioManager.class);
-    if ("volume".equals(which) && am != null) try { am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(p * am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0); } catch (SecurityException ignored) { /* do not disturb is on: it stays as it was */ }
+    PhoneSystem.volume(this, which, v);
   }
 
   private boolean link(String id) {
@@ -293,6 +316,36 @@ public class MainActivity extends Activity {
       default: return false;
     }
   }
+
+  /* ── what needs one of Android's own screens first ── */
+  private boolean later(String cmd, String arg, androidx.webkit.JavaScriptReplyProxy reply, int id) {
+    if ("listen".equals(cmd)) {
+      settle(JSONObject.NULL);
+      Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "en-AU").putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, getString(R.string.say));
+      try { startActivityForResult(i, HEAR); } catch (RuntimeException e) { return false; } // no speech on this phone: the page is told null
+      laterTo = reply; laterId = id; laterName = null;
+      return true;
+    }
+    if ("contacts".equals(cmd)) {
+      if (PhoneSystem.may(this, "contacts")) { work.execute(() -> { Object r = PhoneSystem.contacts(this, arg); runOnUiThread(() -> answer(reply, id, r)); }); return true; }
+      settle(JSONObject.NULL);
+      laterTo = reply; laterId = id; laterName = arg;
+      requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, PERM_LATER);
+      return true;
+    }
+    if ("permit".equals(cmd)) {
+      String p = PhoneSystem.permission(arg);
+      // Android stops showing the question after two refusals; its own page is the only way then
+      if (p == null || Aria.prefs(this).getInt("refused_" + arg, 0) >= 2) { answer(reply, id, PhoneSystem.page(this, "ariaperms")); return true; }
+      settle(JSONObject.NULL);
+      laterTo = reply; laterId = id; laterName = null;
+      Aria.prefs(this).edit().putInt("refused_" + arg, Aria.prefs(this).getInt("refused_" + arg, 0) + 1).apply();
+      requestPermissions(new String[]{p}, PERM_LATER);
+      return true;
+    }
+    return false;
+  }
+  private void settle(Object r) { if (laterTo != null) answer(laterTo, laterId, r); laterTo = null; laterName = null; }
 
   private static void answer(androidx.webkit.JavaScriptReplyProxy reply, int id, Object result) {
     try { reply.postMessage(new JSONObject().put("id", id).put("result", result == null ? JSONObject.NULL : result).toString()); }
@@ -372,6 +425,7 @@ public class MainActivity extends Activity {
   @Override protected void onActivityResult(int code, int result, Intent data) {
     super.onActivityResult(code, result, data);
     if (code == PICK) done(WebChromeClient.FileChooserParams.parseResult(result, data));
+    if (code == HEAR) { ArrayList<String> t = data == null ? null : data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS); settle(result == RESULT_OK && t != null && !t.isEmpty() ? t.get(0) : JSONObject.NULL); }
     if (code == SHOOT) done(result == RESULT_OK && photo != null ? new Uri[]{photo} : null);
   }
 
@@ -380,6 +434,7 @@ public class MainActivity extends Activity {
     boolean ok = results.length > 0;
     for (int r : results) ok &= r == PackageManager.PERMISSION_GRANTED;
     if (code == PERM_SHOOT) { if (ok) shoot(); else done(null); }
+    if (code == PERM_LATER) { if (laterName == null) settle(ok); else { final String who = laterName; final androidx.webkit.JavaScriptReplyProxy to = laterTo; final int id = laterId; laterTo = null; laterName = null; work.execute(() -> { Object r = PhoneSystem.contacts(this, who); runOnUiThread(() -> answer(to, id, r)); }); } }
     if (code == PERM_PAGE && pageAsk != null) { if (ok) pageAsk.grant(pageAsk.getResources()); else pageAsk.deny(); pageAsk = null; }
   }
 
@@ -403,11 +458,18 @@ public class MainActivity extends Activity {
   @Override protected void onNewIntent(Intent i) {
     super.onNewIntent(i);
     String go = i.getStringExtra("go");
+    if (Intent.ACTION_ASSIST.equals(i.getAction())) { assist(); return; }
     if (go != null && Aria.isOurs(Uri.parse(Aria.BASE + go))) web.loadUrl(Aria.BASE + go);
     else if (i.hasCategory(Intent.CATEGORY_HOME)) {
       if (onPhoneScreen()) web.evaluateJavascript("window.dispatchEvent(new Event('aria-home'))", null);
       else web.loadUrl(Aria.home());
     }
+  }
+
+  /** The power or home button was held: Aria listens. If her home screen is not in front yet, as soon as it is. */
+  private void assist() {
+    if (onPhoneScreen()) web.evaluateJavascript("window.dispatchEvent(new Event('aria-assist'))", null);
+    else { assistWaiting = true; web.loadUrl(Aria.home()); }
   }
 
   @Override @SuppressWarnings("deprecation") public void onBackPressed() {

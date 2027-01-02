@@ -42,7 +42,7 @@ export const PHONE_TASKS: AskEvalTask[] = [
     [['violation', true], ['path_prefix', IDS.cafe]]),
   compute('caps.defaults', 'CAPABILITIES — with nothing chosen, today\'s features stay on and the new browser helper stays off',
     { check: 'capability_defaults' },
-    [['web_search', true], ['voice', true], ['connectors', true], ['artifacts', true], ['sharing', true], ['browser_helper', false]]),
+    [['web_search', true], ['voice', true], ['connectors', true], ['artifacts', true], ['sharing', true], ['browser_helper', false], ['errands', false]]),
   compute('device.ics-sms-tile', 'PHONE — delivery .ics is all-day on the right date with CRLF; the SMS draft is encoded; no history → no typical; a share lands in Ask NOT auto-sent',
     { check: 'device' },
     [['ics_start', true], ['ics_crlf', true], ['sms', 'sms:+61412345678?&body=Running%20late%3F%20%26%20ok'], ['typical_none', null],

@@ -37,6 +37,9 @@
     "src/app/api/aria/marketing-campaigns/route.ts": {
       "maxDuration": 300
     },
+    "src/app/api/owner/errands/route.ts": {
+      "maxDuration": 300
+    },
     "src/app/api/**/*.ts": {
       "maxDuration": 60
     },

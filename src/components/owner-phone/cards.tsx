@@ -14,11 +14,11 @@ export function AMark({ size, plain }: { size?: number; plain?: boolean }) {
   )
 }
 export const Orb = () => <span className="ap-orb"><AMark plain /></span>
-export function Ask({ say, scan, bar }: { say: (el: HTMLElement) => void; scan?: (el: HTMLElement) => void; bar: boolean }) {
+export function Ask({ say, scan, bar, mic }: { say: (el: HTMLElement) => void; /** The microphone on its own: opens listening. */ mic?: () => void; scan?: (el: HTMLElement) => void; bar: boolean }) {
   return (
     <div className="ap-ask" data-bar={bar || undefined}>
       {!bar && <button type="button" className="ap-orbb" aria-label="Open Aria" onClick={e => say(e.currentTarget)}><Orb /></button>}
-      <div><button type="button" className="ap-say" onClick={e => say(e.currentTarget)}>{bar && <Orb />}<span>Ask Aria</span><Mic size={20} strokeWidth={2} aria-hidden="true" /></button>
+      <div><button type="button" className="ap-say" onClick={e => say(e.currentTarget)}>{bar && <Orb />}<span>Ask Aria</span>{!mic && <Mic size={20} strokeWidth={2} aria-hidden="true" />}</button>{mic && <button type="button" className="ap-mic" aria-label="Talk to Aria" onClick={mic}><Mic size={20} strokeWidth={2} aria-hidden="true" /></button>}
         {scan && <button type="button" className="ap-scan" aria-label="Scan a receipt" onClick={e => scan(e.currentTarget)}><ScanLine size={20} strokeWidth={2} aria-hidden="true" /></button>}</div>
     </div>
   )
