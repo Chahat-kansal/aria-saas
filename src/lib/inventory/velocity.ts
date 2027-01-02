@@ -59,7 +59,9 @@ const median = (xs: number[]): number => {
 /** Compute honest velocity + ABC for every product with sales, over the real data window. */
 export async function computeVelocity(supabase: SupabaseClient, businessId: string): Promise<VelocityResult> {
   // Aggregate server-side (avoids the PostgREST row cap that truncates a large JS fetch).
-  const { data: aggData, error: aggErr } = await supabase.rpc('velocity_aggregate', { p_business: businessId })
+  // The last 90 days of trading when database draft 35 is in; every sale there ever was until then.
+  const recent = await supabase.rpc('velocity_aggregate_recent', { p_business: businessId, p_days: 90 })
+  const { data: aggData, error: aggErr } = recent.error || !recent.data ? await supabase.rpc('velocity_aggregate', { p_business: businessId }) : recent
   if (aggErr) throw new Error('sales could not be added up: ' + aggErr.message) // an empty answer would say nothing has ever sold
   const aggRows = (aggData ?? []) as AggRow[]
 
@@ -186,9 +188,10 @@ export async function velocitySummary(supabase: SupabaseClient, businessId: stri
   const empty: VelocitySummary = { scored_at: null, top_movers: [], dead_stock: [], counts: { A: 0, B: 0, C: 0, dead: 0 }, uncosted: 0 }
   const scoredAt = await latestDailyScoredAt(supabase, businessId)
   if (!scoredAt) return empty
-  const { data: scores } = await allRows(supabase.from('product_performance_scores')
+  const { data: scores, error: scoresErr } = await allRows(supabase.from('product_performance_scores')
     .select('product_id, period_hours, units_sold_this_period, units_sold_baseline_same_period, margin_pct, abc_tier')
     .eq('business_id', businessId).eq('scored_at', scoredAt).order('id'))
+  if (scoresErr) throw new Error('sales speed could not be read: ' + scoresErr.message) // not "nothing sells"
   if (!scores?.length) return empty
   const ids = scores.map(s => s.product_id as string)
   const { data: prods, error: prodsErr } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', some).order('id'))

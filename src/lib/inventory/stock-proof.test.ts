@@ -29,6 +29,7 @@ function from(table: string) {
 }
 const sb = { from, rpc: async (fn: string, a: Row) => {
   if (db.fail === fn) return { data: null, error: { message: 'boom' } }
+  if (fn === 'velocity_aggregate_recent') return { data: null, error: { message: 'not in this database yet (draft 35)' } }
   if (fn === 'velocity_aggregate') return { data: db.agg, error: null }
   const row = db.t[a.p_table].find(r => r.id === a.p_id)!; row[a.p_column] = Math.max(0, row[a.p_column] + (fn === 'decrement_numeric' ? -1 : 1) * a.p_amount); return { data: row[a.p_column], error: null }
 } } as any
@@ -138,5 +139,16 @@ describe('waste', () => {
   })
   it('waste that cannot be read is not $0 of waste', async () => {
     db.fail = 'pos_waste_log'; await expect(wasteGroundTruth(sb, B)).rejects.toThrow(); await expect(wasteTodaySummary(sb, B, null)).rejects.toThrow()
+  })
+})
+
+describe('sales speed over the last 90 days (database draft 35)', () => {
+  it('uses the newer function when the database has it, and the old one when it does not', async () => {
+    const row = (units: number) => ({ product_id: 'coffee', product_name: 'Coffee', units, this_half: units, base_half: 0, revenue: units * 5, win_start: '2026-12-01T00:00:00Z', win_end: '2026-12-10T00:00:00Z' })
+    db.t.pos_products = [{ id: 'coffee', name: 'Coffee', price: 5 }]; db.agg = [row(100)]
+    expect((await computeVelocity(sb, B)).rows[0].units_window).toBe(100)
+    db.agg = []; const rpc = sb.rpc.bind(sb)
+    const withDraft = { from: sb.from.bind(sb), rpc: (fn: string, a: never) => (fn === 'velocity_aggregate_recent' ? Promise.resolve({ data: [row(0)], error: null }) : rpc(fn, a)) }
+    expect((await computeVelocity(withDraft as never, B)).rows[0].abc_tier).toBe('dead') // it stopped selling, and now that shows
   })
 })

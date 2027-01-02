@@ -1,14 +1,12 @@
 export const dynamic = 'force-dynamic'
 import { allRows } from '@/lib/pos/read-all'
-import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
-import { supabaseAdmin } from '@/lib/supabase-admin'
 import { verifyManagerToken } from '@/lib/pos/manager-token'
 import { writeAuditLog, tillStaffId } from '@/lib/pos/check-permission'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
-import { recordSaleMovements, REFUND_MOVEMENT_TYPE, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
+import { resolveOutletId } from '@/lib/inventory/outlet-stock'
+import { moveStockForSale, REFUND_MOVEMENT_TYPE } from '@/lib/inventory/record-sale-movement'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -81,17 +79,10 @@ async function _POST(req: Request, { params }: Params) {
     if (refundItemsErr) console.error('[pos/sales/refund] refund items insert failed:', refundItemsErr.message) // BUGFIX-POS-4 FIX 5
     // Restore stock for refunded items — CANONICAL items_on_hand (+ stock_quantity cache). (INV-DECREMENT-FIX phase 2)
     const refundOutletId = await resolveOutletId(supabase, bid, (original as { outlet_id?: string | null }).outlet_id ?? null)
-    const refundMovementLines: SaleMovementLine[] = []
-    for (const it of refundItems) {
-      // SECURITY-P5 Tier 2 — supabaseAdmin (not the caller's session role) keeps this RPC callable
-      // after EXECUTE is revoked from anon/authenticated at the DB level.
-      noted(await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_products', p_id: it.product_id, p_column: 'stock_quantity', p_amount: Math.abs(it.quantity) }), 'increment_numeric rpc') // cache
-      const itemsOnHand = await adjustOutletStock(supabase, { businessId: bid, outletId: refundOutletId, productId: it.product_id, delta: Math.abs(Number(it.quantity)) }) // canonical
-      refundMovementLines.push({ itemId: it.product_id, quantitySold: Math.abs(Number(it.quantity)), newStock: itemsOnHand })
-    }
-    await recordSaleMovements(supabase, {
+    // P2 — only items that are counted come back (a coffee has no stock figure), one movement per product.
+    await moveStockForSale(supabase, {
       businessId: bid, saleId: refundSale.id, saleNumber: (refundSale as { sale_number?: string | null }).sale_number ?? null,
-      lines: refundMovementLines, movementType: REFUND_MOVEMENT_TYPE, outletId: refundOutletId, writtenBy: 'pos/sales/[id]/refund',
+      items: refundItems, movementType: REFUND_MOVEMENT_TYPE, outletId: refundOutletId, writtenBy: 'pos/sales/[id]/refund',
     })
   }
 

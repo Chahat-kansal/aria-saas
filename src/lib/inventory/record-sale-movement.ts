@@ -1,4 +1,8 @@
 import { allRowsFor } from '@/lib/pos/read-all'
+import { noted } from '@/lib/db/saved'
+import { supabaseAdmin } from '@/lib/supabase-admin'
+import { isStockTracked } from '@/lib/products/availability'
+import { adjustOutletStock } from '@/lib/inventory/outlet-stock'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // INV-DECREMENT-FIX phase 1 — the single place every sale-completion path logs a stock movement, so
@@ -48,13 +52,55 @@ interface RecordParams {
   writtenBy?: string
 }
 
+/**
+ * P2 — one row per product. The unique indexes are on (sale_id, item_id), so a bill with the same product on two lines (two lattes, one
+ * with oat milk) had its WHOLE set refused, and the refusal was read as "already logged": the sale left no movement at all. The balance
+ * kept is the last one reached: the lowest after a sale, the highest after something came back.
+ */
+function onePerItem(lines: SaleMovementLine[], sign: number): SaleMovementLine[] {
+  const by = new Map<string, SaleMovementLine>()
+  for (const l of lines) {
+    const was = by.get(l.itemId)
+    if (!was) { by.set(l.itemId, { ...l, quantitySold: Number(l.quantitySold) }); continue }
+    was.quantitySold += Number(l.quantitySold)
+    if (l.newStock != null) was.newStock = was.newStock == null ? l.newStock : sign < 0 ? Math.min(was.newStock, l.newStock) : Math.max(was.newStock, l.newStock)
+  }
+  return [...by.values()]
+}
+
+/**
+ * P2 — the stock step for the routes that do not go through createSale or voidSale (an online order accepted or picked up, a refund typed in
+ * by hand). They had their own copies: items that are not counted were given a stock figure, and an accepted order never took the
+ * figure the till reads (pos_products.stock_quantity) down.
+ */
+export async function moveStockForSale(supabase: SupabaseClient, p: {
+  businessId: string; saleId: string | null; saleNumber?: string | number | null; outletId: string | null
+  items: Array<{ product_id?: string | null; quantity?: number | null }>; movementType: string; writtenBy: string
+}): Promise<void> {
+  const items = p.items.filter(i => i.product_id && Math.abs(Number(i.quantity)) > 0) as Array<{ product_id: string; quantity: number }>
+  if (!items.length) return
+  const { data, error } = await allRowsFor([...new Set(items.map(i => i.product_id))], some => supabase.from('pos_products').select('id, track_stock, track_inventory').eq('business_id', p.businessId).in('id', some).order('id'))
+  if (error) console.error('[moveStockForSale] products not read, so every item is treated as counted:', error.message)
+  const counted = error ? null : new Set((data ?? []).filter(isStockTracked).map(x => x.id as string))
+  const out = p.movementType === SALE_MOVEMENT_TYPE, lines: SaleMovementLine[] = []
+  for (const i of items) {
+    if (counted && !counted.has(i.product_id)) continue
+    const qty = Math.abs(Number(i.quantity))
+    noted(out
+      ? await supabaseAdmin.rpc('decrement_stock_quantity', { p_product_id: i.product_id, p_amount: qty })
+      : await supabaseAdmin.rpc('increment_numeric', { p_table: 'pos_products', p_id: i.product_id, p_column: 'stock_quantity', p_amount: qty }), 'stock the till reads')
+    lines.push({ itemId: i.product_id, quantitySold: qty, newStock: await adjustOutletStock(supabase, { businessId: p.businessId, outletId: p.outletId, productId: i.product_id, delta: out ? -qty : qty }) })
+  }
+  await recordSaleMovements(supabase, { businessId: p.businessId, saleId: p.saleId, saleNumber: p.saleNumber, lines, movementType: p.movementType, outletId: p.outletId, writtenBy: p.writtenBy })
+}
+
 /** Write one stock_movements row per moved line (movement_type defaults to 'sale'). Idempotent per
  * (sale_id, movement_type); never throws. */
 export async function recordSaleMovements(supabase: SupabaseClient, params: RecordParams): Promise<void> {
   const { businessId, saleId, saleNumber, lines, outletId, writtenBy } = params
   const movementType = params.movementType ?? SALE_MOVEMENT_TYPE
   const sign = movementType === SALE_MOVEMENT_TYPE ? -1 : 1
-  const valid = lines.filter(l => l.itemId && Number(l.quantitySold) > 0)
+  const valid = onePerItem(lines.filter(l => l.itemId && Number(l.quantitySold) > 0), sign)
   if (!valid.length) return
 
   try {
