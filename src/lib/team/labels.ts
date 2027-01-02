@@ -135,3 +135,12 @@ export function labelApplies(label: Pick<Label, 'expires_at'>, at: Date = new Da
   if (!label.expires_at) return true
   return new Date(label.expires_at).getTime() > at.getTime()
 }
+
+/** M148 — stop a label now. It is ended, not deleted: what was true until today stays on record. False = it was not there, or already over. */
+export async function endLabel(p: { business_id: string; id: string; subject_type: string; subject_id: string }, at: Date = new Date()): Promise<boolean> {
+  const { data, error } = await supabaseAdmin.from('pos_tags').update({ expires_at: at.toISOString() })
+    .eq('id', p.id).eq('business_id', p.business_id).eq('subject_type', p.subject_type).eq('subject_id', p.subject_id)
+    .or('expires_at.is.null,expires_at.gt.' + at.toISOString()).select('id')
+  if (error) throw new Error('label not ended: ' + error.message)
+  return (data ?? []).length > 0
+}
