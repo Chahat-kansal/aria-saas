@@ -28,3 +28,52 @@
 **Tested:** `scripts/phone-pass/mirror-flow.mjs` (two browsers; an item rung up showed in about 1 s). Real Supabase Realtime carried 12 of 12 made-up messages, four of them full size.
 **Not mirrored:** pictures drawn on a canvas (the Shop's 3D view). **Not tested:** a real shop and phone, a weak connection, a whole day of watching.
 **Before others use it:** some states ask for written notice to staff (NSW and ACT: 14 days). Check the rule for each shop's state.
+
+## CANOPY-WAYS-1 (1 Jan 2027) — fit to run a shop on
+**Why:** looked at as an owner would: side by side the Till folded into a phone layout with no products; three screens gave three counts of what needs the owner; the desktop was empty; windows piled up; dock icons had no names; Aria stood on window buttons; "Orders" opened purchase orders.
+**Built:** an app can say how narrow it still works (`min`, the Till 800) and every move of a window keeps to it, or gives it the whole desktop. Ways of working (`lib/canopy/ways.ts`): Selling, Ordering, Roster, Closing, and the owner's own ("Keep this layout", kept per computer); other windows wait in the dock, nothing is closed. The bare desktop (`Home.tsx`): sales against a usual day up to now (from 2 such days), people, bookings, the top three things with their fix, and the ways. One count (`lib/aria-live/needs.ts`) for badge, desktop, Today and Aria's list; the finds list now also holds the empty shift, what goes out of date and the decisions. Names under dock icons. Aria's corner is beside the dock; on a page she points, then steps back; in Canopy only what belongs to the page or cannot wait (85+) is brought up by itself. Orders opens customer orders; purchase orders are an app of their own.
+**Left as it is:** pages and the Till keep their own colours (founder). A calmer look is to be shown as a picture first.
+
+## CANOPY-AIR-1 (1 Jan 2027) — the founder's final design
+From his two pictures: "the new canopy design final, not changing any feature or functionality, just design". Two looks, Lilac (the start) and Mint: light glass, side menu, greeting, ask bar, drawn icons, round windows, Aria's mark (`air.tsx`, `themes.ts` `air`, the last part of `canopy.css`). Forest and Ribbons stay as they were. Every computer starts on Lilac once (`Look.v`).
+**Not copied from the pictures, because Canopy does not do them:** weather, music, focus timer, CPU and memory. The shop's own sales, people, bookings, kitchen and stock stand in those places.
+**Done 2 Jan 2027 (CANOPY-AIR-2, below):** light pages inside windows, in the light looks only.
+
+## CANOPY-AIR-2 (2 Jan 2027): light pages, and room to work
+
+Founder: "yes for the light pages", then with two pictures of his laptop: the screen is too small, it cuts half, the border is too thick, everything must fit in one screen with nothing to scroll.
+
+- `src/lib/ui/page-theme.ts`: one reader for light or dark. In Lilac and Mint a page starts light and a choice made there is kept for Canopy alone (`canopy.pos_theme`, `canopy.aria-theme`). Outside Canopy, and in Forest and Ribbons, nothing changes.
+- `src/lib/canopy/relight.ts`: 391 files have colours written straight into them. Inside a light window this reads what is on screen and marks it with light colours. It never runs on the Till or a customer screen; the Till gets a few plain CSS rules.
+- His browser gives Canopy about 1280 x 585. Measured there: the page went from about 1262 x 367 to 1280 x 501, and is drawn at 86% so more fits. Home, All apps and Today no longer scroll. Below 720 px of height a page opens filled and the dock waits under the edge.
+- The black window in his picture was Settings still loading: the preview server took about 7 seconds to wake (logs 14:33:10 to 14:33:17 UTC). A window now says "Opening Settings" on a light ground until there is something to read.
+- Long pages (Settings, Stock) still scroll inside their own window. Charts drawn on a canvas keep their own colours.
+- Not checked: real shop data signed in, a real phone.
+
+## CANOPY-AIR-3 (2 Jan 2027): a phone
+
+Founder opened the preview on his phone: cards lay over each other. Cause: `.air-home > div { min-height:0 }`, written for the laptop, was not limited to wide screens, so the single column squashed. Fixed for 900 px and under. The dock now shows all nine buttons across one phone with no scrollbars, its count is whole, and the ways of working are one row that slides. New step in `canopy-flow.mjs` checks four sizes for cards lying over each other; it fails on the old CSS (5 clashes at 412 x 806).
+# CANOPY-MIRROR-2 — 2 Jan 2027 (founder tried it)
+**He found:** his taps worked only on the phone's copy, which then kept loading; the Shop's 3D view and other drawn pictures were missing.
+**Now:** the copy is under glass and never reacts by itself. "Use this computer" makes a tap, typing or scrolling happen on the shop's computer (`mirror-act.ts`): it names the thing tapped and the words on it, and the shop refuses if those words changed, if the message is a repeat, or if it is a secret box. Look → "Let the owner use it from there too" turns that off; the shop's bar says "Owner is using this computer". Canvases, picked photos and videos are photographed when they change (`mirror-pics.ts`).
+**Also fixed:** the picture ran on the shop's clock, so one slow moment made everything after it late: an item now shows in about 0.2 s in the test, not 1 s. A PIN pad hides only itself, not the whole screen.
+**Tested:** `mirror-flow.mjs`: 18 apps compared word for word, 3D view, tapping, typing, scrolling, refusals.
+**Can't be done from afar:** typing PINs, unlocking, dragging windows, turning the 3D view, and answering a browser's own yes/no box.
+
+## CANOPY-AIR-4 (2 Jan 2027): the approved polish
+
+Founder's eight points, from the design he approved (artifact GB6HyEZmvQuVRu1CkmBeme). Lilac and Mint only; Forest and Ribbons keep their own home, bar and icons.
+
+- **One switch** (`Ways.tsx`, `fitWays`): Selling, Ordering, Roster and Closing are in the top bar and nowhere else. His own stand beside them; what does not fit waits under the last button, with keep and forget. Below about 1,000 px all of them go under one button.
+- **Sales** (`Sales.tsx`, `bars.ts`): Day, Week, Items, the same seven bars. Day is the shop's hours in at most seven equal parts, so it adds up to the total. `week` comes from the days already read; `GET /api/canopy/shift?items=1` reads the items of the day's completed sales, only while Items is on screen. No table or column was added.
+- **Needs** (`byArea`): one line for each part of the shop with how many more there are. "Go through them" opens the list "See all" opened.
+- **In the shop now:** people, bookings, kitchen and stock in one card, same lines, same apps. The week stays. The big clock left the card; the time is in the bar.
+- **Aria** rests on the search bar (`perch`) while the home screen is bare, hops back to her corner when a window opens, and scrolls away with the bar on a phone.
+- **Icons:** `owner-phone/icons.tsx` is the phone's own file, byte for byte, so the two can't drift; colours are the phone's pearl set. Eight shapes the phone has none for are drawn in `air.tsx`.
+- **Dock** grows under a mouse, never with a finger, and not with reduced motion, "Less" or the dock on the left.
+- Joined `preview-canopy` (CANOPY-MIRROR-2) and `main`. The Till and the feature pages were not touched in this change.
+- **Checked:** canopy-flow, mirror-flow (18 apps word for word), aria-finds-flow, aria-live-flow and till-flow all pass. Two test fixes: aria-finds clears the pretend roster (after 10:10 someone is late, which rightly comes first); mirror-flow waits up to 15 s for the picture to catch up. mirror-flow needs `ARIA_MASTER_ENCRYPTION_KEY` (any 64 hex) on the test server and `--width 1440`.
+- **Not checked:** a real phone, or signed in with the shop's real figures.
+- **CANOPY-AIR-5, she goes to the row again:** the founder said she no longer went in and offered help inside apps. The card and ring showed, but she gave up for good when the ring was not drawn 60 ms after the row was found (2 of 6 openings of Team worked; now 6 of 6). She looks again until it is there and in view. Her drop-in start, commented out by mistake in AIR-4, is back. On a page a find isn't about, only the whole name is ringed. aria-finds 9b now checks where she stands, not only the ring.
+- **CANOPY-AIR-6, her character from Settings:** Settings opens in a window of its own, and the pick was only announced inside that window, so the desktop kept the old character until a reload (the Look app was fine). `dress.ts` and `desk.ts` now also listen to the browser's own storage message, so every open window and tab changes at once; the same for "Aria on my screen". canopy-flow has a step for it.
+- **Goes live 3 Jan 2027** at the founder's word ("Make it live"), with the Aria phone (ARIA-PHONE-1 to 6 and GLOSS). `phone-os-7` and the newer `preview-canopy` are not in it. Tests corrected on the way: till-flow does its plain sums on a Saturday clock when run on a real Sunday (the flow itself turns the Sunday surcharge on); mirror-flow allows the one short "here, and open" the shop says when it joins, and still fails on anything of the screen.

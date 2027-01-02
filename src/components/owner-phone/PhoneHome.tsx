@@ -1,5 +1,6 @@
 'use client'
 import './phone.css'
+import './gloss.css'
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import localFont from 'next/font/local'
@@ -159,7 +160,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null }:
     document.addEventListener('visibilitychange', back)
     return () => { window.clearInterval(t); window.clearTimeout(w2); document.removeEventListener('visibilitychange', back) }
   }, [K, business.slug, lockNow])
-  const design = saved.design, lockPaper = design === 'canopy' ? PAPERS[paper] : design === 'aqua' ? 'aqua-lock' : design, homePaper = design === 'canopy' ? null : design === 'aqua' ? 'aqua' : 'pearl-soft'
+  const design = saved.design, lockPaper = design === 'canopy' ? PAPERS[paper] : design === 'aqua' ? 'aqua-lock' : design, homePaper = design === 'canopy' ? null : design === 'aqua' ? 'aqua-silk' : 'pearl-silk'
   // dark writing in the phone's own top bar on a light wallpaper, light writing on a dark one
   useEffect(() => { if (isNative()) void native('bars', (topLight ?? (design !== 'canopy' && !dark)) ? 'dark' : 'light') }, [design, dark, topLight])
   const [weather, setWeather] = useState<Weather | null>(null)

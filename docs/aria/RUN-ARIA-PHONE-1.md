@@ -140,11 +140,21 @@ Not done: a physical phone, a real login, a real push. Whether alert keys are se
 
 Gates: every file type-checked (in three parts, `scripts/tsc-in-parts.mjs`: one go needs more than this machine’s 6 GB), vitest green, lint 0 errors, touch test 177/177 at 390x800 and 360x640, `BUILD_EXIT=0` (type check, lint and compile one after another).
 
+## ARIA-PHONE-GLOSS, 2 Jan 2027: lit glass
+Chahat: "I don't feel the phone os looks polished or looks same as the reference photos… more glossy and polished and beautiful."
+- Lilac and Green, light and dark. `gloss.css` (loaded after `phone.css`) and the gloss layers in `icons.tsx`. Canopy look untouched. No feature, text, order or data changed.
+- Icons: light dome, bright rim, light at the foot and the tile's own colour under it. The hard lower band and the dark slab edge are gone from these two designs.
+- Cards, ask bar, dock, weather button and lock-screen notices are bright glass. The takings card is the brightest pane, figures in ink, instead of a solid block of colour.
+- Home paper: `pearl-silk-*` and `aqua-silk-*`, made from the lock screen's flower and ribbon by `scripts/aria-phone/home-silk.py`. The old soft papers stay in the repo.
+- Nothing blurs what is behind it, so nothing here costs a frame. Not measured on a real phone.
+- Checked: tsc, 10,597 tests, production build, aria-phone-flow (151 checks) on that build.
+
 ## Going live (3 Jan 2027)
 
 Chahat said yes. Joined with main (batch nine, SHOP-WALL, ROLE-WALL, BEAT-THEM, OWNER-ONLY). Clock off uses main's own "always" weight for what is never held.
 - **Found while joining:** main's approve route now refuses a yes to something that changed since it was shown, but only for a page that says what it showed. The home screen's one-tap Yes did not. It now sends `shown`, and a 409 opens the full card, where the old and the new stand side by side.
-- Checks on the joined version: every file type-checked (5,658), vitest 11,225 green, rail clean, touch test 177/177. OWNER-ONLY (18 files, none shared with the phone) came in after the touch test, so that test was not run again for it.
+- Checks on the joined version: every file type-checked (5,658), vitest 11,225 green, rail clean, touch test 177/177. The touch test was run again after ARIA-PHONE-GLOSS and BEAT-THEM-3 were joined: 177/177.
 - `check:walls` lists 114 routes, all "as manager" (a working manager in their own shop), none as anyone else. `main` without the phone gives the same 114, so the phone adds none. No `owner/space` or `owner/rest` route is among them.
 - Not checked: a physical phone, a real login, a real push, `check:live`.
-- To go back: the production deployment of `4c23a474`.
+- The phone up to ARIA-PHONE-6, with the lit-glass finish, went live first, from the Canopy session (`006e0b05`). This push adds ARIA-PHONE-7 and the one-tap fix.
+- To go back: the production deployment of `006e0b05`.
