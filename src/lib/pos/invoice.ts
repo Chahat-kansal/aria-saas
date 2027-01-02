@@ -7,7 +7,7 @@
  * are taxable when not all are, and from $1,000 the buyer's name or ABN (ATO, "What your invoice needs to
  * include", read for docs/aria/POS-GAP-2026-12-23.md).
  */
-export interface Seller { name: string; abn: string | null; gst_registered: boolean | null; address?: string | null; phone?: string | null; /** MS-BRAND — as stored; lib/brand/brand.ts gives the printer's copy and the full address. */ logo?: string | null }
+export interface Seller { name: string; abn: string | null; gst_registered: boolean | null; address?: string | null; phone?: string | null; /** MS-BRAND — as stored; lib/brand/brand.ts gives the printer's copy and the full address. */ logo?: string | null; /** M80-2 — false only when the shop's plan lets it hide "Powered by Aria" and the owner has. */ powered_by?: boolean }
 export interface InvoiceLine { name: string; qty: number; unit: number; total: number; /** false = no GST in it */ taxable: boolean; notes?: string[] }
 export interface Invoice {
   title: 'Tax invoice' | 'Receipt' | 'Refund'

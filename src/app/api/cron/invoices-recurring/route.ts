@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { showsMark } from '@/lib/brand/powered-by'
 import { noted } from '@/lib/db/saved'
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
@@ -39,6 +40,7 @@ function buildRecurringInvoiceHtml(
   lines: Record<string, unknown>[],
   invoiceNumber: string,
   publicUrl: string,
+  /** M80-2 */ ourMark = true,
 ): string {
   const dueDate = inv.due_date ? new Date(inv.due_date as string).toLocaleDateString('en-AU') : ''
   const total = (Number(inv.total) || 0).toFixed(2)
@@ -69,7 +71,7 @@ ${biz.abn ? `<p style="font-size:13px;color:#555;">ABN: ${biz.abn}</p>` : ''}
 <span>Total (AUD)</span><span>$${total}</span></div></div>
 ${inv.notes ? `<p style="font-size:13px;color:#555;margin-top:16px;"><strong>Notes:</strong> ${inv.notes}</p>` : ''}
 <p style="margin-top:24px;"><a href="${publicUrl}" style="padding:10px 20px;background:#2D5240;color:#fff;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">View & Pay Invoice</a></p>
-<p style="margin-top:24px;font-size:11px;color:#999;">Tax invoice for GST purposes. ABN: ${biz.abn ?? 'N/A'} — Powered by Aria OS</p>
+<p style="margin-top:24px;font-size:11px;color:#999;">Tax invoice for GST purposes. ABN: ${biz.abn ?? 'N/A'}${ourMark ? ' — Powered by Aria OS' : ''}</p>
 </body></html>`
 }
 
@@ -183,7 +185,7 @@ async function _GET(req: Request) {
         const from = fromDomain
           ? `${biz.name} <invoices@${fromDomain}>`
           : `${biz.name} <onboarding@resend.dev>`
-        const html = buildRecurringInvoiceHtml(biz, { ...baseInv, invoice_number, issue_date: newIssueDateStr, due_date: newDueDateStr }, baseLines ?? [], invoice_number, publicUrl)
+        const html = buildRecurringInvoiceHtml(biz, { ...baseInv, invoice_number, issue_date: newIssueDateStr, due_date: newDueDateStr }, baseLines ?? [], invoice_number, publicUrl, await showsMark(String(baseInv.business_id)))
         await sendInvoiceEmail(resendKey, from, baseInv.bill_to_email as string,
           `Recurring invoice ${invoice_number} from ${biz.name} — $${(Number(baseInv.total) || 0).toFixed(2)} AUD`, html)
       }

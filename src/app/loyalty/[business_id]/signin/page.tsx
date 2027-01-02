@@ -1,4 +1,5 @@
 'use client'
+import PoweredBy from '@/components/brand/PoweredBy'
 import { nextConsent } from '@/lib/loyalty/next-consent'
 import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'next/navigation'
@@ -282,7 +283,7 @@ export default function LoyaltySignInPage() {
         <ShopLogo name={bizName} src={program.logo} size={64} style={{ margin: '0 auto 12px' }} />
         <h1 style={{ fontSize: 26, fontWeight: 800, textAlign: 'center', margin: '0 0 18px', fontFamily: "var(--font-display, 'Cormorant'), Georgia, serif", fontStyle: 'italic' }}>{program.name || 'Rewards'}</h1>
         {children}
-        <div style={{ textAlign: 'center', marginTop: 18, fontSize: 12, color: INK_SOFT }}>Powered by Aria</div>
+        <div style={{ textAlign: 'center', marginTop: 18, fontSize: 12, color: INK_SOFT }}><PoweredBy of={bid} /></div>
       </div>
     </div>
   )

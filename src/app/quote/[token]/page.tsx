@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import PoweredBy from '@/components/brand/PoweredBy'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { privateLinkMetadata } from '@/lib/public/metadata'
 import { ShopLogo } from '@/components/brand/ShopLogo'
@@ -182,7 +183,7 @@ export default async function QuotePage({ params }: { params: { token: string } 
 
         <SaveCopy />
         {biz?.phone && <p className="no-print" style={{ textAlign: 'center', fontSize: 14, color: '#1a2e22', margin: '14px 0 0' }}>A question first? <a href={'tel:' + biz.phone.replace(/[^\d+]/g, '')} style={{ color: '#2D5240', fontWeight: 700, display: 'inline-block', padding: '10px 2px' }}>Call {biz.name}</a></p>}
-        <p style={{ textAlign: 'center', fontSize: 11, color: '#56645c', marginTop: 24 }}>Powered by Aria · ariaos.site</p>
+        <p style={{ textAlign: 'center', fontSize: 11, color: '#56645c', marginTop: 24 }}><PoweredBy of={quote.business_id as string} words="Powered by Aria · ariaos.site" /></p>
       </div>
     </div>
   )

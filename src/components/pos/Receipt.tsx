@@ -196,6 +196,7 @@ function TemplateReceipt({ template, sale, businessName, settings, onClose, wate
     switch (el.type) {
       case 'text':
       case 'dynamic_text':
+        if (settings?.seller?.powered_by === false && /^\s*powered by aria\s*(os|pos)?\s*$/i.test(el.content || '')) return null;
         return <div key={el.id} style={base}>{resolveContent(el.content || '')}</div>;
 
       case 'divider':
@@ -631,7 +632,7 @@ function SettingsReceipt({ sale, settings, businessName, ariaMessage, onClose, w
               <div style={{ textAlign: 'center', fontSize: 11, color: '#555', fontStyle: 'italic' }}>
                 {ariaMessage ?? settings.receipt_footer ?? 'Thank you for your business!'}
               </div>
-              <div style={{ textAlign: 'center', fontSize: 9, color: '#bbb', marginTop: 6 }}>Powered by Aria</div>
+              {settings.seller?.powered_by !== false && <div style={{ textAlign: 'center', fontSize: 9, color: '#bbb', marginTop: 6 }}>Powered by Aria</div>}
             </div>
           </div>
         </div>

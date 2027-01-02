@@ -11,7 +11,7 @@ export function thermalReceipt(sale: Sale, seller: Seller | null | undefined, bu
   return {
     businessName: shopName(inv.seller.name, businessName), logoUrl: receiptLogo(inv.seller.logo) ?? undefined,
     businessAddress: inv.seller.address ?? undefined, businessPhone: inv.seller.phone ?? undefined, businessAbn: inv.abn ?? undefined,
-    title: inv.title, buyer: inv.buyer ?? undefined, taxNote: inv.mixed ? TAXABLE_NOTE : undefined, hideTax: !inv.gstLabel,
+    title: inv.title, buyer: inv.buyer ?? undefined, taxNote: inv.mixed ? TAXABLE_NOTE : undefined, hideTax: !inv.gstLabel, poweredBy: inv.seller.powered_by,
     receiptNumber: number ?? `not numbered yet (${String(sale.id ?? '').slice(-6) || '000'})`,
     date: sale.created_at ? new Date(sale.created_at).toLocaleString('en-AU') : new Date().toLocaleString('en-AU'),
     cashier: sale.served_by ?? undefined,

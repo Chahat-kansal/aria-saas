@@ -1,4 +1,5 @@
 'use client'
+import PoweredBy from '@/components/brand/PoweredBy'
 import { ShopLogo } from '@/components/brand/ShopLogo'
 import { isSoldOut } from '@/lib/products/availability'
 import { useState, useEffect, useRef } from 'react'
@@ -790,7 +791,7 @@ export default function MenuClient({
       </div>
 
       {/* FOOTER */}
-      <div style={{ textAlign: 'center', fontSize: 11, color: MUTED, padding: '8px 0 4px', letterSpacing: '0.04em' }}>Powered by Aria</div>
+      <div style={{ textAlign: 'center', fontSize: 11, color: MUTED, padding: '8px 0 4px', letterSpacing: '0.04em' }}><PoweredBy of={businessId} /></div>
       <div style={{ textAlign: 'center', fontSize: 12, color: MUTED, padding: '0 24px 24px', lineHeight: 1.4, fontFamily: SANS }}>
         {products.some(p => p.is_gluten_free || p.is_vegan || p.is_vegetarian) ? 'Dietary info set by the venue — check with staff for severe allergies.' : words.food ? 'Please ask staff about allergies before you order.' : null}
       </div>

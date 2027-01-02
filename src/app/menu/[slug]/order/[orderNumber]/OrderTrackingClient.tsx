@@ -1,4 +1,5 @@
 'use client'
+import PoweredBy from '@/components/brand/PoweredBy'
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { ShopLogo } from '@/components/brand/ShopLogo'
@@ -521,7 +522,7 @@ export default function OrderTrackingClient({
 
       {/* Powered by */}
       <div style={{ textAlign: 'center', fontSize: 11, color: MUTED, marginTop: 32, letterSpacing: '0.05em' }}>
-        Powered by Aria
+        <PoweredBy of={slug} />
       </div>
     </div>
   )
