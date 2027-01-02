@@ -9,7 +9,7 @@ import { FRESH_DAYS, tableAnswer, type StockProof, type TableAnswer } from './an
 
 /** Last counted and last sold for a few items. null for all of them when it cannot be read: the answer is then "ask the shop". */
 export async function stockProof(businessId: string, ids: string[], now = new Date()): Promise<Map<string, StockProof | null>> {
-  const some = [...new Set(ids)].slice(0, 8), since = new Date(now.getTime() - FRESH_DAYS * 864e5).toISOString()
+  const some = [...new Set(ids)].slice(0, 12), since = new Date(now.getTime() - FRESH_DAYS * 864e5).toISOString()
   if (!some.length) return new Map()
   const [counts, ...sold] = await Promise.all([
     allRows(supabaseAdmin.from('pos_outlet_inventory').select('id, product_id, last_counted_at').eq('business_id', businessId).in('product_id', some).order('id')),
