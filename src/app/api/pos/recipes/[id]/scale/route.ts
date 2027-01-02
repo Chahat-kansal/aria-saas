@@ -19,7 +19,8 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const { data: recipe } = await supabase.from('recipes').select('id, business_id, serves, yield_qty, yield_unit').eq('id', params.id).maybeSingle()
+  const { data: recipe, error: recipeErr } = await supabase.from('recipes').select('id, business_id, serves, yield_qty, yield_unit').eq('id', params.id).maybeSingle()
+  if (recipeErr) return NextResponse.json({ error: 'The recipe could not be read. Please try again.' }, { status: 500 })
   if (!recipe) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { data: biz } = await supabase.from('businesses').select('id').eq('id', recipe.business_id).eq('user_id', user.id).maybeSingle()
@@ -33,11 +34,12 @@ async function _POST(req: Request, { params }: { params: { id: string } }) {
   const originalYield = portionsOf(recipe) // a recipe that serves 4 was scaled as if it served 1
   const factor = servings / originalYield
 
-  const { data: ingredients } = await supabaseAdmin
+  const { data: ingredients, error: ingErr } = await supabaseAdmin
     .from('recipe_ingredients')
     .select('id, ingredient_name, quantity, unit, cost_per_unit, cost_cents, wastage_pct')
     .eq('recipe_id', params.id)
 
+  if (ingErr) return NextResponse.json({ error: 'The ingredients could not be read. Please try again.' }, { status: 500 })
   if (!ingredients || ingredients.length === 0) {
     return NextResponse.json({ error: 'No ingredients to scale' }, { status: 400 })
   }
