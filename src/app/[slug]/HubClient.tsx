@@ -10,6 +10,8 @@ import '@/components/cx/cx.css'
 import { WeekChallenges } from '@/components/cx/ShopExtras'
 import type { WeekChallenge } from '@/lib/cx/extras'
 import { CxTabBar } from './CxTabBar'
+import { HomeHours, HomePhotos, HomeReviews, HomeTop } from './HomeFacts'
+import type { HomeFacts } from '@/lib/public/home-facts'
 import { useVenue } from '@/components/public/venue'
 import { ItemLetter } from '@/components/public/ItemPicture'
 
@@ -43,6 +45,7 @@ export interface HubBusiness {
   latestPost: { title: string; excerpt: string; imageUrl: string | null } | null
   season?: { name: string; slides: SeasonSlide[] } | null
   gifts?: boolean
+  facts?: HomeFacts
 }
 
 interface UsualProduct {
@@ -451,6 +454,8 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
         {/* Spacer: clears the straddling pill (~19px above seam + breathing room) */}
         <div style={{ height: 52 }} />
 
+        {b.facts && <HomeTop facts={b.facts} slug={b.slug} bookingSlug={b.features.includes('booking') ? b.bookingSlug : null} onTrack={t => void track(b.id, t)} />}
+
         {/* Your usual strip */}
         {phase === 'ready' && cx?.usual_product && (
           <UsualStrip usual={cx.usual_product} slug={b.slug} />
@@ -468,6 +473,8 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
         {/* What's new */}
         <WhatsNewCard post={b.latestPost} slug={b.slug} />
 
+        {b.facts && <HomePhotos photos={b.facts.photos} name={b.name} />}
+
         {/* Bio */}
         {b.bio && (
           <div style={{ padding: '0 18px', marginBottom: 20 }}>
@@ -476,6 +483,9 @@ export function HubClient({ business: b, initialCustomer }: { business: HubBusin
             </p>
           </div>
         )}
+
+        {b.facts && <HomeReviews facts={b.facts} url={b.reviewUrl} />}
+        {b.facts && <HomeHours facts={b.facts} />}
 
         {/* Hub feature links (preserved) */}
         <div style={{ padding: '0 18px' }}>

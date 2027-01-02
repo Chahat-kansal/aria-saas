@@ -40,6 +40,7 @@ export const JOB_SAFETY: Record<string, JobSafety> = {
   'loyalty-winback': once('gives points and sends a message'),
   'reputation-requests': once('texts customers asking for a review'),
   'labour-optimisation': once('texts staff'),
+  'till-drafts': once('adds a post draft; the next morning is the retry'),
   'waste-noon-check': once('the waste agent can text and can create a promotion'),
   'waste-prep-guide': once('the waste agent can text, and adds a prediction row each time'),
   'waste-reconcile': once('the waste agent can text and writes the day’s waste'),

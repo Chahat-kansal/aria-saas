@@ -11,6 +11,7 @@ import {
   type PublicCatalogueItem, policyFromConfig, PUBLIC_CHAT_FIGURES_NOTE,
   isDietarySafetyQuestion, renderDietaryAnswer, guardPublicReply, scrubModelReply,
 } from '@/lib/aria/public-chat-guard'
+import { proveStock } from '@/lib/public/answers-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -225,7 +226,7 @@ async function _POST(req: Request) {
         name: r.name, kind: 'menu', priceCents: r.sell_price_cents ?? null, stock: null, allergens: r.allergens ?? null,
       })),
       ...assistantCtx.products.map((p): PublicCatalogueItem => ({
-        name: p.name, kind: 'product', priceCents: p.price_cents ?? null,
+        id: p.id, name: p.name, kind: 'product', priceCents: p.price_cents ?? null,
         soldOut: p.sold_out === true,
         stock: p.track_stock === false ? null : (p.current_stock ?? null),
         allergens: p.allergens ?? null, isGlutenFree: p.is_gluten_free ?? null, isVegan: p.is_vegan ?? null, isVegetarian: p.is_vegetarian ?? null,
@@ -322,6 +323,7 @@ FOLLOWUP: "question 1"|"question 2"|"question 3"`;
 
     // FIX-SAFETY-1 — remove any price / stock / dietary sentence the model wrote (it was never given
     // the figures, so one there is invented or injected) and attach the exact values, rendered by code.
+    await proveStock(businessId, message, catalogue);
     reply = guardPublicReply({ message, modelReply: reply, catalogue, policy, ownerText }).reply;
     // Suggested follow-ups are model text shown to the visitor too: drop any that state a figure.
     suggestedQuestions = suggestedQuestions.filter(q => scrubModelReply(q, ownerText).removed === 0);

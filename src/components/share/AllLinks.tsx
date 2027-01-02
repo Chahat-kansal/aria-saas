@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
+import { OwnDomain } from './OwnDomain'
 import type { VenueLink } from '@/lib/public/all-links'
 
 const C = { card: '#13131a', border: 'rgba(255,255,255,0.10)', text: '#e8ede7', muted: 'rgba(255,255,255,0.65)', green: '#7FB897', amber: '#fbbf24' }
@@ -56,6 +57,7 @@ export function AllLinks() {
           ))}
         </div>
       ))}
+      {links?.some(l => l.key === 'hub') && <OwnDomain page={links.find(l => l.key === 'hub')!.url} />}
     </section>
   )
 }

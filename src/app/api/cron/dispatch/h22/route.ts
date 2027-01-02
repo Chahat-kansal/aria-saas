@@ -10,6 +10,7 @@ import { GET as silentBlankCheck } from '@/app/api/cron/silent-blank-check/route
 import { GET as aiFailoverAlertCheck } from '@/app/api/cron/ai-failover-alert-check/route'
 import { GET as standingJobsScan } from '@/app/api/cron/standing-jobs-scan/route'
 import { GET as proactiveTick } from '@/app/api/cron/proactive-tick/route'
+import { GET as tillDrafts } from '@/app/api/cron/till-drafts/route'
 
 // BUGFIX-CRON-1 — dispatcher for 22:00 UTC. Runs each job in-process (auth forwarded, per-job isolated).
 // MONITOR-1 — 22:00 UTC = ~8am AEST, one of 3 daily silent-blank-check runs
@@ -24,4 +25,6 @@ export const GET = (req: Request) => runDispatcher(req, 'h22', [
   { name: 'standing-jobs-scan', fn: standingJobsScan },
   // PARITY-12 P3 — owner rules/approvals, decision nudges, morning brief, weekly recap (venue clock, opt-in, idempotent).
   { name: 'proactive-tick', fn: proactiveTick },
+  // M204 — one post draft a shop at most, from yesterday's till. Waits for the owner.
+  { name: 'till-drafts', fn: tillDrafts },
 ])

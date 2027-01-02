@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { SitePreviewCard } from '@/components/SitePreviewCard';
 import type { SitePreviewResult } from '@/app/api/site-preview/route';
+import { FromWebsite } from '@/components/onboarding/FromWebsite';
+import type { EditorDay } from '@/lib/trading-hours';
 import { AddressAutocomplete } from '@/components/AddressAutocomplete';
 import Papa from 'papaparse';
 import { getFeatureSetForBusiness } from '@/lib/industry-features';
@@ -85,6 +87,8 @@ type FD = {
   // nothing at all (no default, no guess).
   hr_margin_target: string; hr_never_discount: string; hr_peak_times: string;
   hr_pricing_style: string; hr_non_negotiable: string;
+  /** V16 — all seven days, confirmed by the owner from their own website. Empty = not confirmed. */
+  site_hours: EditorDay[];
 };
 
 const EMPTY: FD = {
@@ -98,7 +102,7 @@ const EMPTY: FD = {
   lat: '', lng: '', place_id: '', formatted_address: '',
   feature_choices: {},
   hr_margin_target: '', hr_never_discount: '', hr_peak_times: '',
-  hr_pricing_style: '', hr_non_negotiable: '',
+  hr_pricing_style: '', hr_non_negotiable: '', site_hours: [],
 };
 
 interface AbnDup { duplicate: boolean; owned_by_me?: boolean; business_id?: string | null; business_name?: string | null }
@@ -483,6 +487,8 @@ function DetailsScreen({ form, set, abnState, abnDup, switchingBiz, onGoToExisti
       <ScreenHeading>Tell us about your business</ScreenHeading>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <FromWebsite form={form} set={set as never} onAddress={() => setManualAddress(true)} />
+
         <div>
           <SectionLabel>Business</SectionLabel>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

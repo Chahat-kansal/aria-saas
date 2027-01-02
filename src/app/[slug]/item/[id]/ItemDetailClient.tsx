@@ -81,11 +81,13 @@ function Switch({ on }: { on: boolean }) {
   )
 }
 
-export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: {
+export function ItemDetailClient({ slug, product, modifierGroups, notes = {}, stock = null }: {
   slug: string
   product: Product
   modifierGroups: ModGroup[]
   notes?: Record<string, string>
+  /** One sentence, or nothing for an item the shop does not count. */
+  stock?: string | null
 }) {
   const { words, name: shop } = useVenue()
   const [qty, setQty] = useState(1)
@@ -330,6 +332,8 @@ export function ItemDetailClient({ slug, product, modifierGroups, notes = {} }: 
             {'$' + unitTotal.toFixed(2)}
           </span>
         </div>
+
+        {stock && <p data-stock style={{ fontFamily: FB, fontSize: 15, color: INK, lineHeight: 1.5, margin: '0 0 12px' }}>{stock}</p>}
 
         {product.description && (
           <p style={{ fontFamily: FB, fontSize: 15, color: INK_MUTED, lineHeight: 1.6, margin: '0 0 20px' }}>
