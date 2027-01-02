@@ -69,7 +69,7 @@ export const INVENTORY_TILES: TileEntry[] = [
   { id: 'expiring', label: 'Expiring', sublabel: 'near expiry', icon: 'clock', route: 'expiring', industries: CAFE, capabilities: ['perishable'], badge: 'expiring' },
   { id: 'fefo', label: 'FEFO', sublabel: 'first-expiry first-out', icon: 'sort-asc', route: 'expiring', industries: CAFE, capabilities: ['perishable'] },
   { id: 'batches', label: 'Batches', sublabel: 'batch tracking', icon: 'layers', route: 'expiring', industries: CAFE, capabilities: ['perishable'] },
-  { id: 'markdown', label: 'Markdown', sublabel: 'clear expiring', icon: 'percent', route: 'expiring', industries: CAFE, capabilities: ['perishable'] },
+  { id: 'markdown', label: 'Markdown', sublabel: 'clear expiring', icon: 'percent', route: 'markdown', industries: CAFE, capabilities: ['perishable'] },
   { id: 'shelf_life', label: 'Shelf life', sublabel: 'use-by monitor', icon: 'calendar', route: 'expiring', industries: FOOD_BIG, capabilities: ['perishable'] },
   { id: 'waste_expiry', label: 'Expiry waste', sublabel: 'expired write-off', icon: 'trash-2', route: 'waste', industries: FOOD_BIG, capabilities: ['perishable'] },
 

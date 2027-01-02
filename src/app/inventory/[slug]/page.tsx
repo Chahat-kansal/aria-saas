@@ -2669,7 +2669,7 @@ export default function InventoryStaffApp() {
                     <div style={{ fontWeight: 800, fontSize: 15 }}>{m.name}</div>
                     <span style={{ fontWeight: 800, fontSize: 11, padding: '3px 9px', borderRadius: 9, border: `1.5px solid ${P.ink}`, background: P.lime }}>{m.discount_pct > 0 ? m.discount_pct + '% off' : 'leave the price'}</span>
                   </div>
-                  <div style={{ fontSize: 12, color: P.muted, fontWeight: 600, marginTop: 3 }}><span style={{ textDecoration: 'line-through' }}>${m.current_price.toFixed(2)}</span> → <b style={{ color: P.ink }}>${m.marked_price.toFixed(2)}</b> · {m.days_left <= 0 ? 'expires today' : `${m.days_left}d left`} · {m.rule_name}</div>
+                  <div style={{ fontSize: 12, color: P.muted, fontWeight: 600, marginTop: 3 }}>{m.discount_pct > 0 && <><span style={{ textDecoration: 'line-through' }}>${m.current_price.toFixed(2)}</span> → </>}<b style={{ color: P.ink }}>${m.marked_price.toFixed(2)}</b> · {m.days_left <= 0 ? 'expires today' : `${m.days_left}d left`} · {m.rule_name}</div>
                   {(m.step?.why ?? m.why) && <div style={{ fontSize: 12.5, color: P.ink, fontWeight: 600, marginTop: 5, lineHeight: 1.45 }}>{m.step?.why ?? m.why}</div>}
                   {(m.step?.do === 'start' || m.step?.do === 'deepen') && <button disabled={freshBusy} onClick={() => void markedDown(m.product_id, m.discount_pct)} style={{ width: '100%', minHeight: 44, marginTop: 11, background: P.lime, color: P.ink, border: `1.5px solid ${P.ink}`, borderRadius: 13, padding: 11, fontFamily: BODY, fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>{freshBusy ? 'Saving…' : m.step.do === 'start' ? `I marked it ${m.discount_pct}% off` : `I took it to ${m.discount_pct}% off`}</button>}
                   <button onClick={() => setTab('tickets')} style={{ width: '100%', marginTop: 11, background: '#fff', color: P.ink, border: `1.5px solid ${P.ink}`, borderRadius: 13, padding: 11, fontFamily: BODY, fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>Apply via price tickets →</button>
@@ -2843,6 +2843,8 @@ export default function InventoryStaffApp() {
       case 'stocktake': resetStocktake(); setTab('stocktake'); break
       case 'order': setTab('order'); break
       case 'fresh': setTab('fresh'); break
+      // It opened the expiring list, and the markdown screen could only be found behind Production.
+      case 'markdown': setFreshTab('markdown'); setTab('fresh'); break
       case 'loss': setTab('loss'); break
       case 'tasks': case 'count': setTab('tasks'); break
       case 'receive': setReceiveData(null); setOpenPo(null); setTab('receive'); break
