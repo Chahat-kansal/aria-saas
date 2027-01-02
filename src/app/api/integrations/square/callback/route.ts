@@ -9,6 +9,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { tokensCanBeLocked, TOKEN_KEY_MISSING } from '@/lib/integrations/token-store'
 import { verifyBusinessAccess } from '@/lib/auth/verify-business-access'
+import { ACCOUNTS_OWNER_ONLY, isShopOwner } from '@/lib/access/membership'
 
 const SQUARE_BASE = process.env.SQUARE_ENVIRONMENT === 'production'
   ? 'https://connect.squareup.com'
@@ -44,6 +45,7 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.redirect(`${appUrl}/dashboard/integrations?error=not_authenticated`)
   const denied = await verifyBusinessAccess(user.id, businessId)
   if (denied) return NextResponse.redirect(`${appUrl}/dashboard/integrations?error=forbidden_business`)
+  if (!(await isShopOwner(user.id, businessId))) return NextResponse.redirect(`${appUrl}${ACCOUNTS_OWNER_ONLY}`)
 
   // With no key nothing may be saved, so nothing is exchanged.
   if (!tokensCanBeLocked()) return NextResponse.redirect(`${appUrl}/dashboard/integrations?error=${TOKEN_KEY_MISSING}`)

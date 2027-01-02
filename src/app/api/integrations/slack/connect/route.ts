@@ -7,6 +7,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { verifyBusinessAccess } from '@/lib/auth/verify-business-access'
 import { issueOAuthState } from '@/lib/integrations/oauth-state'
 import { SLACK_KEY } from '@/lib/integrations/slack'
+import { ACCOUNTS_OWNER_ONLY, isShopOwner } from '@/lib/access/membership'
 
 async function _GET(req: Request) {
   const supabase = createServerSupabaseClient()
@@ -21,6 +22,7 @@ async function _GET(req: Request) {
   // ownership check at all before embedding it in the (also unsigned) OAuth state.
   const denied = await verifyBusinessAccess(user.id, businessId)
   if (denied) return denied
+  if (!(await isShopOwner(user.id, businessId))) return NextResponse.redirect(new URL(ACCOUNTS_OWNER_ONLY, req.url))
 
   const clientId = process.env.SLACK_CLIENT_ID
   if (!clientId) return NextResponse.json({ error: 'Slack not configured' }, { status: 503 })
