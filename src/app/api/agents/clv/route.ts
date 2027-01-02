@@ -10,6 +10,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { CLV_PREDICTION_GROUNDING } from '@/lib/agents/clv-agent';
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
+import { reportsDenied } from '@/lib/access/membership'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ business_id: z.string().optional() }).passthrough()
@@ -30,6 +31,8 @@ async function _GET(req: Request) {
   if (business_id && !(await userCanUseBusiness(user.id, business_id))) {
     return NextResponse.json({ error: 'Business not found' }, { status: 404 });
   }
+  const denied = business_id ? await reportsDenied(user.id, business_id) : null // with no id they get the shop they own
+  if (denied) return denied
 
   const { data: biz } = await supabaseAdmin
     .from('businesses')

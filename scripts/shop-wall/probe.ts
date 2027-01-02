@@ -1,7 +1,9 @@
 // SHOP-WALL (M81) — can anyone open another shop? Calls EVERY route in the app, asking for shop B, as:
 //   ownerA   the owner of a different shop
 //   removed  a manager shop B has switched off, whose browser still has shop B open
+//   cashier  a manager shop B changed to cashier, who still has their login
 //   nobody   not signed in
+//   manager  a working manager of shop B. Allowed in, except to what roles.json keeps for the owner.
 //   ownerB   shop B's own owner. The control: what this one reaches is what the others could have reached, so it says how much was really tested.
 // A route fails when shop B's words come back, or the server changes one of shop B's rows.
 //   npx vitest run --config scripts/shop-wall/vitest.config.mts            (ONLY=pos/menu for one folder)
@@ -10,7 +12,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { GONE, OWNER_A, OWNER_B, ROW_B, SECRET_B, SERVICE, SHOP_B, makeFetch, touched, valueFor } from './fake-db'
+import { CASHIER, GONE, MANAGER, OWNER_A, OWNER_B, ROW_B, SECRET_B, SERVICE, SHOP_B, makeFetch, touched, valueFor } from './fake-db'
 
 const now = vi.hoisted(() => ({ who: null as string | null, fetch: null as any }))
 Object.assign(process.env, { NEXT_PUBLIC_SUPABASE_URL: 'https://probe.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: SERVICE, NEXT_PUBLIC_APP_URL: 'https://x.test', ARIA_MASTER_ENCRYPTION_KEY: 'a'.repeat(64), CRON_SECRET: 'not-this' })
@@ -74,7 +76,7 @@ it('nobody opens another shop', async () => {
         try { const r = await Promise.race([Promise.resolve(mod[method](req, { params: Object.assign(Promise.resolve(params), params) })), new Promise<null>(d => setTimeout(() => d(null), 5000))]) as Response | null; if (r) { status = r.status; text = await Promise.race([r.text(), new Promise<string>(d => setTimeout(() => d(''), 3000))]) } } catch { status = -1 }
         return { status, leaks: text.includes(SECRET_B), touched: [...touched], text }
       }
-      for (const [name, who] of [['ownerA', OWNER_A], ['removed', GONE], ['nobody', null]] as const) {
+      for (const [name, who] of [['ownerA', OWNER_A], ['removed', GONE], ['cashier', CASHIER], ['nobody', null], ['manager', MANAGER]] as const) {
         const r = await ask(who); if (!r.leaks && !r.touched.length) continue
         found.push({ route, method, as: name, status: r.status, leaks: r.leaks, touched: r.touched.slice(0, 4), at: r.leaks ? r.text.slice(Math.max(0, r.text.indexOf(SECRET_B) - 60), r.text.indexOf(SECRET_B) + 60) : undefined, ok: OK[`${method} ${route}`] })
       }

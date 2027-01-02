@@ -9,6 +9,7 @@ import { todayAEST, toAESTStart, toAESTEnd } from '@/lib/date-au'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
 import { getBid } from '@/lib/auth/get-bid'
+import { reportsDenied } from '@/lib/access/membership'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
 const RouteQuery = z.object({ from: z.string().optional(), to: z.string().optional() }).passthrough()
@@ -27,6 +28,8 @@ async function _GET(req: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const bid = await getBid(supabase, user.id)
   if (!bid) return NextResponse.json({ empty: true })
+  const denied = await reportsDenied(user.id, bid)
+  if (denied) return denied
   const db = supabaseAdmin
 
   const qp = validateQuery(req, RouteQuery)

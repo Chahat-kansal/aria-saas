@@ -35,7 +35,7 @@ beforeEach(() => {
   h.user = 'owner'; h.up = []; h.refuse = false; h.sms = []; h.mail = []
   h.db = schemaDb({
     businesses: [{ id: BID, user_id: 'owner', name: 'Corner Store', slug: 'corner', is_active: true, logo_url: null, loyalty_program_name: 'Aria Rewards', created_at: '2026-01-01T00:00:00Z' }, { id: OTHER, user_id: 'someone', name: 'Next Door', slug: 'next', is_active: true, logo_url: 'https://x/theirs.png', loyalty_program_name: null, created_at: '2026-01-01T00:00:00Z' }],
-    user_active_business: [], pos_users: [{ id: OTHER, business_id: BID, user_id: 'manager', auth_user_id: null, is_active: true }], pos_settings: [], pos_customers: [], loyalty_identity: [],
+    user_active_business: [], pos_users: [{ id: OTHER, business_id: BID, user_id: 'manager', auth_user_id: null, role: 'manager', is_active: true }], pos_settings: [], pos_customers: [], loyalty_identity: [],
   })
 })
 

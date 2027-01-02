@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { memoryDb, type MemoryDb } from '@/lib/aria/test-fakes/memory-db'
 const h = vi.hoisted(() => ({ db: null as unknown as MemoryDb }))
 // Which shop this is has its own tests (src/lib/auth/shop-wall.test.ts).
+vi.mock('@/lib/access/membership', () => ({ reportsDenied: async () => null }))
 vi.mock('@/lib/auth/get-bid', () => ({ getBid: async () => 'b', userCanUseBusiness: async () => true }))
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => ({ ...(h.db.client as object), auth: { getUser: async () => ({ data: { user: { id: 'u' } }, error: null }) } }) }))
 vi.mock('@/lib/aria/business-timezone', () => ({ resolveBusinessTimezone: async () => 'Australia/Melbourne' }))
