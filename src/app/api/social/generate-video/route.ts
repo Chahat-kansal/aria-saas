@@ -10,6 +10,7 @@ import { isAdminEmail } from '@/lib/admin'
 import { put } from '@vercel/blob'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric, zFlag } from '@/lib/api/validate'
+import { requirePaidMedia } from '@/lib/studio/paid-media-gate'
 
 // M21 — a reel to generate for a post, as the social page sends it. The handler keeps its own messages.
 const GenerateVideoBody = z.object({
@@ -154,6 +155,10 @@ async function _POST(req: NextRequest) {
   if (startFrameJobId) {
     jobBody.medias = [{ value: startFrameJobId, role: 'start_image' }]
   }
+
+  // PAID-MEDIA-LIMITS — daily limit per person, counted before anything is written or paid for.
+  const limited = await requirePaidMedia('social-reel', user.id)
+  if (limited) return limited
 
   // Update social_posts metadata now (fal_request_id set once the server has the job_id, below)
   if (post_id) {

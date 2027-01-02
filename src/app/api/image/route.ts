@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { requirePaidMedia } from '@/lib/studio/paid-media-gate'
 
 // M21 — an image prompt and its DALL-E options. The handler keeps its own messages.
 const ImageBody = z.object({
@@ -39,6 +40,10 @@ async function _POST(req: Request) {
   if (!process.env.OPENAI_API_KEY) {
     return NextResponse.json({ error: 'OPENAI_API_KEY not configured' }, { status: 500 });
   }
+
+  // PAID-MEDIA-LIMITS — daily limit per person, counted just before the paid call.
+  const limited = await requirePaidMedia('project-image', user.id)
+  if (limited) return limited
 
   try {
     const res = await fetch('https://api.openai.com/v1/images/generations', {
