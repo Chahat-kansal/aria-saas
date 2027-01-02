@@ -1,3 +1,5 @@
+import { nextCutoff } from '@/lib/suppliers/cutoff'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { BaseAgent } from './base-agent';
 import { UNASSIGNED_SUPPLIER, supplierIdForDb } from './reorder-draft'
@@ -242,6 +244,7 @@ export class ReorderAgent extends BaseAgent {
       }
 
       const decisions: AgentDecisionInput[] = [];
+      const shopTz = await resolveBusinessTimezone(business_id);
 
       for (const [, po] of poBySupplier) {
         if (!po.lines.length) continue;
@@ -281,6 +284,7 @@ export class ReorderAgent extends BaseAgent {
           continue;
         }
 
+        const cutoff = nextCutoff(po.supplier.order_cutoff_days, shopTz);
         decisions.push({
           business_id,
           agent_type: 'reorder',
@@ -293,11 +297,13 @@ export class ReorderAgent extends BaseAgent {
             lines: po.lines.map(l => ({ product_id: l.product.id, product_name: l.product.name, qty: l.qty, unit_cost: l.unit_cost ?? 0, total: l.total ?? 0, cost_unknown: l.unit_cost === null, urgency: l.urgency, trend: l.trend, price_change_pct: l.price_change_pct })),
             total_cost: totalCost,
             no_cost_on_file: noCost,
+            ...(cutoff ? { order_by: cutoff.date } : {}),
           },
-          reasoning,
+          reasoning: cutoff ? reasoning + ' ' + cutoff.says : reasoning,
           confidence_score: Math.min(0.95, po.lines.reduce((s, l) => s + l.urgency, 0) / po.lines.length),
           projected_impact_cents: Math.round(totalCost * 100),
-          expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+          // C-D7 — it closes when this supplier's order day does.
+          expires_at: [new Date(Date.now() + 7 * 86400000).toISOString(), cutoff?.at].filter((x): x is string => !!x).sort()[0],
         });
       }
 

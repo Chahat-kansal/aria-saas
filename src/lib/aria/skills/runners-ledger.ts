@@ -19,6 +19,9 @@
  * Code, not prompts: $0 per run. Reads only, writes nothing.
  */
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
+import { isSoldOut, isStockTracked } from '@/lib/products/availability'
+import { stockAnswer } from '@/lib/public/answers'
+import { stockProof } from '@/lib/public/answers-store'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { todayAEST, addDaysYmd } from '@/lib/date-au'
 import { aud } from '@/lib/aria/ask/context-facts'
@@ -154,24 +157,26 @@ export async function runMoneyFound(ctx: SkillRunContext): Promise<SkillRunOutpu
 
 /* ── /regulars — walk-in regulars brief ───────────────────────────────────────────────────────── */
 
-export interface RegularSale { id: string; customer_id: string; created_at: string }
-export interface RegularItem { sale_id: string; product_name: string | null; quantity: number | null }
-export interface Regular { customer_id: string; name: string | null; visits: number; last_visit: string; days_since: number; usual: string | null }
+export interface RegularSale { id: string; customer_id: string; created_at: string; /** The name on the sale. */ served_by?: string | null }
+export interface RegularItem { sale_id: string; product_name: string | null; quantity: number | null; product_id?: string | null }
+export interface Regular { customer_id: string; name: string | null; visits: number; last_visit: string; days_since: number; usual: string | null; /** MB3 — their usual, as an item; in stock or not in words; and who served them last, null = no name on that sale. */ usual_id?: string | null; stock?: string | null; served_by?: string | null }
 
 /** Pure. Customers with ≥ minVisits visits on `weekday` in the sales given, most frequent first. */
 export function findRegulars(sales: RegularSale[], items: RegularItem[], names: Map<string, string | null>, weekday: number, today: string, tz: string, minVisits = 2): Regular[] {
   const saleCust = new Map<string, string>()
-  const byCust = new Map<string, { days: Set<string>; last: string }>()
+  const byCust = new Map<string, { days: Set<string>; last: string; at: string; by: string | null }>()
   for (const s of sales) {
     const day = venueYmd(s.created_at, tz)
     saleCust.set(s.id, s.customer_id)
-    const c = byCust.get(s.customer_id) ?? { days: new Set<string>(), last: day }
+    const c = byCust.get(s.customer_id) ?? { days: new Set<string>(), last: day, at: '', by: null }
     if (weekdayOf(day) === weekday) c.days.add(day)
     if (day > c.last) c.last = day
+    if (s.created_at > c.at) { c.at = s.created_at; c.by = s.served_by?.trim() || null }
     byCust.set(s.customer_id, c)
   }
-  const orders = new Map<string, Map<string, number>>()
+  const orders = new Map<string, Map<string, number>>(), itemId = new Map<string, string>()
   for (const it of items) {
+    if (it.product_name && it.product_id) itemId.set(it.product_name, it.product_id)
     const cid = saleCust.get(it.sale_id)
     if (!cid || !it.product_name) continue
     const m = orders.get(cid) ?? new Map<string, number>()
@@ -182,7 +187,7 @@ export function findRegulars(sales: RegularSale[], items: RegularItem[], names: 
   for (const [cid, c] of byCust) {
     if (c.days.size < minVisits) continue
     const usual = [...(orders.get(cid) ?? new Map()).entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null
-    out.push({ customer_id: cid, name: names.get(cid) ?? null, visits: c.days.size, last_visit: c.last, days_since: daysBetween(c.last, today), usual })
+    out.push({ customer_id: cid, name: names.get(cid) ?? null, visits: c.days.size, last_visit: c.last, days_since: daysBetween(c.last, today), usual, usual_id: usual ? itemId.get(usual) ?? null : null, served_by: c.by })
   }
   return out.sort((a, b) => b.visits - a.visits || a.days_since - b.days_since)
 }
@@ -195,10 +200,20 @@ export function renderRegulars(list: Regular[], weekday: number, weeks: number, 
     return lines.join('\n')
   }
   for (const r of list.slice(0, 12)) {
-    lines.push(`- **${r.name ?? 'Customer (no name saved)'}** — ${r.visits} ${day}s · usually ${r.usual ?? 'unknown'} · last in ${r.days_since === 0 ? 'today' : r.days_since + ' day' + (r.days_since === 1 ? '' : 's') + ' ago'}` + (r.days_since > 14 ? ' — overdue' : ''))
+    lines.push(`- **${r.name ?? 'Customer (no name saved)'}** — ${r.visits} ${day}s · usually ${r.usual ?? 'unknown'}${r.stock ? ` (${r.stock})` : ''} · last in ${r.days_since === 0 ? 'today' : r.days_since + ' day' + (r.days_since === 1 ? '' : 's') + ' ago'}${r.served_by ? `, served by ${r.served_by}` : ''}` + (r.days_since > 14 ? ' — overdue' : ''))
   }
   lines.push('', 'Only sales with a customer attached at the till count — walk-ins paid anonymously aren\'t in this list.')
   return lines.join('\n')
+}
+
+/** MB3 — is their usual here today? The shop's one answer for stock. An item the shop does not count is left without a word. */
+export async function stockOfUsuals(businessId: string, list: Regular[], tz: string | null): Promise<void> {
+  const ids = [...new Set(list.map(r => r.usual_id).filter((x): x is string => !!x))]
+  if (!ids.length) return
+  const [items, proof] = await Promise.all([supabaseAdmin.from('pos_products').select('id, status, track_stock, track_inventory, stock_quantity').eq('business_id', businessId).in('id', ids).limit(50), stockProof(businessId, ids)])
+  if (items.error) { console.error('[regulars] stock of usuals not read:', items.error.message); for (const r of list) if (r.usual_id) r.stock = 'stock not checked'; return }
+  const by = new Map(((items.data ?? []) as Array<{ id: string; status: string | null; track_stock: boolean | null; track_inventory: boolean | null; stock_quantity: number | null }>).map(p => [p.id, p]))
+  for (const r of list) { const p = r.usual_id ? by.get(r.usual_id) : null; if (p && (isSoldOut(p) || (isStockTracked(p) && p.stock_quantity != null))) r.stock = stockAnswer({ soldOut: isSoldOut(p), stock: p.stock_quantity, proof: proof.get(p.id) ?? null }, new Date(), tz).short.replace('so please ask the shop', 'so check the shelf').replace(', so ask the shop before you come in for it', '') }
 }
 
 export async function runRegulars(ctx: SkillRunContext): Promise<SkillRunOutput> {
@@ -207,7 +222,7 @@ export async function runRegulars(ctx: SkillRunContext): Promise<SkillRunOutput>
   const target = /\btomorrow\b/i.test(ctx.message) ? addDaysYmd(today, 1) : today
   const weekday = weekdayOf(target)
   const sinceIso = new Date(Date.parse(addDaysYmd(today, -7 * WEEKS) + 'T00:00:00Z') - 14 * 3_600_000).toISOString()
-  const { data: sales, error } = await allRows(supabaseAdmin.from('pos_sales').select('id, customer_id, created_at')
+  const { data: sales, error } = await allRows(supabaseAdmin.from('pos_sales').select('id, customer_id, created_at, served_by')
     .eq('business_id', ctx.businessId).eq('status', 'completed').not('customer_id', 'is', null)
     .gte('created_at', sinceIso).order('created_at', { ascending: false }).order('id'))
   if (error) throw new Error('pos_sales read failed: ' + error.message)
@@ -215,7 +230,7 @@ export async function runRegulars(ctx: SkillRunContext): Promise<SkillRunOutput>
   const items: RegularItem[] = []
   const ids = rows.map(s => s.id)
   for (let i = 0; i < ids.length; i += 400) {
-    const { data, error: iErr } = await allRowsFor(ids.slice(i, i + 400), some => supabaseAdmin.from('pos_sale_items').select('sale_id, product_name, quantity').in('sale_id', some).order('id'))
+    const { data, error: iErr } = await allRowsFor(ids.slice(i, i + 400), some => supabaseAdmin.from('pos_sale_items').select('sale_id, product_id, product_name, quantity').in('sale_id', some).order('id'))
     if (iErr) throw new Error('pos_sale_items read failed: ' + iErr.message)
     items.push(...((data ?? []) as RegularItem[]))
   }
@@ -227,6 +242,7 @@ export async function runRegulars(ctx: SkillRunContext): Promise<SkillRunOutput>
     for (const c of (data ?? []) as Array<{ id: string; name: string | null }>) names.set(c.id, c.name)
   }
   const list = findRegulars(rows, items, names, weekday, today, ctx.tz)
+  await stockOfUsuals(ctx.businessId, list.slice(0, 12), ctx.tz)
   return {
     text: renderRegulars(list, weekday, WEEKS, rows.length),
     figures: [fig('regular_count', 'Regulars for ' + WEEKDAYS[weekday], list.length, 'count'), fig('overdue_count', 'Regulars overdue (> 14 days)', list.filter(r => r.days_since > 14).length, 'count')],

@@ -7,7 +7,10 @@ import { isSoldOut, isStockTracked } from '@/lib/products/availability'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
-import { sendSMS } from '@/lib/clicksend'
+import { takesTalk, talkTurn } from '@/lib/booking/talk'
+import { clientIp } from '@/lib/security/rate-limit'
+import { tellOwnerOfBooking } from '@/lib/widget/booking-alert'
+import { phoneCall } from '@/lib/widget/phone-call'
 import { gateFor, widgetPreflight } from '@/lib/widget/origin'
 import { appointmentProblem } from '@/lib/widget/appointment'
 import type { HoursRow } from '@/lib/trading-hours'
@@ -15,12 +18,15 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { loadWidgetOpeningHours } from '@/lib/trading-hours-widget'
 import Anthropic from '@anthropic-ai/sdk'
 import { limit } from '@/lib/rate-limit'
-import { createDecision } from '@/lib/decisions/createDecision'
 import {
   type PublicCatalogueItem, policyFromConfig, PUBLIC_CHAT_FIGURES_NOTE,
   isDietarySafetyQuestion, renderDietaryAnswer, guardPublicReply,
 } from '@/lib/aria/public-chat-guard'
-import { ownConversation, saveWidgetTurn, widgetMode, storedModelHistory, HUMAN_HOLDING_REPLY } from '@/lib/inbox/widget-bridge'
+import { proveStock } from '@/lib/public/answers-store'
+import { storedThread, ownConversation, saveWidgetTurn, widgetMode, storedModelHistory, HUMAN_HOLDING_REPLY } from '@/lib/inbox/widget-bridge'
+
+import { browserVisitorId } from '@/lib/inbox/pure'
+import { isOwnPhoneLine } from '@/lib/voice/telephony/own-line'
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
@@ -54,13 +60,16 @@ export async function POST(req: Request) {
 async function handle(req: Request, cors: Record<string, string>): Promise<NextResponse> {
   try {
     // ── Validate chat_token (replaces api_key — which is burned) ──────────
-    const { chat_token, message, conversation_id, visitor_id, messages: history = [] } = await req.json() as {
+    const { chat_token, message, conversation_id, visitor_id: sentVisitorId, messages: history = [] } = await req.json() as {
       chat_token: string
       message: string
       conversation_id?: string
       visitor_id?: string
       messages?: Message[]
     }
+
+    // MB13 — a browser may not name itself as a phone caller or a text thread; only our own phone line may.
+    const visitor_id = isOwnPhoneLine(req) ? sentVisitorId : browserVisitorId(sentVisitorId)
 
     if (!chat_token || !message) {
       return NextResponse.json({ error: 'chat_token and message required' }, { status: 400 })
@@ -119,7 +128,7 @@ async function handle(req: Request, cors: Record<string, string>): Promise<NextR
     // ── Load business details ─────────────────────────────────────────────
     const { data: biz } = await supabaseAdmin
       .from('businesses')
-      .select('name, industry, city, phone, email, google_average_rating, google_total_reviews, timezone')
+      .select('name, industry, city, phone, email, google_average_rating, google_total_reviews, timezone, slug, booking_link_slug, bookings_enabled')
       .eq('id', businessId)
       .maybeSingle()
 
@@ -130,7 +139,7 @@ async function handle(req: Request, cors: Record<string, string>): Promise<NextR
     let productContext = ''
     const { data: products, error: productsErr } = await supabaseAdmin
       .from('pos_products')
-      .select('name, price, stock_quantity, track_stock, track_inventory, status, is_active, description, allergens, is_gluten_free, is_vegan, is_vegetarian')
+      .select('id, name, price, stock_quantity, track_stock, track_inventory, status, is_active, description, allergens, is_gluten_free, is_vegan, is_vegetarian')
       .eq('business_id', businessId)
       .eq('is_active', true)
       .is('deleted_at', null)
@@ -138,11 +147,12 @@ async function handle(req: Request, cors: Record<string, string>): Promise<NextR
       .limit(40)
     if (productsErr) console.error('[public/widget/chat] product read failed — facts will say "ask staff":', productsErr.message)
     type ProductRow = {
-      name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null; track_inventory?: boolean | null; status?: string | null
+      id: string; name: string; price: number | null; stock_quantity: number | null; track_stock: boolean | null; track_inventory?: boolean | null; status?: string | null
       description?: string | null; allergens: string[] | null
       is_gluten_free: boolean | null; is_vegan: boolean | null; is_vegetarian: boolean | null
     }
     const catalogue: PublicCatalogueItem[] = ((products ?? []) as ProductRow[]).map(p => ({
+      id: p.id,
       name: p.name,
       kind: 'product',
       // pos_products.price is DOLLARS (RULE 6); the guard works in cents.
@@ -198,7 +208,9 @@ async function handle(req: Request, cors: Record<string, string>): Promise<NextR
 
     // ── Build system prompt ───────────────────────────────────────────────
     const now = new Date().toLocaleString('en-AU', { timeZone: (biz?.timezone as string | null) || 'Australia/Melbourne', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-    const apptEnabled = config.appointments_enabled === true
+    // V8 — a shop with its booking page set up takes chat bookings by the same rules, in code. The model's own way is only for shops without one.
+    const talks = biz?.bookings_enabled === true && await takesTalk(businessId)
+    const apptEnabled = config.appointments_enabled === true && !talks
     // FIX-ROUND-7 P4 (V6) — hours come from Settings → Trading hours (business_hours); the widget's own
     // stored text only when the owner has never set trading hours.
     const openingHours = await loadWidgetOpeningHours(businessId, config.opening_hours)
@@ -245,6 +257,7 @@ async function handle(req: Request, cors: Record<string, string>): Promise<NextR
           '{"booking_confirmed": true, "visitor_name": "NAME", "booking_date": "YYYY-MM-DD", "booking_time": "HH:MM", "service": "SERVICE", "visitor_phone": "PHONE", "visitor_email": "EMAIL"}\n' +
           '```\n' +
           'Do NOT include the JSON block unless you have all details confirmed.')
+        : talks ? 'BOOKINGS: the booking system takes them, not you. Never say that something is booked, free or held. If the visitor wants one, ask them to write the day, the time and how many people, for example "a table for 4 on Friday at 7 pm".'
         : 'You cannot book appointments — direct visitors to call or email.',
       '',
       config.show_talk_to_staff && (config.escalation_phone || config.escalation_email)
@@ -269,6 +282,24 @@ async function handle(req: Request, cors: Record<string, string>): Promise<NextR
         turn: [{ role: 'user', content: message }, { role: 'assistant', content: dietaryReply }],
       })
       return NextResponse.json({ reply: dietaryReply, conversation_id: dietaryConvId, booking_created: false, booking_id: null })
+    }
+
+    // ── V8 — looking up a time and booking it: by code, on the booking page's own rules, after a read-back and a yes ──
+    if (talks) {
+      const call = phoneCall(req), turn = await talkTurn({
+        shop: { id: businessId, name: (biz?.name as string | null) ?? 'the shop', slug: String(biz?.slug ?? ''), booking_link_slug: (biz?.booking_link_slug as string | null) ?? null, timezone: (biz?.timezone as string | null) ?? null },
+        message, thread: await storedThread(businessId, ownConvId), by: call ? 'phone' : 'web', calling: call?.from, who: call ? String(visitor_id) : clientIp(req),
+      })
+      if (turn) {
+        const done = turn.booked
+        const talkConvId = await saveWidgetTurn({
+          businessId, conversationId: ownConvId, visitorId: visitor_id, legacyHistory: history,
+          turn: [{ role: 'user', content: message }, { role: 'assistant', content: turn.reply, booking: turn.talk }],
+          ...(done ? { contact: { booking_id: done.id, visitor_name: done.name, visitor_phone: done.phone } } : {}),
+        })
+        if (done?.paid) await tellOwnerOfBooking({ businessId, shop: biz?.name ?? '', phone: config.notification_phone || biz?.phone || null, email: config.notification_email, by: call ? 'phone' : 'web', customer: done.name, date: done.date, time: done.time, party: done.party, customerPhone: done.phone })
+        return NextResponse.json({ reply: turn.reply, conversation_id: talkConvId, booking_created: !!done, booking_id: done?.id ?? null })
+      }
     }
 
     // ── Build message history for Claude ──────────────────────────────────
@@ -362,46 +393,10 @@ async function handle(req: Request, cors: Record<string, string>): Promise<NextR
           console.error('[widget/chat] booking was not saved:', bookingErr?.message)
         }
 
-        const ownerPhone = config.notification_phone || biz?.phone
-        if (bookingId && ownerPhone) {
-          const smsBody = [
-            '📅 New booking via website chat!',
-            'Business: ' + (biz?.name ?? ''),
-            'Customer: ' + apptData.visitor_name,
-            'Date: ' + apptData.booking_date,
-            'Time: ' + apptData.booking_time,
-            apptData.service ? 'Service: ' + apptData.service : '',
-            apptData.visitor_phone ? 'Phone: ' + apptData.visitor_phone : '',
-            apptData.visitor_email ? 'Email: ' + apptData.visitor_email : '',
-            'View at ariaos.site/dashboard/bookings',
-          ].filter(Boolean).join('\n')
-          await sendSMS(ownerPhone, smsBody)
-        }
-        // "Your email for booking alerts" was a box the owner could fill in and nothing ever read.
-        const alertEmail = String(config.notification_email ?? '').trim()
-        if (bookingId && alertEmail.includes('@') && process.env.RESEND_API_KEY) {
-          const mail = await fetch('https://api.resend.com/emails', {
-            method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              from: `Aria <bookings@${process.env.RESEND_FROM_DOMAIN ?? 'ariaos.site'}>`, to: alertEmail, subject: 'New booking via website chat',
-              text: ['Business: ' + (biz?.name ?? ''), 'Customer: ' + apptData.visitor_name, 'Date: ' + apptData.booking_date, 'Time: ' + apptData.booking_time,
-                apptData.service ? 'Service: ' + apptData.service : '', apptData.visitor_phone ? 'Phone: ' + apptData.visitor_phone : '', 'https://www.ariaos.site/dashboard/bookings'].filter(Boolean).join('\n'),
-            }),
-          }).catch(() => null)
-          if (!mail?.ok) console.error('[widget/chat] booking alert email was not accepted:', mail?.status ?? 'no answer')
-        }
-
-        // SPINE-1 — identical row, now also emitting the 'proposed' moat event + real-time push.
-        if (bookingId) await createDecision({
-          business_id: businessId,
-          domain: 'growth',
-          kind: 'website_booking',
-          category: 'booking',
-          priority: 'important',
-          title: 'New website booking: ' + apptData.visitor_name,
-          subtitle: apptData.booking_date + ' at ' + apptData.booking_time + (apptData.service ? ' — ' + apptData.service : ''),
-          payload: { suggested_action: 'Confirm appointment with customer' },
-        }).catch(() => {})
+        if (bookingId) await tellOwnerOfBooking({
+          businessId, shop: biz?.name ?? '', phone: config.notification_phone || biz?.phone || null, email: config.notification_email, by: 'web',
+          customer: apptData.visitor_name, date: apptData.booking_date, time: apptData.booking_time, service: apptData.service, customerPhone: apptData.visitor_phone, customerEmail: apptData.visitor_email,
+        })
       }
     }
 
@@ -418,6 +413,7 @@ async function handle(req: Request, cors: Record<string, string>): Promise<NextR
       config.custom_rules, config.guardrails, config.escalation_message,
       ...(Array.isArray(config.faqs) ? (config.faqs as Array<{ q?: string; a?: string }>).map(f => (f?.q ?? '') + ' ' + (f?.a ?? '')) : []),
     ].filter(Boolean).join('\n')
+    await proveStock(businessId, message, catalogue, biz?.timezone as string | null)
     const guarded = guardPublicReply({
       message,
       modelReply: replyText.replace(/```json[\s\S]*?```/g, '').trim(),

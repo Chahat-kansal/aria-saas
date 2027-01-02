@@ -5,11 +5,13 @@ export const maxDuration = 30
 import { isSoldOut, isStockTracked, isUnavailable } from '@/lib/products/availability'
 import { logAICallSafe } from '@/lib/aria/log-ai-call'
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
+import { hasValidKioskSession } from '@/lib/kiosk/cookie'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import Anthropic from '@anthropic-ai/sdk'
 import { trackAICall } from '@/lib/aria/ai-telemetry'
 import { limit } from '@/lib/rate-limit'
+import { proveStock } from '@/lib/public/answers-store'
+import { NEARLY_GONE } from '@/lib/public/answers'
 import {
   type PublicCatalogueItem, PUBLIC_CHAT_FIGURES_NOTE,
   isDietarySafetyQuestion, renderDietaryAnswer, guardPublicReply,
@@ -26,7 +28,9 @@ const InstoreChatBody = z.object({
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
 interface Message { role: 'user' | 'assistant'; content: string }
-interface ProductCard { id: string; name: string; price: number | null; stock: number; image_url: string | null; sold_out?: boolean; can_order?: boolean; counted?: boolean }
+interface ProductCard { id: string; name: string; price: number | null; stock: number; image_url: string | null; sold_out?: boolean; can_order?: boolean; counted?: boolean; nearly_gone?: boolean }
+/** M282 — a customer's screen gets in or out, never the count. `stock` stays for kiosks still running an older page: 0, or 4 (which shows no "only N left"). */
+const shownStock = (qty: number) => ({ stock: qty > 0 ? NEARLY_GONE + 1 : 0, nearly_gone: qty > 0 && qty <= NEARLY_GONE })
 
 const PERSONALITY_TONE: Record<string, string> = {
   friendly: 'Warm, upbeat, casual Australian. Like the best staff member on their best day. Light humour where it fits, never forced. Celebrate the customer ("good pick", "great question"). Never sarcastic.',
@@ -68,7 +72,8 @@ export async function POST(req: Request) {
     }
 
     // Require a valid kiosk session (customer 7-min token cookie OR counter-tablet cookie).
-    if (!cookies().get(`ariakiosk_${business_id}`)) {
+    // MB13 — this looked only for the cookie's NAME, which anyone can type into a browser. Same check as its siblings now.
+    if (!hasValidKioskSession(business_id)) {
       return NextResponse.json({ error: 'session_expired' }, { status: 401 })
     }
 
@@ -131,6 +136,7 @@ export async function POST(req: Request) {
       return p.name + catBit
     }).join('\n')
     const catalogue: PublicCatalogueItem[] = products.map(p => ({
+      id: p.id,
       name: p.name,
       kind: 'product',
       priceCents: p.price === null || p.price === undefined ? null : Math.round(Number(p.price) * 100),
@@ -308,6 +314,7 @@ export async function POST(req: Request) {
 
           // RULE 6 guard, then the guarded text goes to the customer.
           modelText = replyText
+          await proveStock(business_id, message, catalogue)
           replyText = guardPublicReply({ message, modelReply: replyText, catalogue, policy, factsWhen: 'asked' }).reply
           emitTokens(controller, replyText)
 
@@ -333,7 +340,7 @@ export async function POST(req: Request) {
               id: p.id,
               name: p.name,
               price: p.price != null ? Number(p.price) : null,
-              stock: Number(p.stock_quantity ?? 0),
+              ...shownStock(Number(p.stock_quantity ?? 0)),
               sold_out: isSoldOut(p), can_order: !isUnavailable(p), counted: isStockTracked(p),
               image_url: p.image_url,
             }
@@ -374,7 +381,7 @@ export async function POST(req: Request) {
                       id: topProduct.id,
                       name: topProduct.name,
                       price: topProduct.price != null ? Number(topProduct.price) : null,
-                      stock: qty,
+                      ...shownStock(qty),
                       image_url: topProduct.image_url,
                     }
                   }
@@ -484,10 +491,14 @@ export async function POST(req: Request) {
           ]
           let convId = conversation_id ?? null
           if (convId) {
-            await supabaseAdmin.from('instore_conversations').update({
+            // MB13 — only this shop's conversation. It was matched on the id alone, so one shop's screen could overwrite another's.
+            const { data: own, error: ownErr } = await supabaseAdmin.from('instore_conversations').update({
               messages: updatedMessages,
-            }).eq('id', convId)
-          } else {
+            }).eq('id', convId).eq('business_id', business_id).select('id').maybeSingle()
+            if (ownErr) console.error('[instore/chat] conversation save failed:', ownErr.message)
+            else if (!own) convId = null
+          }
+          if (!convId) {
             const { data: newConv } = await supabaseAdmin.from('instore_conversations').insert({
               business_id,
               messages: updatedMessages,

@@ -7,10 +7,13 @@ import { NextResponse } from 'next/server';
 import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { limit } from '@/lib/rate-limit'
 import { gateFor } from '@/lib/widget/origin'
+import { browserVisitorId, capMessages, modelHistory } from '@/lib/inbox/pure'
+import type { InboxMessage } from '@/lib/inbox/types'
 import {
   type PublicCatalogueItem, policyFromConfig, PUBLIC_CHAT_FIGURES_NOTE,
   isDietarySafetyQuestion, renderDietaryAnswer, guardPublicReply, scrubModelReply,
 } from '@/lib/aria/public-chat-guard'
+import { proveStock } from '@/lib/public/answers-store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -61,9 +64,9 @@ function buildTopSellingContext(sales: Awaited<ReturnType<typeof getBusinessSale
   const top = Object.entries(counts)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
-    .map(([id, qty]) => {
+    .map(([id]) => {
       const item = items.find(i => i.id === id || i.externalId === id);
-      return item ? `${item.name}: ${qty} sold this week` : null;
+      return item ? item.name : null; // MB13 — how many sold is the shop's own business, not the public's
     })
     .filter(Boolean);
   return top.length > 0 ? `Top sellers this week: ${top.join(', ')}` : '';
@@ -154,7 +157,8 @@ async function _POST(req: Request) {
       .single();
     if (!business) return err('Business not found', 404);
 
-    const { message, visitor_id } = await req.json();
+    const { message, visitor_id: sentVisitorId } = await req.json();
+    const visitor_id = browserVisitorId(sentVisitorId); // MB13 — never a phone, text or email thread's key
     if (!message?.trim()) return err('Message required', 400);
 
     // Rate limits (Upstash sliding window — shared across all instances, fail-closed in prod)
@@ -174,15 +178,16 @@ async function _POST(req: Request) {
     // Load existing conversation from DB (server-side persistence)
     let serverHistory: { role: string; content: string }[] = [];
     if (visitor_id) {
-      const { data: conv } = await supabaseAdmin
+      const { data: conv, error: convReadErr } = await supabaseAdmin
         .from('widget_conversations')
         .select('messages')
         .eq('business_id', businessId)
         .eq('visitor_id', visitor_id)
+        .limit(1)
         .maybeSingle();
-      if (conv?.messages && Array.isArray(conv.messages)) {
-        serverHistory = (conv.messages as any[]).slice(-10);
-      }
+      if (convReadErr) console.error('[widget/chat] conversation read failed:', convReadErr.message);
+      // MB13 — the whole thread is kept when it is saved back; only the last ten turns go to the model.
+      if (conv?.messages && Array.isArray(conv.messages)) serverHistory = conv.messages as any[];
     }
 
     // ── Intent-based data fetch ──────────────────────────────────
@@ -225,7 +230,7 @@ async function _POST(req: Request) {
         name: r.name, kind: 'menu', priceCents: r.sell_price_cents ?? null, stock: null, allergens: r.allergens ?? null,
       })),
       ...assistantCtx.products.map((p): PublicCatalogueItem => ({
-        name: p.name, kind: 'product', priceCents: p.price_cents ?? null,
+        id: p.id, name: p.name, kind: 'product', priceCents: p.price_cents ?? null,
         soldOut: p.sold_out === true,
         stock: p.track_stock === false ? null : (p.current_stock ?? null),
         allergens: p.allergens ?? null, isGlutenFree: p.is_gluten_free ?? null, isVegan: p.is_vegan ?? null, isVegetarian: p.is_vegetarian ?? null,
@@ -253,7 +258,7 @@ async function _POST(req: Request) {
         const { error: convErr } = await supabaseAdmin.from('widget_conversations').upsert({
           business_id: businessId, visitor_id,
           messages: [
-            ...serverHistory.slice(-18),
+            ...capMessages(serverHistory as unknown as InboxMessage[]),
             { role: 'user', content: message, intent: 'DIETARY_SAFETY', timestamp: new Date().toISOString() },
             { role: 'assistant', content: dietaryReply, timestamp: new Date().toISOString() },
           ],
@@ -296,10 +301,8 @@ FOLLOWUP: "question 1"|"question 2"|"question 3"`;
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
     const messages = [
-      ...serverHistory.filter(m => m.role === 'user' || m.role === 'assistant').slice(-10).map(m => ({
-        role: m.role as 'user' | 'assistant',
-        content: m.content,
-      })),
+      // MB13 — what the visitor actually saw. Staff notes and unsent drafts sit in the same thread and were sent to the model.
+      ...modelHistory(serverHistory as unknown as InboxMessage[], 10),
       { role: 'user' as const, content: message },
     ];
 
@@ -322,6 +325,7 @@ FOLLOWUP: "question 1"|"question 2"|"question 3"`;
 
     // FIX-SAFETY-1 — remove any price / stock / dietary sentence the model wrote (it was never given
     // the figures, so one there is invented or injected) and attach the exact values, rendered by code.
+    await proveStock(businessId, message, catalogue);
     reply = guardPublicReply({ message, modelReply: reply, catalogue, policy, ownerText }).reply;
     // Suggested follow-ups are model text shown to the visitor too: drop any that state a figure.
     suggestedQuestions = suggestedQuestions.filter(q => scrubModelReply(q, ownerText).removed === 0);
@@ -335,7 +339,7 @@ FOLLOWUP: "question 1"|"question 2"|"question 3"`;
     // Persist conversation server-side
     if (visitor_id) {
       const updatedMessages = [
-        ...serverHistory.slice(-18),
+        ...capMessages(serverHistory as unknown as InboxMessage[]),
         { role: 'user', content: message, intent, timestamp: new Date().toISOString() },
         { role: 'assistant', content: reply, timestamp: new Date().toISOString() },
       ];
@@ -350,7 +354,7 @@ FOLLOWUP: "question 1"|"question 2"|"question 3"`;
 
   } catch (e: any) {
     console.error('[widget/chat] Error:', e?.message);
-    return err('Chat failed: ' + (e?.message ?? 'Unknown error'), 500);
+    return err('Chat failed. Please try again in a moment.', 500); // MB13 — the reason is in the log, not on a public page
   }
 }
 

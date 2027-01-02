@@ -11,6 +11,7 @@ import { dayRunsOver, tradingDate, tradingWindow } from './trading-day'
 
 export interface PackMonth {
   month: string; label: string; sales: number; refunds: number; transactions: number; gst: number; gst_unknown: number; /** Sales less refunds and GST. */ net: number
+  /** Days with at least one completed sale. */ days: number
   bills: number; expenses: number; /** Gross pay and super from approved pay runs. null = no pay run that month. */ wages: number | null
 }
 export interface PackQuarter { label: string; gst_on_sales: number; gst_unknown: number; gst_on_bills: number; bills_no_gst: number; bas: string; whole: boolean }
@@ -47,15 +48,16 @@ export async function loadLenderPack(businessId: string, count = 12, now = new D
   // One month at a time: a busy shop's year of sales does not have to fit in memory at once.
   for (const m of months) {
     const w = tradingWindow(m.from, m.to, tz, over), sold = await readMoneySales(businessId, w.start, w.end), gst = await gstInSales(businessId, sold), runsIn = runs.filter(r => r.period_end.slice(0, 7) === m.month)
+    const open = new Set<string>()
     let sales = 0, refunds = 0, transactions = 0, b = 0, e = 0, pay = 0
-    for (const s of sold) if (s.refund) refunds -= Number(s.total_amount) || 0; else { sales += Number(s.total_amount) || 0; transactions++ }
+    for (const s of sold) if (s.refund) refunds -= Number(s.total_amount) || 0; else { sales += Number(s.total_amount) || 0; transactions++; open.add(tradingDate(new Date(s.created_at), tz, over)) }
     for (const x of bills) if (x.invoice_date.slice(0, 7) === m.month) b += cost(x)
     for (const x of spent) if (x.on.slice(0, 7) === m.month) e += x.amount
     for (const x of runsIn) pay += (Number(x.total_gross_cents) || 0) + (Number(x.total_super_cents) || 0)
-    out.push({ month: m.month, label: m.label, sales: r2(sales), refunds: r2(refunds), transactions, gst: gst.total, gst_unknown: gst.unknown, net: r2(sales - refunds - gst.total), bills: r2(b), expenses: r2(e), wages: runsIn.length ? r2(pay / 100) : null })
+    out.push({ month: m.month, label: m.label, sales: r2(sales), refunds: r2(refunds), transactions, days: open.size, gst: gst.total, gst_unknown: gst.unknown, net: r2(sales - refunds - gst.total), bills: r2(b), expenses: r2(e), wages: runsIn.length ? r2(pay / 100) : null })
   }
   const sum = (f: (m: PackMonth) => number) => { let t = 0; for (const m of out) t += f(m); return r2(t) }
-  const totals = { sales: sum(m => m.sales), refunds: sum(m => m.refunds), transactions: sum(m => m.transactions), gst: sum(m => m.gst), gst_unknown: sum(m => m.gst_unknown), net: sum(m => m.net), bills: sum(m => m.bills), expenses: sum(m => m.expenses), wages: out.some(m => m.wages !== null) ? sum(m => m.wages ?? 0) : null }
+  const totals = { sales: sum(m => m.sales), refunds: sum(m => m.refunds), transactions: sum(m => m.transactions), days: sum(m => m.days), gst: sum(m => m.gst), gst_unknown: sum(m => m.gst_unknown), net: sum(m => m.net), bills: sum(m => m.bills), expenses: sum(m => m.expenses), wages: out.some(m => m.wages !== null) ? sum(m => m.wages ?? 0) : null }
 
   const quarters: PackQuarter[] = []
   for (let q = quarterForYmd(to); ymd(q.period_end) >= from; q = priorQuarter(q)) {

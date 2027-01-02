@@ -1,3 +1,5 @@
+import { storedWeekStops } from '@/lib/staff/roster-check-load'
+import { CLOSED, orderClosed } from '@/lib/suppliers/cutoff'
 import { approveLinkedDraft, supplierIdForDb } from '@/lib/agents/reorder-draft'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
@@ -124,6 +126,9 @@ async function executeSchedule(
 
   // ROSTER-ONE — was an unchecked update of `published` alone: it reported success when nothing was written,
   // left status 'draft', and could publish hourly rows staff cannot open.
+  // MB12 — a yes on the card used to go round the stops the owner set on the Roster page.
+  const stops = await storedWeekStops(bid, week_start, outlet_id, await resolveBusinessTimezone(bid))
+  if (stops.length) return { ok: false, message: 'Not published, because of your own roster rules. ' + stops.join(' ') }
   const done = await publishStoredWeek(supabase, bid, week_start, outlet_id, await resolveBusinessTimezone(bid))
   if (!done.ok) return { ok: false, message: done.error }
 
@@ -150,6 +155,8 @@ export async function executeApprovedDecision(
 
   const bid = decision.business_id as string
   const decData = (decision.decision_data ?? {}) as Record<string, unknown>
+
+  if (orderClosed(decision)) return { ok: false, message: CLOSED } // C-D7
 
   let result: ExecuteResult
   switch (decision.agent_type as string) {

@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { createHouseRule, retireHouseRule } from '@/lib/aria/house-rules'
+import { originsOf, type RuleOrigin } from '@/lib/aria/rule-origin'
 import { businessNow, resolveTimezone } from '@/lib/date-au'
 import {
   evaluateGate, gateActionFromRow, ASK_ACTION_DOMAIN,
@@ -26,7 +27,7 @@ import {
 const RULE_COLS = 'id, effect, domains, action_kinds, max_amount_cents, scope, status, confirmed_by, valid_from, expires_at, memory_id, proposed_by, fire_count, last_fired_at, created_at'
 const GRANT_COLS = 'id, label, domain, action_kinds, scope, per_action_cap_cents, total_cap_cents, max_uses, granted_by, stepup_verified_at, valid_from, expires_at, revoked_at, created_at'
 
-export interface RuleRow extends StandingRule { memory_id: string | null; proposed_by: string; fire_count: number; last_fired_at: string | null; created_at: string; sentence?: string | null }
+export interface RuleRow extends StandingRule { memory_id: string | null; proposed_by: string; fire_count: number; last_fired_at: string | null; created_at: string; sentence?: string | null; /** S1-2 — the chat it came from, or how else it got here. */ origin?: RuleOrigin | null }
 export interface GrantRow extends ApprovalGrant { created_at: string; used_cents?: number; used_count?: number }
 
 export async function listRules(businessId: string): Promise<RuleRow[]> {
@@ -39,7 +40,9 @@ export async function listRules(businessId: string): Promise<RuleRow[]> {
     const { data: mem, error: memErr } = await supabaseAdmin.from('aria_business_memory').select('id, content').in('id', memIds)
     if (memErr) throw new Error('rule wording read failed: ' + memErr.message)
     const byId = new Map((mem ?? []).map(m => [m.id as string, m.content as string]))
-    for (const r of rows) r.sentence = r.memory_id ? byId.get(r.memory_id) ?? null : null
+    // S1-2 — where it came from is extra: a rule is still listed when that cannot be read.
+    const from = await originsOf(businessId, memIds).catch((e: Error) => { console.error('[rules]', e.message); return {} as Record<string, RuleOrigin> })
+    for (const r of rows) { r.sentence = r.memory_id ? byId.get(r.memory_id) ?? null : null; r.origin = r.memory_id ? from[r.memory_id] ?? null : null }
   }
   return rows
 }

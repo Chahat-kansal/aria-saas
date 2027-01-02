@@ -1,6 +1,7 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+import { isTillDraft } from '@/lib/social/till-draft'
 import { resolveOwnerBusinessId } from '@/lib/community/resolveOwnerBusinessId'
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { NextResponse } from 'next/server';
@@ -38,9 +39,10 @@ async function _GET(req: Request) {
     .eq('id', business_id).eq('user_id', user.id).maybeSingle();
   if (!biz) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
+  const COLS = 'id, platform, caption, hashtags, image_url, image_prompt, status, approval_status, scheduled_for, published_at, platform_url, publish_error, owner_request, aria_reasoning, reel_concept, reel_script, created_at, industry_context' as const;
   let query = supabase
     .from('social_posts')
-    .select('id, platform, caption, hashtags, image_url, image_prompt, status, approval_status, scheduled_for, published_at, platform_url, publish_error, owner_request, aria_reasoning, reel_concept, reel_script, created_at')
+    .select(COLS)
     .eq('business_id', business_id)
     .order('scheduled_for', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: false });
@@ -54,7 +56,14 @@ async function _GET(req: Request) {
     if (error.code === '42P01') return NextResponse.json({ posts: [] });
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  return NextResponse.json({ posts: posts ?? [] });
+  // MS-GROW — a draft with no time sorts after every post that has one, so a shop with 100 of those never saw what was waiting. They are read on their own.
+  let all = posts ?? [];
+  if (!status && !from && !to && all.length === 100) {
+    const waiting = await supabase.from('social_posts').select(COLS).eq('business_id', business_id).eq('status', 'draft').is('scheduled_for', null).order('created_at', { ascending: false }).limit(50);
+    if (waiting.error) return NextResponse.json({ error: waiting.error.message }, { status: 500 });
+    const had = new Set(all.map(p => p.id)); all = [...all, ...(waiting.data ?? []).filter(p => !had.has(p.id))];
+  }
+  return NextResponse.json({ posts: all.map(({ industry_context, ...p }) => ({ ...p, from_till: isTillDraft(industry_context) })) });
 }
 
 async function _PATCH(req: Request) {

@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio'
+import { guardUrl } from '@/lib/security/url-guard'
 
 export const UA = 'Mozilla/5.0 (compatible; AriaSEOBot/1.0; +https://ariaos.site/seo-bot)'
 export const PAGE_CAP = 50
@@ -56,7 +57,10 @@ export interface CrawlResult {
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 function normaliseStart(raw: string): URL | null {
-  try { return new URL(raw.startsWith('http') ? raw : 'https://' + raw) } catch { return null }
+  // M209 — the address is typed by a person, so it may not point this server at itself or at a private network.
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw.trim()) && !/^https?:/i.test(raw.trim())) return null
+  const g = guardUrl(/^https?:\/\//i.test(raw.trim()) ? raw.trim() : 'https://' + raw.trim())
+  return g.ok ? g.url! : null
 }
 
 // Strip hash + loop-y query params so ?page=2 etc collapse to one canonical variant.
@@ -104,7 +108,16 @@ async function fetchWithTimeout(url: string, method: 'GET' | 'HEAD' = 'GET'): Pr
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
   try {
-    return await fetch(url, { method, signal: ctrl.signal, redirect: 'follow', headers: { 'User-Agent': UA } })
+    // M209 — a page may send us on, and where it sends us is checked before we go.
+    let at = url
+    for (let hop = 0; hop < 6; hop++) {
+      if (!guardUrl(at).ok) throw new Error('address not allowed')
+      const res = await fetch(at, { method, signal: ctrl.signal, redirect: 'manual', headers: { 'User-Agent': UA } })
+      const to = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null
+      if (!to) return res
+      at = new URL(to, at).href
+    }
+    throw new Error('too many redirects')
   } finally { clearTimeout(timer) }
 }
 
@@ -275,4 +288,17 @@ function blankPage(url: string, depth: number, parent: string | null, status: nu
     h1s: [], headingLevels: [], images: [], links: [], hasJsonLd: false, inlineScriptCount: 0,
     wordCount: 0, bodyText: '', hasAddressTag: false, hasTelLink: false, hasMapsLink: false,
   }
+}
+
+/** M209 — one page, read the same way the crawl reads it. null = it could not be read, which is not the same as "fine". */
+export async function readPage(url: string): Promise<CrawledPageData | null> {
+  const base = normaliseStart(url)
+  if (!base) return null
+  const t0 = Date.now()
+  try {
+    const res = await fetchWithTimeout(base.href), ms = Date.now() - t0
+    if (!(res.headers.get('content-type') ?? '').toLowerCase().includes('html')) return { ...blankPage(url, 0, null, res.status, ms, 0, base), isHtml: false }
+    const { text, bytes } = await readCapped(res)
+    return { url, depth: 0, parentUrl: null, httpStatus: res.status, responseTimeMs: ms, pageSizeKb: Math.round(bytes / 1024), isHtml: true, isHttps: base.protocol === 'https:', ...parseHtml(url, text, base) }
+  } catch { return null }
 }

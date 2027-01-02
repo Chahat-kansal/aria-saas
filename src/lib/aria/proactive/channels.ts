@@ -1,6 +1,7 @@
 import { createHash, randomInt } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { notifyOwner } from '@/lib/push/notifyOwner'
+import { cleanADay, DEFAULT_A_DAY, withinAllowance, type Weight } from '@/lib/push/allowance'
 import { sendSMS, normalisePhone } from '@/lib/clicksend'
 import { sendEmail } from '@/lib/external-apis'
 import { sendWhatsApp, whatsappConfigured } from '@/lib/whatsapp'
@@ -39,6 +40,8 @@ export interface ChannelPrefs {
   quiet: { start: number; end: number }
   brief: { on: boolean; hour: number }
   nudges: { on: boolean }
+  /** V12 — how many times a day Aria may interrupt. Safety, fraud and food safety do not count. */
+  a_day: number
   /** M188 — a signed link to approve one thing without opening the app. Off until the owner turns it on. */
   approve_links: { on: boolean }
   recap: { on: boolean; weekday: number; hour: number }
@@ -56,7 +59,7 @@ export interface ChannelPrefs {
 export const DEFAULT_PREFS: ChannelPrefs = {
   push: { on: true }, email: { on: true },
   sms: { on: false, phone: null, verified_at: null }, whatsapp: { on: false, phone: null, verified_at: null },
-  quiet: { start: 21, end: 7 }, brief: { on: true, hour: 7 }, nudges: { on: true }, approve_links: { on: false }, recap: { on: true, weekday: 1, hour: 8 },
+  quiet: { start: 21, end: 7 }, brief: { on: true, hour: 7 }, nudges: { on: true }, a_day: DEFAULT_A_DAY, approve_links: { on: false }, recap: { on: true, weekday: 1, hour: 8 },
   codes: [], pending_verify: null, last: { brief_date: null, recap_date: null }, owner_email: null, threads: {},
 }
 
@@ -74,6 +77,7 @@ export function normalisePrefs(raw: unknown): ChannelPrefs {
     quiet: { start: hour(g('quiet').start, 21), end: hour(g('quiet').end, 7) },
     brief: { on: g('brief').on !== false, hour: hour(g('brief').hour, 7) },
     nudges: { on: g('nudges').on !== false },
+    a_day: cleanADay(c.a_day),
     approve_links: { on: g('approve_links').on === true },
     recap: { on: g('recap').on !== false, weekday: Number.isInteger(g('recap').weekday) && (g('recap').weekday as number) >= 0 && (g('recap').weekday as number) <= 6 ? g('recap').weekday as number : 1, hour: hour(g('recap').hour, 8) },
     codes: Array.isArray(c.codes) ? (c.codes as PendingCode[]).filter(x => x && typeof x.h === 'string') : [],
@@ -136,11 +140,13 @@ export interface DeliverArgs {
   approvableDecisionId?: string | null
   /** The words on the email's link. "Open Aria" when not given. */
   urlLabel?: string
+  /** V12 — left out: a nudge is ordinary, and a brief or recap the owner set a time for always goes. */
+  weight?: Weight
   /** The phone was already told about this thing itself: claim the slot, send the rest. */
   noPush?: boolean
 }
 
-export interface DeliverResult { held_quiet?: boolean; deduped?: boolean; channels: Partial<Record<Channel, string>>; code?: string }
+export interface DeliverResult { held_quiet?: boolean; /** V12 — over today's number: in Decisions now, in the next brief. */ held_allowance?: boolean; deduped?: boolean; channels: Partial<Record<Channel, string>>; code?: string }
 
 function kindOn(p: ChannelPrefs, k: DeliveryKind): boolean {
   return k === 'brief' ? p.brief.on : k === 'nudge' ? p.nudges.on : k === 'recap' ? p.recap.on : k === 'approve' ? p.approve_links.on : true
@@ -162,10 +168,19 @@ export async function deliverToOwner(a: DeliverArgs, deps: { now?: Date } = {}):
     const { data: biz, error: bizErr } = await supabaseAdmin.from('businesses').select('timezone, email, user_id, name').eq('id', a.businessId).maybeSingle()
     if (bizErr) console.error('[proactive/channels] business read failed:', bizErr.message)
     const tz = (biz?.timezone as string | null) ?? null
-    if (inQuietHours(prefs.quiet, tz, now)) { out.held_quiet = true; return out }
+    const weight: Weight = a.weight ?? (a.kind === 'nudge' || a.kind === 'job' ? 'normal' : 'always'), planned = a.kind === 'brief' || a.kind === 'recap'
+    if (inQuietHours(prefs.quiet, tz, now) && (weight !== 'always' || planned || a.kind === 'approve')) { out.held_quiet = true; return out }
+    if (!(await withinAllowance(a.businessId, tz, weight, now))) {
+      // The slot is claimed, so it is said once: in the brief.
+      const { error: heldErr } = await supabaseAdmin.from('owner_notifications').insert({
+        business_id: a.businessId, user_id: (biz?.user_id as string) ?? null, subject_type: a.subjectType, subject_id: a.subjectKey, reason: a.reason, title: a.title, body: a.short, delivered: false,
+      })
+      if (heldErr) { out.deduped = true; return out }
+      out.held_allowance = true; return out
+    }
 
     if (prefs.push.on && !a.noPush) {
-      const push = await notifyOwner({ business_id: a.businessId, subject_type: a.subjectType, subject_id: a.subjectKey, reason: a.reason, title: a.title, body: a.short, url: a.url })
+      const push = await notifyOwner({ business_id: a.businessId, subject_type: a.subjectType, subject_id: a.subjectKey, reason: a.reason, title: a.title, body: a.short, url: a.url, weight })
       if (push.status === 'deduped') { out.deduped = true; return out }
       out.channels.push = push.status
     } else {
@@ -195,6 +210,11 @@ export async function deliverToOwner(a: DeliverArgs, deps: { now?: Date } = {}):
     if (prefs.whatsapp.on && prefs.whatsapp.verified_at && prefs.whatsapp.phone) {
       const r = await sendWhatsApp(prefs.whatsapp.phone, short.slice(0, 600), { category: 'transactional', businessId: a.businessId, template: 'owner_' + a.kind })
       out.channels.whatsapp = r.status
+    }
+    // V12 — a text is an interruption too: it counts, and it is not listed in the brief as something they were not told.
+    if (out.channels.push !== 'sent' && (out.channels.sms === 'sent' || out.channels.whatsapp === 'sent')) {
+      const { error: toldErr } = await supabaseAdmin.from('owner_notifications').update({ delivered: true }).eq('business_id', a.businessId).eq('subject_type', a.subjectType).eq('subject_id', a.subjectKey).eq('reason', a.reason)
+      if (toldErr) console.error('[proactive/channels] sent, but not counted:', toldErr.message)
     }
     const ownerEmail = await ownerEmailFor(a.businessId, biz?.user_id as string | undefined, biz?.email as string | undefined)
     if (prefs.email.on && ownerEmail && !(a.kind === 'approve' && (out.channels.sms === 'sent' || out.channels.whatsapp === 'sent')) && (a.kind !== 'nudge' || (!prefs.sms.on && !prefs.whatsapp.on && !prefs.push.on))) {

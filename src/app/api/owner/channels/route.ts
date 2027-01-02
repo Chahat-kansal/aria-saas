@@ -28,6 +28,7 @@ const Body = z.object({
     quiet: z.object({ start: hour, end: hour }).partial().optional(),
     brief: z.object({ on: z.boolean(), hour }).partial().optional(),
     nudges: z.object({ on: z.boolean() }).partial().optional(),
+    a_day: z.number().int().min(0).max(20).optional(),
     approve_links: z.object({ on: z.boolean() }).partial().optional(),
     recap: z.object({ on: z.boolean(), weekday: z.number().int().min(0).max(6), hour }).partial().optional(),
   }).passthrough().optional(),
@@ -74,6 +75,7 @@ async function _POST(req: Request, _ctx: unknown, { businessId, userId }: { busi
       quiet: { start: p.quiet?.start ?? cur.quiet.start, end: p.quiet?.end ?? cur.quiet.end },
       brief: { on: p.brief?.on ?? cur.brief.on, hour: p.brief?.hour ?? cur.brief.hour },
       nudges: { on: p.nudges?.on ?? cur.nudges.on },
+      a_day: p.a_day ?? cur.a_day,
       approve_links: { on: p.approve_links?.on ?? cur.approve_links.on },
       recap: { on: p.recap?.on ?? cur.recap.on, weekday: p.recap?.weekday ?? cur.recap.weekday, hour: p.recap?.hour ?? cur.recap.hour },
       // The address inbound email must come FROM: the owner's own sign-in email, read from their session's

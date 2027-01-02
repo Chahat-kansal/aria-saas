@@ -74,6 +74,7 @@ export function JobStrip({ businessId, refreshKey }: { businessId: string | null
           </div>
         )
       })}
+      {jobs.length > 1 && <a href="/dashboard/agents/now" style={{ fontSize: 14, color: 'inherit', minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>Stop everything</a>}
       {msg && <div role="status" style={{ fontSize: 12, opacity: .8 }}>{msg}</div>}
       <style>{'@keyframes ax-job-pulse { 0%,100% { opacity:1 } 50% { opacity:.3 } }'}</style>
     </div>

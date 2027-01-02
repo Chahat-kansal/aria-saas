@@ -712,7 +712,7 @@ export interface RunTurnOptions {
    * `decide()` — which is also why `decide()` no longer offers it.
    */
   readonly savePlanGate?: (input: TurnInput) => Promise<TurnResult | null>
-  readonly spendGates?: (bid: string) => Promise<TurnResult | null>
+  readonly spendGates?: (bid: string, message?: string) => Promise<TurnResult | null>
   readonly onRecord?: (record: TurnRecord) => void
   /**
    * PARITY-2A PHASE 1 — store the turn's blocks and follow-ups with the answer the lane just saved,
@@ -793,7 +793,7 @@ export async function runTurn(envelope: TurnEnvelope, opts: RunTurnOptions) {
 
   // ── stage 0c · the spend gates (route.ts:403-440) ────────────────────────────────────────────
   t = Date.now()
-  const spend = opts.spendGates ? await opts.spendGates(envelope.bid) : null
+  const spend = opts.spendGates ? await opts.spendGates(envelope.bid, parsed.message) : null
   mark('admit_spend', t)
   if (spend) return leave(spend, 'admission (spend)')
 

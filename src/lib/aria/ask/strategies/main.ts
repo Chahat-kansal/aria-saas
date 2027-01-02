@@ -74,6 +74,7 @@ import { degradedGroundedAnswer } from '@/lib/aria/degraded-answer'
 import type { ProviderAttempt } from '@/lib/ai-router'
 import { findCachedAnswer } from '@/lib/aria/cached-answer'
 import { ARIA_POS_TOOLS, executePOSTool } from '@/lib/aria-tools'
+import { RunTaint } from '@/lib/aria/taint'
 import { groundingNotice } from '@/lib/aria/prompt/assemble'
 import { ARIA_CONSTITUTION } from '@/lib/aria/prompt/constitution'
 import { slimTools, slimSystemPrompt } from '@/lib/aria/slim-context'
@@ -1207,6 +1208,12 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     toolResult = { raw: deg.reply, tool_calls: [], iterations: 0, thinking_tokens: 0, cost_cents: 0, latency_ms: 0, success: deg.provider !== 'none' }
   } else {
     const toolGate = makeTurnToolGate(bid, userId ?? null)
+    // V2 — what this run has read about people, and so what may still leave. Her instructions already name the best customers.
+    const taint = new RunTaint({
+      ownerText: [message, ...historyMessages.filter(m => m.role === 'user').map(m => m.content)].join('\n'),
+      names: (ctx?.top_customers_alltime ?? []).map(c => c.name),
+      context: historyMessages.filter(m => m.role === 'assistant').map(m => m.content).join('\n'),
+    })
     try {
     toolResult = await callModel({
       // MS16 phase 4 — the only streaming call site.
@@ -1223,7 +1230,13 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       // them and return a not-executed notice so Aria proposes the change and asks the owner to confirm via
       // the action flow, rather than silently changing a price or sending a message mid-answer.
       executeTool: async (name, input) => {
-        if (CONNECTOR_ASK_TOOL_NAMES.has(name)) return handleConnectorAskTool(name, input, bid, userId ?? null)
+        if (CONNECTOR_ASK_TOOL_NAMES.has(name)) {
+          const out = await handleConnectorAskTool(name, input, bid, userId ?? null, taint.needsYes(input))
+          taint.note(name, input, out)
+          return out
+        }
+        const leaving = taint.check(name, input)
+        if (leaving) return leaving
         // PARITY-10 P4 — the owner's per-tool setting (Read / Ask me / Never) and the asker's role. With no
         // setting saved this returns null for every tool, so behaviour is exactly as before; the confirm
         // gate below still holds for the three send/price tools whatever the setting says.
@@ -1242,7 +1255,9 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
           stagedMessage = planMessage(made.draft)
           return { not_executed: true, drafted: true, tool: name, message: 'Drafted, not sent. A card under your answer shows the recipient and the exact words with a Send button, and only that tap sends it. Say briefly that the draft is ready to check and send below. Do not repeat the whole message and do not ask the owner to type confirm.' }
         }
-        return executePOSTool(name, input, bid)
+        const out = await executePOSTool(name, input, bid)
+        taint.note(name, input, out)
+        return out
       },
       maxTokens,
       maxIterations: routedModel === 'haiku' ? 4 : 8,
