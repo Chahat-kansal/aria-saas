@@ -14,7 +14,7 @@ async function _POST(req: Request) {
   if (!email || !code) return NextResponse.json({ error: 'email and code required' }, { status: 400 })
 
   const ip = (req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip') ?? 'unknown').split(',')[0].trim()
-  const rl = await limit('staff-verify:email-ip:' + email + ':' + ip, { requests: 5, window: '15 m' })
+  const rl = await limit('staff-verify:email-ip:' + email + ':' + ip, { requests: 5, window: '15 m', whenDown: 'refuse' })
   if (!rl.ok) {
     return NextResponse.json(
       { error: 'Too many attempts. Please wait before trying again.' },

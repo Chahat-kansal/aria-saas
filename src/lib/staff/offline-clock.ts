@@ -5,6 +5,8 @@
  * by the page or, on browsers with Background Sync, by the service worker after the app has been closed. Each tap has an
  * id made here, and the server records an id once, so sending twice is safe. Browser only.
  */
+import { isNewer, QUEUE_VERSION } from '@/lib/offline-version'
+
 export type TapAction = 'in' | 'break_start' | 'break_end' | 'out'
 export interface Tap {
   id: string
@@ -15,6 +17,8 @@ export interface Tap {
   device_at: string
   /** Whose tap, for a shared tablet's list. */
   who?: string
+  /** M78 — the shape it was kept in. public/staff-sw.js checks the same number. */
+  v?: number
   done?: boolean; ok?: boolean; said?: string; settled_at?: string
 }
 export type ClockNow = 'out' | 'working' | 'on_break' | 'missed_out'
@@ -53,7 +57,7 @@ const tx = async <T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRe
   const d = await db()
   return new Promise((resolve, reject) => { const t = d.transaction('clock', mode), r = run(t.objectStore('clock')); t.oncomplete = () => resolve(r.result); t.onerror = () => reject(t.error) })
 }
-export const allTaps = async (): Promise<Tap[]> => { try { return ((await tx('readonly', s => s.getAll())) as Tap[]).sort((a, b) => a.device_at.localeCompare(b.device_at)) } catch { return [] } }
+export const allTaps = async (): Promise<Tap[]> => { try { return ((await tx('readonly', s => s.getAll())) as Tap[]).sort((a, b) => String(a.device_at ?? '').localeCompare(String(b.device_at ?? ''))) } catch { return [] } }
 export const waitingTaps = async (): Promise<Tap[]> => (await allTaps()).filter(t => !t.done)
 export const forget = async (id: string): Promise<void> => { try { await tx('readwrite', s => s.delete(id)) } catch { /* nothing kept */ } }
 
@@ -69,7 +73,7 @@ function askBrowserToSend(): void {
 
 /** Keep a tap on the device. Returns false when the device cannot keep it (private mode with storage off). */
 export async function keepTap(t: Tap): Promise<boolean> {
-  try { await tx('readwrite', s => s.put(t)) } catch { return false }
+  try { await tx('readwrite', s => s.put({ ...t, v: QUEUE_VERSION.clock })) } catch { return false }
   askBrowserToSend()
   return true
 }
@@ -83,6 +87,9 @@ export async function postTap(url: string, body: unknown, headers: Record<string
   try { return await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: stop.signal }) } catch { return null } finally { clearTimeout(timer) }
 }
 
+/** M78 — kept by a newer version of the app. It stays here, and the screen says to open the app again. */
+export const tooNew = (t: Tap): boolean => isNewer('clock', t)
+
 let sending: Promise<number> | null = null
 /**
  * Send what is waiting, oldest first. Stops at the first one that cannot reach the server. Returns how many were settled.
@@ -93,6 +100,7 @@ export function sendWaiting(mine: (t: Tap) => boolean = () => true): Promise<num
   sending = (async () => {
     let n = 0
     for (const t of (await waitingTaps()).filter(mine)) {
+      if (tooNew(t)) break // in order: nothing after it goes before it
       let r: Response
       try { r = await fetch(t.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(t.headers ?? {}) }, body: JSON.stringify(t.body) }) } catch { break }
       if (r.status >= 500 || r.status === 401) break

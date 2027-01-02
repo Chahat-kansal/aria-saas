@@ -19,7 +19,7 @@ import { verifySvix, emailAuthenticated, newEmailText } from '@/lib/aria/proacti
  * An unknown or unauthenticated sender gets NOTHING — not even a bounce from us.
  */
 async function _POST(req: Request) {
-  const rl = await rateLimit('wh:owner-email:' + clientIp(req), 60, 60)
+  const rl = await rateLimit('wh:owner-email:' + clientIp(req), 60, 60, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   const secret = process.env.RESEND_WEBHOOK_SECRET
   const apiKey = process.env.RESEND_API_KEY

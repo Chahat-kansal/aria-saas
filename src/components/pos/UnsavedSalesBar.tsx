@@ -57,18 +57,18 @@ export default function UnsavedSalesBar({ sales, businessId }: { sales: UnsavedS
             Kept on this device. Do not ring it up again. Retrying only records the sale: it never charges a card.
           </p>
           {shown.map(s => {
-            const other = s.after.business_id !== null && businessId !== null && s.after.business_id !== businessId
+            const other = !s.cannot && s.after.business_id !== null && businessId !== null && s.after.business_id !== businessId
             return (
               <div key={s.ref} style={{ borderTop: '1px solid rgba(212,169,94,0.25)', padding: '8px 0', fontSize: 13, lineHeight: 1.45 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontWeight: 600 }}>
-                  <span>{new Date(s.sold_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · {s.after.item_count} item{s.after.item_count === 1 ? '' : 's'} · {METHOD[s.after.payment_method] ?? s.after.payment_method}{s.after.customer?.name ? ' · ' + s.after.customer.name : ''}</span>
-                  <span>A${(Number(s.after.total) || 0).toFixed(2)}</span>
+                  <span>{s.sold_at ? new Date(s.sold_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Time unknown'}{s.cannot ? '' : <> · {s.after.item_count} item{s.after.item_count === 1 ? '' : 's'} · {METHOD[s.after.payment_method] ?? s.after.payment_method}{s.after.customer?.name ? ' · ' + s.after.customer.name : ''}</>}</span>
+                  <span>{Number.isFinite(s.after.total) || !s.cannot ? `A$${(Number(s.after.total) || 0).toFixed(2)}` : 'Amount unknown'}</span>
                 </div>
                 <div style={{ color: s.state === 'refused' ? '#F2A29B' : '#E5CFA5' }}>
                   {other ? 'Rung up under another business. Switch back to it and it will be saved.'
                     : s.state === 'refused' ? 'Refused: ' + (s.reason ?? 'no reason given') + ' Fix that, then tap Retry.'
                       : s.state === 'sending' ? 'Trying again now…'
-                        : (s.reason ?? 'Waiting.') + (s.state === 'waiting' ? ' It keeps trying by itself.' : '')}
+                        : (s.reason ?? 'Waiting.') + (s.state === 'waiting' && !s.cannot ? ' It keeps trying by itself.' : '')}
                 </div>
                 {!other && s.state === 'refused' && s.after.bill_id && <GivenBack sale={s} done={() => sales.givenBack(s.ref)} />}
                 {!other && s.state === 'refused' && paidByBalance(s) && (

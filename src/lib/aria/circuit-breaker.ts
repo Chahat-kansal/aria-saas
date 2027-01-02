@@ -184,7 +184,7 @@ export async function recordAnthropicFailure(triggerError: string): Promise<{ tr
   if (noKeyHere(triggerError)) return { tripped: false }
   try {
     // Count failures in the rolling window via the atomic RPC.
-    const r = await rateLimit(`circuit-fail:${PROVIDER}`, FAIL_THRESHOLD, FAIL_WINDOW_SEC)
+    const r = await rateLimit(`circuit-fail:${PROVIDER}`, FAIL_THRESHOLD, FAIL_WINDOW_SEC, { failClosed: false })
     if (r.allowed) return { tripped: false } // still under threshold
 
     // MIND-1 — SLOW IS NOT DOWN. The dashboard's four advisers each stop at 18 s; three slow ones tripped this for

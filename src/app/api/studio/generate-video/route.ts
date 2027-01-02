@@ -8,9 +8,11 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateOptionalBody, validateQuery } from '@/lib/api/validate'
 import { guardUrl } from '@/lib/security/url-guard'
+import { resolveOwnerBusinessId } from '@/lib/community/resolveOwnerBusinessId'
+import { isStudioVideoUnlocked, requireStudioVideo } from '@/lib/studio/paid-media-gate'
 
 // M21 B6 — the query keys this route reads (all optional strings, unknown keys kept).
-const RouteQuery = z.object({ job_id: z.string().optional(), prompt: z.string().optional() }).passthrough()
+const RouteQuery = z.object({ job_id: z.string().optional(), prompt: z.string().optional(), access: z.string().optional() }).passthrough()
 
 // M21 — a video prompt and an optional source image URL. The handler keeps its own messages.
 const GenerateVideoBody = z.object({
@@ -47,6 +49,12 @@ async function _POST(req: Request) {
   if (body.image_url && !guardUrl(body.image_url).ok) {
     return NextResponse.json({ error: 'image_url must be a public http(s) link' }, { status: 400 })
   }
+
+  // STUDIO-SPEND-GATE — locked until an Aria admin unlocks this business, then a daily limit.
+  const businessId = await resolveOwnerBusinessId(supabase, user.id)
+  if (!businessId) return NextResponse.json({ error: 'No business' }, { status: 400 })
+  const denied = await requireStudioVideo(businessId)
+  if (denied) return denied
 
   const instance: Record<string, unknown> = { prompt: body.prompt }
   if (body.image_url) {
@@ -117,6 +125,11 @@ async function _GET(req: Request) {
   const qp = validateQuery(req, RouteQuery)
   if ('error' in qp) return qp.error
   const searchParams = qp.params
+  // STUDIO-SPEND-GATE — ?access=1 tells the Video tab whether to show the locked notice. It spends nothing.
+  if (searchParams.get('access')) {
+    const businessId = await resolveOwnerBusinessId(supabase, user.id)
+    return NextResponse.json({ unlocked: businessId ? await isStudioVideoUnlocked(businessId) : false })
+  }
   const jobId = searchParams.get('job_id')
   const prompt = searchParams.get('prompt') ?? null
   if (!jobId) return NextResponse.json({ error: 'job_id required' }, { status: 400 })

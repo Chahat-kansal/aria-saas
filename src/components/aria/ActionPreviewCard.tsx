@@ -1,4 +1,5 @@
 'use client'
+import { canUndoAction, CANNOT_UNDO } from '@/lib/undo/can-undo'
 import type { PlannedAction } from '@/lib/aria/ask/action-planner'
 
 interface Props {
@@ -42,7 +43,7 @@ export default function ActionPreviewCard({ action, onConfirm, onCancel, loading
       <div className="flex items-center justify-between text-xs" style={{ color: 'rgba(255,255,255,0.55)' }}>
         <span>{action.affected_count} item{action.affected_count !== 1 ? 's' : ''} affected</span>
         {action.estimated_impact && <span>{action.estimated_impact}</span>}
-        {action.reversible && <span style={{ color: '#22c55e' }}>Reversible within 1 hour</span>}
+        {canUndoAction(action.type) ? <span style={{ color: '#22c55e' }}>Reversible within 1 hour</span> : !proposePlan && <span className="text-white">{CANNOT_UNDO}</span>}
       </div>
 
       <div className="flex gap-2 pt-1">

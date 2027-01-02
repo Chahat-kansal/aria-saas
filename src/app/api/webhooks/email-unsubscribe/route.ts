@@ -32,7 +32,7 @@ async function handle(token: string | null): Promise<{ status: number; ok: boole
 }
 
 export async function POST(req: Request) {
-  const rl = await rateLimit(`wh:unsub:${clientIp(req)}`, 60, 60)
+  const rl = await rateLimit(`wh:unsub:${clientIp(req)}`, 60, 60, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
   const url = new URL(req.url)
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
 }
 
 export async function GET(req: Request) {
-  const rl = await rateLimit(`wh:unsub:${clientIp(req)}`, 60, 60)
+  const rl = await rateLimit(`wh:unsub:${clientIp(req)}`, 60, 60, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
   const token = new URL(req.url).searchParams.get('token')

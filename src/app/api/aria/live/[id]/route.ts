@@ -24,7 +24,7 @@ const RouteQuery = z.object({ catalogue: z.string().optional() }).passthrough()
 export async function GET(req: Request, { params }: { params: { id: string } }) {
   const c = await artifactCaller()
   if (!c.ok) return c.res
-  const rl = await rateLimit('artifact:live-open:' + c.bid, 240, 3600)
+  const rl = await rateLimit('artifact:live-open:' + c.bid, 240, 3600, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   try {
     const h = await readDedicatedHead(c.bid, String(params?.id ?? ''), 'live_numbers')

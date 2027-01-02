@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { costWords } from '@/lib/pricing/cost-words'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { resolveCostFor } from '@/lib/inventory/resolve-cost'
+import { adjustOutletStock, resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -138,6 +139,11 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
     if (wasteErr) return NextResponse.json({ error: 'Nothing was written off: ' + wasteErr }, { status: 500 })
     const { error: stockErr } = await supabaseAdmin.from('pos_products').update({ stock_quantity: newQty, updated_at: new Date().toISOString() }).eq('id', product_id).eq('business_id', bid)
     if (stockErr) return NextResponse.json({ error: 'The waste was recorded, but the stock count was not changed: ' + stockErr.message }, { status: 500 })
+    // STOCK-PROOF — the outlet's count is the one the till, the reorder list and the counts use. Only the old product total went down.
+    if (qty > 0) {
+      const outletId = await resolveOutletId(supabaseAdmin, bid)
+      if (outletId && await adjustOutletStock(supabaseAdmin, { businessId: bid, outletId, productId: String(product_id), delta: -qty }) === null) return NextResponse.json({ error: 'The waste was recorded, but the outlet\'s stock count was not changed. Please correct it in Stock.' }, { status: 500 })
+    }
     if (alert_id) await supabaseAdmin.from('pos_expiry_alerts').update({ acknowledged: true }).eq('id', alert_id).eq('business_id', bid)
     return NextResponse.json({ ok: true, new_qty: newQty })
   }

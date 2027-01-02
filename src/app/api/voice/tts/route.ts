@@ -27,7 +27,7 @@ const TtsBody = z.object({ text: z.unknown().optional(), language: z.unknown().o
  * 404 `no_provider` → the client keeps window.speechSynthesis.
  */
 export const POST = withBusinessContext('voice/tts', async (req: Request, _ctx, { businessId }) => {
-  const rl = await limit('voice:tts:' + businessId, { requests: 60, window: '1 m' })
+  const rl = await limit('voice:tts:' + businessId, { requests: 60, window: '1 m', whenDown: 'refuse' })
   if (!rl.ok) return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
   // PARITY-14+15 P2 — the owner's Premium voice switch. 403 voice_off → the client keeps the phone's own voice.
   if (!(await capabilityAllowed(businessId, 'voice'))) return NextResponse.json({ error: 'voice_off', message: capabilityOffText('voice') }, { status: 403 })

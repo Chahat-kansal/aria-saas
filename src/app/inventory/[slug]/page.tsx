@@ -5,7 +5,8 @@ import { P, JAKARTA, HARD_SHADOW, greetWord as pgreet, pipelDate, pfirst } from 
 import { QtyNumber } from '@/components/inventory/ui/QtyNumber'
 import { PipelStatusBar, PipelTopBar, PipelGreeting, PipelTitle, PipelBottomNav, PipelSegment, PipelSectionHead, PipelHero, PipelTile, PipelNeed, PipelButton, PipelStat, PIcon } from '@/components/inventory/ui/pipel'
 import { PipelScanner } from '@/components/inventory/ui/PipelScanner'
-import { enqueueWrite, allWrites, removeWrite, markFailed, mintKey } from '@/lib/inventory/offline-queue'
+import { enqueueWrite, allWrites, removeWrite, markFailed, mintKey, canSend, waitsForNewer } from '@/lib/inventory/offline-queue'
+import { NEWER_SAID } from '@/lib/offline-version'
 import { ForecastText, type ItemForecasts } from '@/components/forecast/ItemForecast'
 import { COST_SOURCE_LABEL } from '@/lib/inventory/resolve-cost'
 
@@ -61,7 +62,7 @@ interface ScanMatch { id: string; name: string; sku: string | null; price: numbe
 // INV-OFFLINE-2: in-session product catalog shape (cost_price from pos_products, not enriched).
 interface CatalogProduct { id: string; name: string; sku: string | null; price: number; on_hand: number; cost_price: number | null }
 interface WasteItem { id: string; product_name: string; quantity: number; unit: string; reason: string; recorded_by: string; recorded_at: string; cost_cents: number | null }
-interface WasteToday { acting: { id: string; name: string }; reasons: string[]; items: WasteItem[]; total_cost_cents: number; count: number }
+interface WasteToday { acting: { id: string; name: string }; reasons: string[]; items: WasteItem[]; total_cost_cents: number; count: number; uncosted?: number }
 interface AdjustRecent { id: string; product_id: string; product_name: string; delta: number; reason: string; adjusted_by: string; created_at: string; value_dollars: number | null }
 interface AdjustData { acting: { id: string; name: string }; role: string; can_adjust: boolean; reasons: string[]; recent: AdjustRecent[] }
 interface ReportSection { title: string; columns: string[]; rows: Array<Array<string | number>>; empty?: string; total_row?: Array<string | number> }
@@ -112,6 +113,7 @@ export default function InventoryStaffApp() {
   // INV-OFFLINE — offline detection + a queue for the safe writes (waste/temp/count). Online path unchanged.
   const [online, setOnline] = useState(true)
   const [pending, setPending] = useState(0)
+  const [newer, setNewer] = useState(0) // M78 — kept by a newer version of this app
   const [syncing, setSyncing] = useState(false)
   const [syncMsg, setSyncMsg] = useState('')
   const [offlineToast, setOfflineToast] = useState('')
@@ -1016,9 +1018,9 @@ export default function InventoryStaffApp() {
   }
 
   // ── INV-OFFLINE — detect offline, queue safe writes, replay on reconnect ──
-  const refreshPending = useCallback(async () => { const w = await allWrites(); setPending(w.filter(x => x.status === 'pending').length) }, [])
+  const refreshPending = useCallback(async () => { const w = await allWrites(); setPending(w.filter(x => x.status === 'pending').length); setNewer(w.filter(waitsForNewer).length) }, [])
   const replayQueue = useCallback(async () => {
-    const w = (await allWrites()).filter(x => x.status === 'pending').sort((a, b) => a.client_ts - b.client_ts)
+    const w = (await allWrites()).filter(canSend).sort((a, b) => a.client_ts - b.client_ts)
     if (w.length) {
       setSyncing(true); let failed = 0
       for (const e of w) {
@@ -1111,6 +1113,7 @@ export default function InventoryStaffApp() {
         : syncing ? `Syncing ${pending} change${pending === 1 ? '' : 's'}…`
           : syncMsg ? syncMsg
             : `${pending} change${pending === 1 ? '' : 's'} pending sync`}
+      {newer > 0 && <div role="alert">{newer === 1 ? '1 of them is' : `${newer} of them are`} not sent. {NEWER_SAID}</div>}
     </div>
   ) : null
   const offlineToastEl = offlineToast ? (
@@ -1829,7 +1832,7 @@ export default function InventoryStaffApp() {
 
             <div style={{ margin: '18px 2px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <b style={{ fontSize: 14, fontWeight: 600 }}>Waste today</b>
-              {wasteTodayState === 'ok' && wasteToday && <span style={{ fontSize: 12.5, fontWeight: 700, color: T.red }}>{dollars(wasteToday.total_cost_cents)} lost</span>}
+              {wasteTodayState === 'ok' && wasteToday && <span style={{ fontSize: 12.5, fontWeight: 700, color: T.red }}>{dollars(wasteToday.total_cost_cents)} lost{wasteToday.uncosted ? `, plus ${wasteToday.uncosted} with no cost on file` : ''}</span>}
             </div>
             {wasteTodayState === 'loading' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>{[...Array(2)].map((_, i) => <div key={i} style={{ height: 52, borderRadius: 13, background: '#fff', border: `1.5px solid ${T.line}` }} />)}</div>

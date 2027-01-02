@@ -34,7 +34,7 @@ export async function GET(req: Request) {
   let CORS: Record<string, string> = BASE
   const nf = () => NextResponse.json({ error: 'Not found' }, { status: 404, headers: CORS })
   if (!token || !/^[0-9a-f-]{36}$/i.test(convId) || !visitorId) return nf()
-  const rl = await limit('widget:poll:' + convId, { requests: 30, window: '1 m' })
+  const rl = await limit('widget:poll:' + convId, { requests: 30, window: '1 m', whenDown: 'refuse' })
   if (!rl.ok) return NextResponse.json({ messages: [] }, { status: 429, headers: CORS })
   const { data: cfg, error } = await supabaseAdmin.from('widget_configs').select('business_id, allowed_domain').eq('chat_token', token).eq('enabled', true).limit(1).maybeSingle()
   if (error || !cfg?.business_id) return nf()

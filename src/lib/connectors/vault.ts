@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { runLater } from '@/lib/db/run-later'
 import { getConnectorTokens } from '@/lib/integrations/connector-tokens'
 import { getSquareTokens } from '@/lib/integrations/square'
 import { getSlackAccessToken } from '@/lib/integrations/slack'
@@ -47,12 +48,22 @@ export async function putSecret(businessId: string, integrationKey: string, kind
   if (error) throw new Error('vault write failed: ' + error.message)
 }
 
+/**
+ * M88 — every read of a secret leaves one line in the audit log: which connection, which kind, whether there was one. Never the secret, its length or a hash.
+ * Written beside the read, so the call is not slower and never fails because of it; a line that could not be written is said in the server log.
+ */
+function noteRead(businessId: string, integrationKey: string, kind: SecretKind, found: 'yes' | 'none' | 'failed'): void {
+  runLater(supabaseAdmin.from('audit_logs').insert({ business_id: businessId, user_id: null, action: 'secret.read', resource_type: 'connector_secret', resource_id: null, metadata: { connection: integrationKey, kind, found } }), 'audit_logs secret.read')
+}
+
 export async function getSecret(businessId: string, integrationKey: string, kind: SecretKind): Promise<string | null> {
   const { data, error } = await supabaseAdmin.rpc('aria_connector_secret_get', {
     p_business_id: businessId, p_integration_key: integrationKey, p_kind: kind,
   })
+  const secret = typeof data === 'string' && data.length > 0 ? data : null
+  noteRead(businessId, integrationKey, kind, error ? 'failed' : secret ? 'yes' : 'none')
   if (error) throw new Error('vault read failed: ' + error.message)
-  return typeof data === 'string' && data.length > 0 ? data : null
+  return secret
 }
 
 /** All of one business's connection rows (safe columns only). */

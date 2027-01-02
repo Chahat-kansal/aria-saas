@@ -25,7 +25,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if ('error' in v) return v.error
   const body = v.data
   const artifactId = String(params?.id ?? '')
-  const rl = await rateLimit('artifact:edit:' + c.bid, 40, 3600)
+  const rl = await rateLimit('artifact:edit:' + c.bid, 40, 3600, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   try {
     let r

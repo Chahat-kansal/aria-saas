@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   const body = parsed.data as { request?: unknown }
   const request = typeof body.request === 'string' ? body.request.trim().slice(0, 2000) : ''
   if (request.length < 3) return NextResponse.json({ error: 'Say what the tool should do.' }, { status: 400, headers: NO_STORE })
-  const rl = await rateLimit('artifact:mini-app:' + c.bid, 20, 3600)
+  const rl = await rateLimit('artifact:mini-app:' + c.bid, 20, 3600, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   try {
     const id = await startArtifact({ businessId: c.bid, userId: c.userId, conversationId: null, request, kind: 'mini_app', layout: 'tool_app', title: 'Tool' })

@@ -7,6 +7,7 @@
  * not sales and must never be read as one.
  */
 import type { SentLine } from '@/lib/pos/bill-cart'
+import { isNewer, NEWER_SAID, QUEUE_VERSION } from '@/lib/offline-version'
 
 export const OUTBOX_PREFIX = 'aria_pos_bill_order:'
 export const SEND_TIMEOUT_MS = 20_000
@@ -14,7 +15,7 @@ export interface BillOrder {
   op: 'add'; bill_id: string; send_id: string; table_id: string | null; more_table_ids?: string[]; name: string | null; covers?: number | null
   served_by: string | null; outlet_id: string | null; customer_id: string | null; note?: string | null; lines: SentLine[]
 }
-export interface WaitingOrder { ref: string; at: number; business_id: string; label: string; order: BillOrder; state: 'sending' | 'waiting' | 'refused'; tries: number; last_try: number; reason: string | null; /** The order as it was on screen, to put back. */ cart: unknown[] }
+export interface WaitingOrder { ref: string; at: number; business_id: string; label: string; order: BillOrder; state: 'sending' | 'waiting' | 'refused'; tries: number; last_try: number; reason: string | null; /** The order as it was on screen, to put back. */ cart: unknown[]; /** M78 */ v?: number }
 export interface OrderAnswer { bill_id: string; sent: number; on_new_bill?: boolean; tables_taken?: string[] }
 
 export function createBillOutbox(deps: { send: (body: string) => Promise<Response>; onSaved: (o: WaitingOrder, a: OrderAnswer) => void }) {
@@ -29,7 +30,7 @@ export function createBillOutbox(deps: { send: (body: string) => Promise<Respons
     try {
       for (let i = 0; st && i < st.length; i++) {
         const k = st.key(i); if (!k?.startsWith(OUTBOX_PREFIX)) continue
-        try { const o = JSON.parse(st.getItem(k) ?? '') as WaitingOrder; if (o?.ref && o.order) out.set(o.ref, o) } catch { console.error('[bill-outbox] unreadable order left in place:', k) }
+        try { const o = JSON.parse(st.getItem(k) ?? '') as WaitingOrder; if (o?.ref && o.order) out.set(o.ref, isNewer('bill_order', o) ? { ...o, state: 'waiting', tries: Math.max(1, Number(o.tries) || 0), reason: NEWER_SAID } : o) } catch { console.error('[bill-outbox] unreadable order left in place:', k) }
       }
     } catch { /* memory still answers */ }
     memory.forEach((o, ref) => out.set(ref, o))
@@ -52,7 +53,7 @@ export function createBillOutbox(deps: { send: (body: string) => Promise<Respons
     busy = true
     try {
       for (const o of all()) {
-        if (o.business_id !== biz) continue
+        if (o.business_id !== biz || isNewer('bill_order', o)) continue
         if (o.state === 'refused' && !now) continue
         if (!now && o.tries > 0 && Date.now() - o.last_try < Math.min(60_000, 5_000 * o.tries)) break // keep the order they were taken in
         const tried = { ...o, state: 'sending' as const, tries: o.tries + 1, last_try: Date.now() }
@@ -73,7 +74,7 @@ export function createBillOutbox(deps: { send: (body: string) => Promise<Respons
   return {
     /** Kept first, then sent, in the same tick. */
     add(o: Pick<WaitingOrder, 'business_id' | 'label' | 'order' | 'cart'>) {
-      write({ ...o, ref: o.order.send_id, at: Date.now(), state: 'waiting', tries: 0, last_try: 0, reason: null }); void pump(false)
+      write({ ...o, v: QUEUE_VERSION.bill_order, ref: o.order.send_id, at: Date.now(), state: 'waiting', tries: 0, last_try: 0, reason: null }); void pump(false)
     },
     retry: () => pump(true),
     /** Staff take a refused order back into the till. */

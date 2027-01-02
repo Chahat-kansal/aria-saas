@@ -5,7 +5,11 @@
 // NOT queued — they're blocked offline by the page. Best-effort: if IndexedDB is unavailable, enqueue returns false
 // and the caller blocks instead (never a silent drop).
 
+import { isNewer, QUEUE_VERSION } from '@/lib/offline-version'
+
 export interface QueuedWrite {
+  /** M78 — the shape it was kept in. */
+  v?: number
   id?: number
   endpoint: string
   method: string
@@ -35,13 +39,17 @@ export async function enqueueWrite(w: Omit<QueuedWrite, 'id' | 'status'>): Promi
     const db = await openDb()
     return await new Promise<boolean>((resolve) => {
       const tx = db.transaction(STORE, 'readwrite')
-      tx.objectStore(STORE).add({ ...w, status: 'pending' })
+      tx.objectStore(STORE).add({ ...w, v: QUEUE_VERSION.stock, status: 'pending' })
       tx.oncomplete = () => resolve(true)
       tx.onerror = () => resolve(false)
       tx.onabort = () => resolve(false)
     })
   } catch { return false }
 }
+
+/** M78 — what this page may send. What a newer version kept stays, and `waitsForNewer` says so on the screen. */
+export const canSend = (w: QueuedWrite): boolean => w.status === 'pending' && !isNewer('stock', w)
+export const waitsForNewer = (w: QueuedWrite): boolean => isNewer('stock', w)
 
 export async function allWrites(): Promise<QueuedWrite[]> {
   try {

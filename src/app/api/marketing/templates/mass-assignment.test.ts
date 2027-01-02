@@ -39,6 +39,7 @@ const h = vi.hoisted(() => {
   return { writes, rows, errors, fakeDb }
 })
 
+vi.mock('@/lib/access/manager-bid', () => ({ managerBid: async () => 'b1' })) // who may: src/lib/access/manager-bid.test.ts
 vi.mock('@/lib/supabase-server', () => ({ createServerSupabaseClient: () => h.fakeDb() }))
 vi.mock('@/lib/supabase-admin', () => ({ supabaseAdmin: h.fakeDb() }))
 
