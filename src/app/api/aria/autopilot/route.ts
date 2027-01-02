@@ -15,6 +15,7 @@ import { getBusinessContext, hasEnoughData } from '@/lib/aria/get-business-conte
 import { getSystemPrompt } from '@/lib/aria/get-system-prompt'
 import { writeAriaOutcome } from '@/lib/aria/write-outcome'
 import { readOutcomeFields } from '@/lib/aria/autopilot-outcome'
+import { EMAIL_REPLY_KIND, sendApprovedReply } from '@/lib/aria/proactive/email-handover'
 import { executeApprovedConnectorCall } from '@/lib/connectors/broker'
 import { REWARD_WINDOW_KIND, runApprovedRewardWindow } from '@/lib/loyalty/reward-calendar-store'
 import { z } from 'zod'
@@ -204,6 +205,15 @@ async function _PATCH(req: Request, _context: unknown, { supabase, businessId: b
       const r = await executeApprovedConnectorCall(bid, id, userId ?? null).catch((e: Error) => { console.error('[autopilot] connector execute failed:', e.message); return null });
       const connector_result = r ? (r.status === "ok" ? { status: "done", data: r.data } : { status: r.status, message: r.message }) : { status: "error", message: "Approved, but Aria could not reach the service. Nothing was sent." };
       return NextResponse.json({ action: flipped, connector_result });
+    }
+    // ARIA-PHONE-9 — so does an email reply she wrote: approved once while pending, then sent.
+    if (kind === EMAIL_REPLY_KIND) {
+      if (status === "executed") return NextResponse.json({ error: "Approve it instead — Aria carries it out and records the result." }, { status: 409 });
+      const { data: flipped, error: fErr } = await supabase.from("aria_autopilot_actions").update(update).eq("id", id).eq("business_id", bid).eq("status", "pending").select().maybeSingle();
+      if (fErr) return NextResponse.json({ error: fErr.message }, { status: 500 });
+      if (!flipped) return NextResponse.json({ error: "not_waiting" }, { status: 409 });
+      const r = await sendApprovedReply(bid, id);
+      return NextResponse.json({ action: flipped, connector_result: { status: r?.sent ? "done" : "error", message: r?.message ?? "Approved, but nothing was sent." } });
     }
     // STEAL-1 P2 — a reward window follows the same rule: approve once while pending, then it runs.
     if (kind === REWARD_WINDOW_KIND) {

@@ -1,7 +1,8 @@
 /** ARIA-PHONE-7 — the phone's own facts: which Aria OS this is, what changed, and how the figures Android gives are said. Pure. */
-export const OS = { name: 'Aria OS', version: '1.8', date: '2027-01-03' } as const
+export const OS = { name: 'Aria OS', version: '1.9', date: '2027-01-03' } as const
 /** What each version brought. From the run log (docs/aria/RUN-ARIA-PHONE-1.md); add the new one at the top. */
 export const NOTES: { v: string; on: string; what: string[] }[] = [
+  { v: '1.9', on: '3 January 2027', what: ['Show Aria a job once and she does it again when you say its name', 'Say yes to the same button three times and she offers to stop asking. Never for money, orders, deleting or customers', 'What Aria did: every job, step by step, with undo for an hour', '“Catch me up”, “carry on”, and rules you say out loud', 'Choose how much she asks'] },
   { v: '1.8', on: '3 January 2027', what: ['Talk to Aria and she talks back', 'She does it in front of you: her character goes to the button, presses it, and moves through the pages', 'She can use websites on this phone, in the Android app'] },
   { v: '1.7', on: '2 January 2027', what: ['Do it for me: say it once and Aria sets the alarm, writes the text, adds the event or runs the errand', 'Settings, with everything about this phone in one place', 'Aria can be the assistant your phone opens when you hold the power button'] },
   { v: '1.6', on: '2 January 2027', what: ['My shop, Shelf and Sales in 3D', 'Aria herself on the home screen'] },
@@ -37,7 +38,8 @@ export interface Page { id: string; label: string; words: string; group: number;
 export const PAGES: Page[] = [
   { id: 'network', label: 'Network and internet', words: 'wifi wi-fi internet mobile data sim hotspot tether vpn aeroplane airplane flight mode carrier roaming', group: 0 },
   { id: 'devices', label: 'Connected devices', words: 'bluetooth nfc tap pay cast printer pair headphones', group: 0 },
-  { id: 'assistant', label: 'Aria assistant', words: 'do it for me errands voice power button assistant browser siri gemini', group: 1, owner: true },
+  { id: 'assistant', label: 'Aria assistant', words: 'do it for me errands voice power button assistant browser siri gemini trust ask permission teach show learn rules', group: 1, owner: true },
+  { id: 'did', label: 'What Aria did', words: 'history log undo steps replay activity while you were busy', group: 1, owner: true },
   { id: 'notifications', label: 'Notifications', words: 'alerts do not disturb dnd quiet hours rules', group: 1 },
   { id: 'sound', label: 'Sound', words: 'vibration volume ringtone alarm media haptics', group: 1 },
   { id: 'display', label: 'Display', words: 'brightness dark light mode night font text size screen timeout awake 3d depth tilt', group: 2 },

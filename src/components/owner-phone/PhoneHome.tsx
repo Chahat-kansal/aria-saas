@@ -631,7 +631,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
         </section>
       )}
 
-      {talking7 && isOwner && <Live key={talking7.first ? 'job' : 'talk'} businessId={business.id} hands={hands} voice={can.includes('voice')} pages={library} first={talking7.first}
+      {talking7 && isOwner && <Live key={talking7.first ? 'job' : 'talk'} businessId={business.id} hands={hands} voice={can.includes('voice')} pages={library} first={talking7.first} slug={business.slug}
         frame={() => root.current?.querySelector<HTMLIFrameElement>('.ap-wins:not([data-mode=home]) .ap-win[data-on] iframe') ?? null}
         openPage={href => { const at = root.current?.querySelector<HTMLIFrameElement>('.ap-wins:not([data-mode=home]) .ap-win[data-on] iframe')?.contentWindow as (Window & { next?: { router?: { push: (h: string) => void } } }) | null | undefined; if (at?.next?.router && /^\/dashboard/.test(at.location.pathname) && /^\/dashboard/.test(href)) at.next.router.push(href); else openApp({ href }) }}
         icon={n => { const t = match([...dock, ...homeTiles, ...own], n), e = t && apps.mode === 'home' ? root.current?.querySelector<HTMLElement>('[data-k="' + CSS.escape(t.key) + '"] .ap-ic') : null, r = e?.getBoundingClientRect(); return e && r && r.left >= 0 && r.right <= window.innerWidth && r.width > 0 ? e : null }}
@@ -641,7 +641,7 @@ export function PhoneHome({ isOwner, industry, name = '', place: where = null, b
         <section className="ap-layer sheet" data-panel="settings" role="dialog" tabIndex={-1} aria-label="Settings">
           <PhoneSettings page={setPage7} go={setSetPage} close={shut} isOwner={isOwner} name={name} shop={business.name} build={build} sys={sys7} app={isNative()} system={system} call={native} reread={reread} installed={installed}
             openIn={(a, el) => openApp(a, el)} look={<>{lookSet}{wallSet}</>} theme={themeSet} depth={[saved.depth, () => hands.depth(!saved.depth)]} her={[herOn, () => setCompanion(!herOn)]} level={level} setLevel={setLevelTo} isHome={isHome} reset={resetAll} errands={errands} allow={allowErrands}
-            live={() => ask<{ build: string | null }>('/api/owner/phone-build', { fresh: true }).then(v => v.build)} slug={business.slug} forget={() => saveOs(s => ({ ...s, habits: {}, later: {}, hidden: [] }))}
+            live={() => ask<{ build: string | null }>('/api/owner/phone-build', { fresh: true }).then(v => v.build)} slug={business.slug} businessId={business.id} forget={() => saveOs(s => ({ ...s, habits: {}, later: {}, hidden: [] }))}
             space={() => { try { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; n += (k.length + (localStorage.getItem(k)?.length ?? 0)) * 2 } return { used: n } } catch { return null } }} />
         </section>
       )}

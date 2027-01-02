@@ -13,7 +13,7 @@ import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
  */
 export const DECISION_DAYS = 14
 export type { Approval, Approvals } from './approvals-shared'
-const CARRIED = new Set(['connector_write', 'connector_read'])
+const CARRIED = new Set(['connector_write', 'connector_read', 'email_thread_reply'])
 const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
 
 /** What a yes does, in words. The approve page says the same. */

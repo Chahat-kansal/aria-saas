@@ -6,6 +6,8 @@
 export const LOOK = String.raw`(function look() {
     const clean = (t, n) => (t ?? '').replace(/\s+/g, ' ').trim().slice(0, n), H = window.innerHeight;
     document.querySelectorAll('[data-aria-n]').forEach(e => e.removeAttribute('data-aria-n'));
+    // a small message or bar that floats over the page hides nothing for good: what is under it is scrolled clear before it is pressed
+    const small = o => { for (let x = o; x && x !== document.body; x = x.parentElement) { const f = getComputedStyle(x).position; if (f === 'fixed' || f === 'sticky') { const b = x.getBoundingClientRect(); return b.width * b.height < innerWidth * H * 0.3; } } return false; };
     const items = [];
     for (const e of Array.from(document.querySelectorAll('a[href],button,input,select,textarea,[role=button],[role=link],[role=option],[role=combobox],[role=tab],[role=checkbox],[role=radio],[role=menuitem],[role=gridcell]'))) {
         if (items.length >= 90)
@@ -15,7 +17,7 @@ export const LOOK = String.raw`(function look() {
             continue;
         const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
         // what lies under an open sheet or a banner cannot be pressed, so it is not offered
-        if (cx > 0 && cy > 0 && cx < innerWidth && cy < H) { const over = document.elementFromPoint(cx, cy); if (over && !e.contains(over) && !over.contains(e) && !(i.labels && Array.from(i.labels).some(l => l.contains(over)))) continue; }
+        if (cx > 0 && cy > 0 && cx < innerWidth && cy < H) { const over = document.elementFromPoint(cx, cy); if (over && !e.contains(over) && !over.contains(e) && !(i.labels && Array.from(i.labels).some(l => l.contains(over))) && !small(over)) continue; }
         const label = i.labels?.[0]?.textContent ?? (e.getAttribute('aria-labelledby') ? document.getElementById(e.getAttribute('aria-labelledby').split(' ')[0])?.textContent : ''), form = e.closest('form');
         // a box whose label only stands beside it: the words just before it are its name
         let by = ''; if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && !label && !e.getAttribute('aria-label')) for (let x = e, k = 0; x && k < 3 && !by; k++, x = x.parentElement) { const b = x.previousElementSibling, t = b && !b.querySelector('input,select,textarea,button') && !/^(INPUT|SELECT|TEXTAREA|BUTTON|SCRIPT|STYLE)$/.test(b.tagName) ? clean(b.textContent, 61) : ''; if (t.length <= 60) by = t; }

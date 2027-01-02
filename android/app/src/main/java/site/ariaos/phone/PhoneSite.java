@@ -97,7 +97,7 @@ final class PhoneSite {
           });
           return;
         case "siteSelect": js("(function(t){var e=" + el + ";if(!e||!e.options)return false;var l=[].slice.call(e.options),h=l.filter(function(x){return x.text.trim().toLowerCase()===t})[0]||l.filter(function(x){return x.text.toLowerCase().indexOf(t)>=0})[0];if(!h)return false;e.value=h.value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})(" + JSONObject.quote(o.optString("text").toLowerCase(java.util.Locale.ROOT)) + ")", done); return;
-        case "siteScroll": js("(window.scrollBy({top:innerHeight*.8,behavior:'smooth'}),true)", done); return;
+        case "siteScroll": js(o.optBoolean("top") ? "(window.scrollTo({top:0,behavior:'smooth'}),true)" : "(window.scrollBy({top:innerHeight*.8,behavior:'smooth'}),true)", done); return;
         case "siteBack": if (site.canGoBack()) site.goBack(); done.accept(true); return;
         default: done.accept(null);
       }

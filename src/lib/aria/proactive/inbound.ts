@@ -33,7 +33,7 @@ export { senderMatches }
 
 interface Owner { businessId: string; userId: string; prefs: ChannelPrefs; slug: string }
 
-async function resolveOwner(channel: InboundChannel, from: string, authenticated: boolean): Promise<Owner | 'ambiguous' | null> {
+export async function resolveOwner(channel: InboundChannel, from: string, authenticated: boolean): Promise<Owner | 'ambiguous' | null> {
   const { data, error } = await supabaseAdmin.from('agent_settings').select('business_id, config').eq('agent_type', 'owner_channels')
   if (error) { console.error('[proactive/inbound] prefs read failed:', error.message); return null }
   const hits: Array<{ businessId: string; prefs: ChannelPrefs }> = []

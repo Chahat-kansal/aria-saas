@@ -3,8 +3,9 @@
  * ARIA-PHONE-7 — SETTINGS. One place for the whole phone: what Aria runs is changed here, and what Android keeps for itself opens on
  * Android's own page. Every figure is read from the phone when the page opens; one that Android would not give is left out, never guessed.
  */
+import { AriaBook, AriaDid } from './AriaBook'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Accessibility, AppWindow, BatteryMedium, Bell, Bluetooth, ChevronLeft, CircleUser, HardDrive, Home, Info, Palette, RefreshCw, Search, ShieldCheck, Sparkles, Sun, Volume2, Wifi, X, EyeOff } from 'lucide-react'
+import { History, Accessibility, AppWindow, BatteryMedium, Bell, Bluetooth, ChevronLeft, CircleUser, HardDrive, Home, Info, Palette, RefreshCw, Search, ShieldCheck, Sparkles, Sun, Volume2, Wifi, X, EyeOff } from 'lucide-react'
 import { ANDROID, compare, findSetting, NOTES, OS, PAGES, patchDay, phoneName, size, upFor, type System, type Update } from '@/lib/owner-phone/about'
 import { buzz } from '@/lib/owner-phone/motion'
 import type { InstalledApp } from '@/lib/owner-phone/native'
@@ -12,7 +13,7 @@ import type { Errands } from './DoItForMe'
 import { Chev } from './panels'
 
 const LOOK: Record<string, [JSX.Element, string]> = (() => { const I = { size: 18, strokeWidth: 2.2, 'aria-hidden': true } as const; return {
-  network: [<Wifi key="i" {...I} />, '#2c74ee'], devices: [<Bluetooth key="i" {...I} />, '#2c74ee'], assistant: [<Sparkles key="i" {...I} />, '#6a45dd'], notifications: [<Bell key="i" {...I} />, '#dd526c'], sound: [<Volume2 key="i" {...I} />, '#dd526c'],
+  network: [<Wifi key="i" {...I} />, '#2c74ee'], devices: [<Bluetooth key="i" {...I} />, '#2c74ee'], assistant: [<Sparkles key="i" {...I} />, '#6a45dd'], did: [<History key="i" {...I} />, '#6a45dd'], notifications: [<Bell key="i" {...I} />, '#dd526c'], sound: [<Volume2 key="i" {...I} />, '#dd526c'],
   display: [<Sun key="i" {...I} />, '#b87410'], home: [<Palette key="i" {...I} />, '#8446e0'], apps: [<AppWindow key="i" {...I} />, '#4e62ea'], battery: [<BatteryMedium key="i" {...I} />, '#258a4c'], storage: [<HardDrive key="i" {...I} />, '#5f6b7d'],
   security: [<ShieldCheck key="i" {...I} />, '#258a4c'], privacy: [<EyeOff key="i" {...I} />, '#2c74ee'], system: [<Accessibility key="i" {...I} />, '#5f6b7d'], update: [<RefreshCw key="i" {...I} />, '#5f6b7d'], about: [<Info key="i" {...I} />, '#5f6b7d'] } })()
 const MAY: [string, string, string][] = [['camera', 'Camera', 'Scanning barcodes and photographing bills'], ['mic', 'Microphone', 'Talking to Aria'], ['contacts', 'Contacts', 'Finding who you mean when you say “text Priya”. Names stay on this phone'], ['notes', 'Notifications', 'Telling you when something is waiting']]
@@ -24,7 +25,7 @@ export interface SettingsProps {
   call: <T = unknown>(cmd: string, arg?: unknown) => Promise<T | null>; reread: () => void
   installed: InstalledApp[]; openIn: (a: { href: string; label: string }, el: HTMLElement) => void
   look: ReactNode; theme: ReactNode; depth: [boolean, () => void]; her: [boolean, () => void]; level: { bright: number; volume: number }; setLevel: (k: string, v: number) => void
-  isHome: boolean | null; reset: () => void; errands: Errands | null; allow: (on: boolean) => Promise<boolean>; live: () => Promise<string | null>; slug: string; space: () => { used: number } | null; forget: () => void
+  isHome: boolean | null; reset: () => void; errands: Errands | null; allow: (on: boolean) => Promise<boolean>; live: () => Promise<string | null>; slug: string; businessId: string; space: () => { used: number } | null; forget: () => void
 }
 export function PhoneSettings(p: SettingsProps) {
   const { page, go, sys, app, system, isOwner, call } = p, s = sys ?? {}
@@ -62,7 +63,10 @@ export function PhoneSettings(p: SettingsProps) {
       {group(flip('Errands on the web', 'Aria may use websites for you: find, compare, fill in. She never pays, signs in, or types a card or password', !!p.errands?.allowed, () => void p.allow(!p.errands?.allowed).then(ok => setNote(ok ? '' : 'That was not saved. Try again.')), !p.errands), fact('Her web browser', p.errands ? (p.errands.connected ? 'Connected' : 'Not connected yet') : null))}
       {p.errands && !p.errands.connected && say('Until a browser is connected, an errand opens the right search with your details filled in.')}
       {app && system && group(tap('assist', s.assistant ? 'Aria is this phone’s assistant' : 'Make Aria this phone’s assistant', s.assistant ? 'Hold the power or home button to talk to her' : 'Then holding the power or home button opens her', () => void call('askAssistant')))}
+      <AriaBook businessId={p.businessId} />
+      {group(tap('reach', 'Text or email Aria', 'From WhatsApp, SMS or email, and when she may message you', el => p.openIn({ href: '/owner/' + p.slug + '/autopilot', label: 'Rules and alerts' }, el)))}
       {group(flip('Aria on my home screen', 'She stands on the dock and points out what is waiting', p.her[0], p.her[1]), tap('caps', 'Everything Aria may do', 'Web search, connected services, documents, cost limit', el => p.openIn({ href: '/dashboard/settings/capabilities', label: 'Aria capabilities' }, el)), tap('conn', 'Connected services', 'Gmail, Calendar, Xero and more', el => p.openIn({ href: '/dashboard/settings/connections', label: 'Connected services' }, el)))}</>,
+    did: () => <AriaDid businessId={p.businessId} />,
     notifications: () => <>{isOwner && group(tap('rules', 'What reaches you', 'Your rules, and when Aria may interrupt', el => p.openIn({ href: '/owner/' + p.slug + '/autopilot', label: 'Rules and alerts' }, el)))}{group(fact('Do Not Disturb', s.quiet === undefined ? null : s.quiet ? 'On' : 'Off'))}{theirs('notifications')}{needApp()}</>,
     sound: () => <>{app && system && group(...([['volume', 'Media'], ['ring', 'Ringtone'], ['alarm', 'Alarm'], ['note', 'Notifications'], ['call', 'Calls']] as const).filter(([k]) => vols[k] !== undefined).map(([k, n]) => slide(k, n, vols[k], v => { setVols(o => ({ ...o, [k]: v })); p.setLevel(k, v) })))}{theirs('sound')}{needApp()}</>,
     display: () => <><h2>Light or dark</h2>{p.theme}<div className="as-gap" />{app && group(slide('bright', 'Brightness of Aria', p.level.bright, v => p.setLevel('bright', v)))}{group(app && system && flip('Keep the screen on', 'While Aria is in front', !!s.awake, () => void call('awake', !s.awake).then(p.reread)), flip('3D depth', 'The home screen tilts with the phone', p.depth[0], p.depth[1]))}{group(fact('Screen', (s.width ?? (scr && Math.round(scr.width * window.devicePixelRatio))) + ' × ' + (s.height ?? (scr && Math.round(scr.height * window.devicePixelRatio)))), fact('Refresh rate', s.hz ? Math.round(s.hz) + ' Hz' : null), fact('Text size', s.font ? Math.round(s.font * 100) + '%' : null))}{theirs('display')}</>,

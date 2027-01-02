@@ -11,32 +11,41 @@ import StagedActionCard from '@/components/aria/StagedActionCard'
 import { proposalFrom, type ActionProposal } from '@/lib/aria/action-approval'
 import { saveFetch } from '@/lib/api/save-fetch'
 import type { Option } from '@/lib/errands/guard'
+import { ENOUGH, trustKey, type Rope, type Trusted } from '@/lib/owner-phone/trust'
+import { asGoal, fromLesson, hasDetails, inWords, keep, lessonIn, pathOf, readName, type Lesson, type Shown } from '@/lib/owner-phone/teach'
+import { watchHim } from '@/lib/owner-phone/teach-record'
 import { describe as words, goAhead, opens, parse, reaches, searchLink, type Plan, type Step } from '@/lib/owner-phone/do-it'
 import { buzz } from '@/lib/owner-phone/motion'
 import { native } from '@/lib/owner-phone/native'
 import type { Link, PilotMove, Where } from '@/lib/owner-phone/pilot'
 import { pilot, type Reply, type Think } from '@/lib/owner-phone/pilot-run'
-import { run, type Hands } from '@/lib/owner-phone/phone-tools'
+import { number, run, type Hands } from '@/lib/owner-phone/phone-tools'
 import { ariaSurface, siteSurface, type Spot } from '@/lib/owner-phone/surface'
 import { canHear, hear, hush, speak } from '@/lib/owner-phone/voice'
 import { canApproveByVoice, needsTapToApprove, parseSpokenDecision, readBackScript } from '@/lib/voice/hands-busy'
 import { AriaPuppet, type Mood, type Puppet } from './Puppet'
 
-type Mode = 'hear' | 'think' | 'talk' | 'work' | 'ask' | 'his' | 'idle'
-interface Card { text?: string; proposal?: ActionProposal | null; options?: Option[]; link?: { url: string; site: string }; pick?: { name: string; number: string }[] }
+type Mode = 'hear' | 'think' | 'talk' | 'work' | 'ask' | 'his' | 'idle' | 'watch'
+interface Card { text?: string; proposal?: ActionProposal | null; options?: Option[]; link?: { url: string; site: string }; pick?: { name: string; number: string }[]; list?: string[] }
 export interface LiveProps {
-  businessId: string; hands: Hands; /** This Android app speaks and listens by itself. */ voice: boolean; pages: Link[]; first: Step | null
+  businessId: string; hands: Hands; /** This Android app speaks and listens by itself. */ voice: boolean; pages: Link[]; first: Step | null; slug: string
   frame: () => HTMLIFrameElement | null; openPage: (href: string) => void; /** The app's icon on the home screen, when it is in sight. */ icon: (name: string) => HTMLElement | null
   type: () => void; close: () => void
 }
 const LISTEN = ['stop', 'cancel', 'thats all', 'that is all', 'nothing', 'no thanks', 'goodbye', 'bye', 'im done', 'thank you', 'thanks']
 const plain = (t: string) => t.toLowerCase().replace(/[’']/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim()
 
+interface Notes { rope: Rope; trust: Trusted[]; lessons: Lesson[]; calls: boolean }
+/** A job that was broken off, for "carry on". */
+interface Left { s: Extract<Step, { do: 'show' | 'errand' }>; did: string[]; lesson: Lesson | null }
+const CARRY = /^(?:okay |ok |yes )?(?:carry on|continue|keep going|go on|resume|finish it|pick up where you left off)\b[, ]*(?:but |and |with )?(.*)$/i
+
 export function Live(p: LiveProps) {
   const now = useRef(p); now.current = p
   const [mode, setMode] = useState<Mode>('idle'), [line, setLine] = useState(''), [heard, setHeard] = useState(''), [card, setCard] = useState<Card | null>(null), [site, setSite] = useState<string | null>(null), [mute, setMute] = useState(false), [src, setSrc] = useState<string | null>(null)
   const pup = useRef<Puppet>(null), bar = useRef<HTMLDivElement>(null), getBar = useCallback(() => bar.current, [])
   const live = useRef(true), job = useRef(0), ear = useRef<{ stop: () => void } | null>(null), reply = useRef<((r: Reply) => void) | null>(null), talk = useRef<string | null>(null), said = useRef<{ who: 'owner' | 'aria'; text: string }[]>([]), silent = useRef(0), talking = useRef(false), deafNow = useRef(false)
+  const notes = useRef<Notes | null>(null), left = useRef<Left | null>(null), shownNow = useRef<Shown[]>([]), stopWatching = useRef<(() => void) | null>(null), doneShowing = useRef<((keep: boolean) => void) | null>(null), [count, setCount] = useState(0)
   const mood = (m: Mode, f: Mood) => { if (!live.current) return; setMode(m); pup.current?.mood(f) }
   const hole = useCallback((): Spot => { const b = bar.current?.getBoundingClientRect(), t = document.querySelector('.as-site')?.getBoundingClientRect(); return { l: 0, t: Math.round(t?.bottom ?? 60), w: window.innerWidth, h: Math.max(200, Math.round((b?.top ?? window.innerHeight) - (t?.bottom ?? 60))) } }, [])
 
@@ -79,6 +88,14 @@ export function Live(p: LiveProps) {
     return r
   }, [listenOnce, tell])
 
+  /* ── her notebook: how much to ask, what has earned trust, what he showed her ── */
+  const book = useCallback(async (): Promise<Notes | null> => {
+    if (notes.current) return notes.current
+    const r = await saveFetch('/api/owner/helper?business_id=' + encodeURIComponent(now.current.businessId), { inline: true }).catch(() => null), j = r?.ok ? await r.json().catch(() => null) as Notes | null : null
+    return (notes.current = j)
+  }, [])
+  const note = useCallback(async <T,>(body: object): Promise<T | null> => { const r = await saveFetch('/api/owner/helper', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: now.current.businessId, ...body }) }).catch(() => null); return r?.ok ? await r.json().catch(() => null) as T | null : null }, [])
+
   const think = useCallback((where: Where): Think => async l => {
     const b = now.current
     for (let k = 0; k < 2; k++) try {
@@ -90,26 +107,92 @@ export function Live(p: LiveProps) {
   }, [])
 
   /** The job itself. */
-  const perform = useCallback(async (s: Extract<Step, { do: 'show' | 'errand' }>, me: number) => {
+  const perform = useCallback(async (s: Extract<Step, { do: 'show' | 'errand' }>, me: number, more: { before?: string[]; lesson?: Lesson | null; change?: string } = {}) => {
     const web = s.do === 'errand', link = web ? searchLink(s) : null
     setCard(null); mood('work', 'think')
     if (web) { document.documentElement.classList.add('as-web'); setSite(link!.site); await new Promise(r => setTimeout(r, 120)) }
     else if (!now.current.frame()) { now.current.openPage('/dashboard'); await new Promise(r => setTimeout(r, 700)) }
-    let site0 = ''
+    let site0 = '', at = more.before?.length ?? 0, earned: { key: string; words: string } | null = null
+    const b = await book(), lesson = more.lesson ?? null, asked: Promise<unknown>[] = []
     const goal = web ? s.ask + ' ' + JSON.stringify({ from: s.from, to: s.to, date: s.date, back: s.back, people: s.people, place: s.place }) : s.goal
     try {
       const r = await pilot({
-        goal, where: web ? 'web' : 'aria', start: link?.url, surface: web ? siteSurface(hole) : ariaSurface({ frame: now.current.frame, go: now.current.openPage }), think: think(web ? 'web' : 'aria'), on: () => live.current && me === job.current,
-        body: { to: async at => { await pup.current?.to(at) }, hit: () => pup.current?.hit(), note: (w, h) => { setLine(w); pup.current?.say(w, 2600); setMode('work'); if (web && h && h !== site0) { site0 = h; setSite(h) } } },
+        goal, where: web ? 'web' : 'aria', start: link?.url, surface: web ? siteSurface(hole) : ariaSurface({ frame: now.current.frame, go: now.current.openPage }), think: lesson && !more.change ? fromLesson(lesson, think('aria')) : think(web ? 'web' : 'aria'), shown: !!lesson, before: more.before,
+        // when her notes cannot be read she asks about everything that could matter, as on the first day
+        rope: b?.rope ?? 'usual', trusted: (u, w) => { const k = trustKey(u, w); return !!k && !!notes.current?.trust.some(t => t.key === k && t.always) },
+        said: (u, w, yes) => { asked.push(note<{ key: string | null; n: number; always: boolean }>({ op: 'said', at: u.slice(0, 600), words: w.slice(0, 200), yes }).then(r => { if (r?.key && yes && !r.always && (r.n === ENOUGH || r.n === ENOUGH * 3)) earned = { key: r.key, words: w }; if (r?.key) notes.current = null })) }, on: () => live.current && me === job.current,
+        body: { to: async at => { await pup.current?.to(at) }, hit: () => pup.current?.hit(), note: (w, h) => { setCount(++at); setLine(w); pup.current?.say(w, 2600); setMode('work'); if (web && h && h !== site0) { site0 = h; setSite(h) } } },
         talk: { ask: t => wait(t, 'ask'), his: t => wait(t, 'his'), tell: t => wait(t, web ? 'his' : 'ask', true) /* a question about the job, or a sign-in he does on the website himself */ },
       })
+      left.current = r.how === 'done' ? null : { s, did: r.did, lesson }
+      void note({ op: 'did', goal: (lesson?.name ?? (web ? s.title || s.ask : s.goal)).slice(0, 300), where: web ? 'web' : 'aria', how: r.how, say: r.say.slice(0, 1200), steps: r.did.slice(-40).map(d => d.slice(0, 700)) })
+      setCount(0)
       if (!live.current || me !== job.current) return
       await pup.current?.home()
       if (r.options.length) setCard({ options: r.options })
       await tell(r.say, 'talk', r.how === 'done' ? 'glad' : 'sorry')
+      await Promise.all(asked); const e = earned as { key: string; words: string } | null
+      if (e && live.current && me === job.current) { // the offer comes after the job, never in the middle of it
+        const a = await wait('That’s a few times now you’ve said yes to “' + e.words.slice(0, 40) + '”. Shall I stop asking about that one?', 'ask')
+        if (a === 'yes') { const ok = await note({ op: 'always', key: e.key, on: true }); notes.current = null; await tell(ok ? 'Okay. Say no to it once, or switch it off in Settings, and I’ll ask again.' : 'That wasn’t saved, so I’ll keep asking.') } else if (a === 'no') await tell('I’ll keep asking.')
+      }
     } catch (e) { console.error('[aria-live]', e); await pup.current?.home(); await tell('That didn’t work. Nothing else was changed.', 'talk', 'sorry') }
-  }, [hole, tell, think, wait])
+  }, [book, hole, note, tell, think, wait])
   const shutSite = useCallback(() => { document.documentElement.classList.remove('as-web'); setSite(null); void native('siteClose') }, [])
+
+  /* ── show her once ── */
+  const teach = useCallback(async (given: string, me: number) => {
+    shownNow.current = []; setCount(0); setCard(null)
+    await tell('Show me. Open the page and do it as you always do. Press Done when that’s all.', 'watch', 'hear'); if (!live.current || me !== job.current) return
+    setMode('watch'); setLine('Show me. I’m watching')
+    const ok = await new Promise<boolean>(r => {
+      doneShowing.current = r
+      stopWatching.current = watchHim(now.current.frame, x => { shownNow.current = keep(shownNow.current, x); setCount(shownNow.current.length); const w = inWords(x); setLine(w.charAt(0).toUpperCase() + w.slice(1)); pup.current?.say(x.do === 'his' ? 'That one stays yours' : 'Got it', 1100) })
+    })
+    stopWatching.current?.(); stopWatching.current = null; doneShowing.current = null
+    if (!live.current || me !== job.current) return
+    const steps = shownNow.current; setCount(0)
+    if (!ok) { await tell('Okay, I kept nothing.'); return }
+    if (!steps.length) { await tell('I didn’t see you press anything on one of Aria’s pages, so there is nothing to keep.', 'talk', 'sorry'); return }
+    let name = readName(given)
+    if (!name) { await tell('Got it, ' + (steps.length === 1 ? 'one step' : steps.length + ' steps') + '. What shall I call it?', 'ask', 'ask'); setMode('hear'); name = readName(await listenOnce() ?? ''); setHeard('') }
+    if (!live.current || me !== job.current) return
+    if (!name) name = readName((pathOf(steps[0].at).split('/').at(-1) || 'My job').replace(/-/g, ' ') + ' job')
+    const r = await note<{ lesson?: Lesson }>({ op: 'teach', name, steps }); notes.current = null
+    await tell(r ? 'I’ve got it. Say “' + name + '” and I’ll do it for you.' : 'That wasn’t saved. Show me again in a moment.', 'talk', r ? 'glad' : 'sorry')
+  }, [listenOnce, note, tell])
+  const routine = useCallback(async (l: Lesson, change: string, me: number) => {
+    let c = change
+    if (!c && hasDetails(l)) { const a = await wait('The same details as last time?', 'ask'); if (a === 'no') { await tell('What’s different?', 'ask', 'ask'); setMode('hear'); c = await listenOnce() ?? ''; if (!c) { await tell('I didn’t hear what’s different, so I’ve left it.'); return } } else if (a !== 'yes') c = a.said }
+    if (!live.current || me !== job.current) return
+    await perform({ do: 'show', goal: asGoal(l, c) }, me, { lesson: l, change: c })
+  }, [listenOnce, perform, tell, wait])
+  const missed = useCallback(async () => {
+    mood('think', 'think'); setLine('Looking at the last day')
+    const r = await saveFetch('/api/owner/helper?missed=1&business_id=' + encodeURIComponent(now.current.businessId), { inline: true }).catch(() => null), j = r?.ok ? await r.json().catch(() => null) as { say: string; waiting: { title: string }[] | null } | null : null
+    if (!j) { await tell('I couldn’t read the last day just then.', 'talk', 'sorry'); return }
+    if (j.waiting?.length) setCard({ list: j.waiting.slice(0, 6).map(w => w.title) })
+    await tell(j.say)
+  }, [tell])
+  const post = useCallback(async (url: string, body: object) => { const r = await saveFetch(url, { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null); return { ok: !!r?.ok, j: await r?.json().catch(() => null) as Record<string, unknown> | null } }, [])
+  const rule = useCallback(async (sentence: string) => {
+    const r = await post('/api/owner/rules', { op: 'preview', sentence })
+    if (r.ok && r.j?.rule) { const a = await wait('From now on: “' + sentence + '”. Shall I save that as a rule?', 'ask'); if (a !== 'yes') { await tell('Okay, not saved.'); return } const s = await post('/api/owner/rules', { op: 'rule', sentence }); await tell(s.ok ? 'Saved. I’ll keep to it.' : 'That wasn’t saved. Try again in a moment.', 'talk', s.ok ? 'glad' : 'sorry'); return }
+    if (r.ok && r.j?.grant) { now.current.openPage('/owner/' + now.current.slug + '/autopilot'); await tell('That would let me approve in your place, so it needs your PIN. I’ve opened the page for it.'); return }
+    await tell('I can’t turn that into a rule yet. I can keep ones like “always ask me before reorders over 300 dollars”.', 'talk', 'sorry')
+  }, [post, tell, wait])
+  const ring = useCallback(async (s: Extract<Step, { do: 'ring' }>) => {
+    const b = await book(), h = now.current.hands
+    if (!b?.calls) { const r = await run({ do: 'call', to: s.to }, h); if (r.pick) setCard({ pick: r.pick }); await tell(r.ok ? 'I can’t ring people myself until a phone line is connected to Aria, so I’ve got the number ready for you to call.' : 'I can’t ring people myself until a phone line is connected to Aria.', 'talk', r.ok ? 'talk' : 'sorry'); return }
+    let to = s.to; const n = await number(s.to, h)
+    if ('number' in n) { if (!n.number) { await tell('I need their number for that. Say it again with the number.', 'talk', 'sorry'); return } to = n.number }
+    else if (n.pick) { setCard({ pick: n.pick }); const a = await wait('Which one? ' + n.pick.map(x => x.name).join(', or ') + '.', 'ask'); setCard(null); const hit = n.pick.find(x => typeof a === 'object' && (x.number === a.said || plain(x.name) === plain(a.said))); if (!hit) { await tell('I didn’t catch which one, so I haven’t rung anybody.'); return } to = hit.number }
+    else { await tell(n.said, 'talk', 'sorry'); return }
+    const a = await wait('I’ll say I’m your automated assistant, and then: “' + s.script + '” Shall I put that call up for your approval?', 'ask')
+    if (a !== 'yes') { await tell(a === 'no' ? 'Okay, no call.' : 'Tell me again what I should say, and I’ll read it back.'); return }
+    const r = await post('/api/voice/calls', { to, script: s.script, purpose: s.purpose || 'Phone call', talk: true })
+    await tell(r.ok ? 'It’s waiting in Decisions. Approve it there, press Place call, and I’ll ring.' : String(r.j?.error ?? 'That call could not be prepared.') , 'talk', r.ok ? 'glad' : 'sorry')
+  }, [book, post, tell, wait])
 
   const answer = useCallback(async (q: string) => {
     mood('think', 'think'); setLine('Looking in your records')
@@ -127,6 +210,11 @@ export function Live(p: LiveProps) {
     const h = now.current.hands
     if (s.do === 'ask') { await answer(s.question); return }
     if (s.do === 'show') { await perform(s, me); return }
+    if (s.do === 'teach') { await teach(s.name, me); return }
+    if (s.do === 'routine') { const l = (await book())?.lessons.find(x => plain(x.name) === plain(s.name)); if (l) await routine(l, s.change, me); else await tell('I don’t know a job called ' + s.name + '. Say “let me show you”, and I’ll learn it.', 'talk', 'sorry'); return }
+    if (s.do === 'missed') { await missed(); return }
+    if (s.do === 'rule') { await rule(s.sentence); return }
+    if (s.do === 'ring') { await ring(s); return }
     if (s.do === 'errand') { if (h.site) { await perform(s, me); return } const l = searchLink(s); setCard({ link: l }); await tell('I can do this in front of you in the Android app. Here is the search, filled in, on ' + l.site + '.'); return }
     if (s.do === 'job') { const r = await saveFetch('/api/owner/jobs', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: now.current.businessId, ask: s.ask }) }).catch(() => null); await tell(r?.ok ? 'I’m on it. I’ll keep working with the phone away.' : 'That didn’t start. Try me again.', 'talk', r?.ok ? 'glad' : 'sorry'); return }
     // the icon itself is pressed when it can be seen
@@ -139,10 +227,14 @@ export function Live(p: LiveProps) {
       setCard(null); if (!hit) { await tell('I didn’t catch which one, so I’ve left it.', 'talk', 'sorry'); return } r = await run({ ...s, to: hit.number } as Step, h)
     }
     buzz(8); await pup.current?.home(); await tell(r.said.replace(/[.]*$/, '') + '.', 'talk', r.ok ? 'glad' : 'sorry')
-  }, [answer, perform, tell, wait])
+  }, [answer, book, missed, perform, ring, routine, rule, teach, tell, wait])
 
   const handle = useCallback(async (t: string) => {
     const me = ++job.current; said.current = [...said.current, { who: 'owner' as const, text: t.slice(0, 1200) }].slice(-7); setHeard(t); setCard(null); mood('think', 'think'); setLine('')
+    const on = t.trim().match(CARRY), was = left.current
+    if (on && was) { const c = on[1].trim(); await tell(c ? 'Okay. Carrying on with that.' : 'Carrying on.'); await perform(was.s, me, { before: [...was.did, c ? 'The owner says: ' + c : 'The owner says: carry on from here'], lesson: was.lesson, change: 'carry on from what is done' + (c ? '. ' + c : '') }); return }
+    const mine = lessonIn(t, (await book())?.lessons ?? []); if (!live.current || me !== job.current) return
+    if (mine) { await routine(mine.lesson, mine.change, me); return }
     let plan: Plan | null = said.current.length > 1 && said.current.at(-2)?.text.endsWith('?') ? null : parse(t)
     if (!plan) try { const r = await saveFetch('/api/owner/phone-assistant', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: now.current.businessId, text: t, before: said.current.slice(0, -1).slice(-6), ...(now.current.hands.site ? { site: true } : {}) }) }); plan = r.ok ? ((await r.json()) as { plan?: Plan }).plan ?? null : null } catch { /* said below */ }
     if (!live.current || me !== job.current) return
@@ -151,7 +243,7 @@ export function Live(p: LiveProps) {
     const steps = plan.steps, auto = new Set(goAhead(steps))
     if (plan.say && !(steps.length === 1 && (auto.has(0) && steps[0].do !== 'ask' || steps[0].do === 'ask'))) await tell(plan.say)
     for (const [k, s] of steps.entries()) { if (!live.current || me !== job.current) return; if (opens(s) && k < steps.length - 1 && s.do !== 'open') continue; await step(s, me, steps.length === 1) }
-  }, [step, tell])
+  }, [book, perform, routine, step, tell])
 
   /* ── the conversation: she does it, then listens again. Twice nothing, and she waits to be tapped ── */
   const round = useRef(0)
@@ -167,13 +259,13 @@ export function Live(p: LiveProps) {
       setHeard('')
     }
   }, [handle, listenOnce, tell])
-  const interrupt = useCallback(() => { buzz(12); job.current++; round.current++; hush(); ear.current?.stop(); reply.current?.('no'); window.setTimeout(() => { if (live.current) void pup.current?.home().then(() => converse()) }, 140) }, [converse])
-  const tapStrip = () => { if (mode === 'hear') { ear.current?.stop(); return } if (mode === 'talk' && !reply.current) { hush(); return } interrupt() }
+  const interrupt = useCallback(() => { buzz(12); job.current++; round.current++; hush(); ear.current?.stop(); reply.current?.('no'); doneShowing.current?.(false); window.setTimeout(() => { if (live.current) void pup.current?.home().then(() => converse()) }, 140) }, [converse])
+  const tapStrip = () => { if (mode === 'hear') { ear.current?.stop(); return } if (mode === 'watch') return; if (mode === 'talk' && !reply.current) { hush(); return } interrupt() }
 
   useEffect(() => {
     live.current = true; const s = now.current.first
-    const t = window.setTimeout(() => { if (s && (s.do === 'show' || s.do === 'errand')) { const me = ++job.current; void tell(s.do === 'show' ? 'Watch me.' : 'Let me look.').then(() => step(s, me, true)).then(() => { if (live.current && me === job.current) void converse() }) } else if (!canHear(now.current.hands.system)) now.current.type(); else void converse() }, 350)
-    return () => { live.current = false; window.clearTimeout(t); job.current++; round.current++; hush(); ear.current?.stop(); reply.current?.('no'); document.documentElement.classList.remove('as-web'); void native('siteClose'); document.querySelectorAll<HTMLIFrameElement>('.ap-win iframe').forEach(f => { try { delete f.contentDocument!.documentElement.dataset.ariaLive } catch { /* gone */ } }) }
+    const t = window.setTimeout(() => { if (s) { const me = ++job.current; void tell(s.do === 'show' ? 'Watch me.' : s.do === 'errand' ? 'Let me look.' : '').then(() => step(s, me, true)).then(() => { if (live.current && me === job.current) void converse() }) } else if (!canHear(now.current.hands.system)) now.current.type(); else void converse() }, 350)
+    return () => { live.current = false; window.clearTimeout(t); job.current++; round.current++; hush(); ear.current?.stop(); reply.current?.('no'); stopWatching.current?.(); doneShowing.current?.(false); document.documentElement.classList.remove('as-web'); void native('siteClose'); document.querySelectorAll<HTMLIFrameElement>('.ap-win iframe').forEach(f => { try { delete f.contentDocument!.documentElement.dataset.ariaLive } catch { /* gone */ } }) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, when it opens
 
   const top = mode === 'hear' ? (heard || 'I’m listening') : line || (mode === 'think' ? 'Thinking' : mode === 'idle' ? 'Tap me and say what you need' : '')
@@ -185,10 +277,12 @@ export function Live(p: LiveProps) {
         {card.text && <div className="as-an"><AnswerMarkdown text={card.text} idPrefix="live" openSrc={src} onToggleSrc={setSrc} /></div>}
         {card.proposal && <StagedActionCard proposal={card.proposal} conversationId={talk.current} active disabled={mode === 'think'} sendTurn={m => { reply.current?.({ said: m }); if (!reply.current) void answer(m) }} prefill={() => now.current.type()} />}
         {card.options && <ul className="as-op">{card.options.map((o, i) => <li key={i}><span><b>{o.title}</b>{o.detail && <small>{o.detail}</small>}</span>{o.price && <em>{o.price}</em>}{o.url && <a href={o.url} target="_blank" rel="noopener noreferrer" aria-label={'Open ' + o.title}><ExternalLink size={18} aria-hidden="true" /></a>}</li>)}</ul>}
+        {card.list && <ul className="as-op">{card.list.map((x, i) => <li key={i}><span><b>{x}</b></span></li>)}</ul>}
         {card.link && <a className="as-b main wide" href={card.link.url} target="_blank" rel="noopener noreferrer">Open {card.link.site}</a>}
         {card.pick && <div className="as-pick">{card.pick.map(x => <button type="button" key={x.name + x.number} onClick={() => reply.current?.({ said: x.number })}><b>{x.name}</b><small>{x.number}</small></button>)}</div>}
       </div>}
-      <button type="button" className="as-line" onClick={tapStrip} aria-live="polite"><span>{mode === 'hear' && heard ? heard : top}</span>{mute && mode !== 'hear' && <small>Your phone has no voice for me, so read along</small>}</button>
+      <button type="button" className="as-line" onClick={tapStrip} aria-live="polite"><span>{mode === 'hear' && heard ? heard : top}</span>{mute && mode !== 'hear' && <small>Your phone has no voice for me, so read along</small>}{(mode === 'work' || mode === 'watch') && count > 0 && <small>{mode === 'watch' ? count + (count === 1 ? ' step so far' : ' steps so far') : 'Step ' + count}</small>}</button>
+      {mode === 'watch' && <div className="as-yn"><button type="button" className="as-b main" onClick={() => doneShowing.current?.(true)}>Done</button><button type="button" className="as-b" onClick={() => doneShowing.current?.(false)}>Forget it</button></div>}
       {(mode === 'ask' || mode === 'his') && !card?.pick && <div className="as-yn">{mode === 'ask' ? <><button type="button" className="as-b main" onClick={() => reply.current?.('yes')}>Yes</button><button type="button" className="as-b" onClick={() => reply.current?.('no')}>No</button></> : <><button type="button" className="as-b main" onClick={() => reply.current?.('yes')}>I’ve done it</button><button type="button" className="as-b" onClick={() => reply.current?.('no')}>Leave it</button></>}</div>}
       <div className="as-ctl">
         <button type="button" aria-label="Type instead" onClick={() => now.current.type()}><Keyboard size={22} aria-hidden="true" /></button>

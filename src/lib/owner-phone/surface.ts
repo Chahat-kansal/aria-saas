@@ -16,7 +16,8 @@ export interface Surface {
   type(n: number, text: string, enter: boolean): Promise<void>
   select(n: number, text: string): Promise<boolean>
   open(address: string): Promise<void>
-  scroll(): Promise<void>
+  /** One screen down, or back to the top. */
+  scroll(top?: boolean): Promise<void>
   back(): Promise<void>
 }
 const nap = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
@@ -78,7 +79,7 @@ export function ariaSurface(o: { frame: () => HTMLIFrameElement | null; go: (hre
       put(e, hit.value); e.dispatchEvent(new (win().Event)('change', { bubbles: true })); await nap(160); return true
     },
     open: async href => { o.go(href); await nap(500); await ready() },
-    scroll: async () => { const d = win().document, l = [d.getElementById('main-content'), d.scrollingElement, ...Array.from(d.querySelectorAll<HTMLElement>('main,[data-scroll],.aria-main'))].filter((x): x is HTMLElement => !!x && x.scrollHeight > x.clientHeight + 40); l[0]?.scrollBy({ top: l[0].clientHeight * 0.8, behavior: 'smooth' }); await nap(500) },
+    scroll: async top => { const d = win().document, l = [d.getElementById('main-content'), d.scrollingElement, ...Array.from(d.querySelectorAll<HTMLElement>('main,[data-scroll],.aria-main'))].filter((x): x is HTMLElement => !!x && x.scrollHeight > x.clientHeight + 40); if (top) l.forEach(x => x.scrollTo({ top: 0, behavior: 'smooth' })); else l[0]?.scrollBy({ top: l[0].clientHeight * 0.8, behavior: 'smooth' }); await nap(top ? 800 : 500) },
     back: async () => { win().history.back(); await nap(600) },
   }
 }
@@ -95,7 +96,7 @@ export function siteSurface(hole: () => Spot): Surface {
     type: async (n, text, enter) => { if (await ask<boolean>('siteType', { n, text, enter }) !== true) throw new Error('that box did not take it'); await nap(enter ? 1200 : 250) },
     select: async (n, text) => (await ask<boolean>('siteSelect', { n, text })) === true,
     open: async url => { await ask('siteOpen', { url, ...hole() }, 35_000) },
-    scroll: async () => { await ask('siteScroll', null); await nap(400) },
+    scroll: async top => { await ask('siteScroll', { top: !!top }); await nap(400) },
     back: async () => { await ask('siteBack', null); await nap(900) },
   }
 }

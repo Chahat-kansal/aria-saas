@@ -569,6 +569,17 @@
       "usdPerBusinessPerDayHigh": 1.1,
       "basis": "One move = ~4,000 input + ~90 output on Haiku 4.5 = about $0.0045. A usual job is about 8 moves = $0.036; the most is 32 = $0.144. Mid = 3 usual jobs a day, high = 30. Not measured on a real shop yet.",
       "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
+    },
+    {
+      "key": "phone_talk_and_email",
+      "label": "ARIA-PHONE-9: a call she holds herself, and an email he copied her into (both INERT until the phone line / inbound email is connected)",
+      "source": "estimate",
+      "includeInProjection": true,
+      "usdPerBusinessPerDayLow": 0.0,
+      "usdPerBusinessPerDayMid": 0.0,
+      "usdPerBusinessPerDayHigh": 0.08,
+      "basis": "$0 while inert. Connected: a reply on the phone = ~700 input + ~80 output on Haiku 4.5 = $0.0011, at most 9 a call = $0.01; an email = ~3,500 input + ~250 output = $0.005. High = 5 full calls and 6 emails a day. What the phone company charges is NOT included. Doing a job he showed her, and 'what did I miss', use no model: $0.",
+      "rateCaveat": "Haiku 4.5 $1/$5 per M tokens (this file's pricing table)."
     }
   ],
   "nonAiCosts": [

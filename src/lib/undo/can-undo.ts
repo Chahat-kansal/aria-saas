@@ -18,6 +18,7 @@ export const ACTION_UNDO: Record<ActionType, boolean> = {
 export const DECISION_UNDO: Record<string, 'no' | 'by hand' | 'nothing'> = {
   refund_owed: 'no', // the money goes back to the customer
   connector_write: 'no', // an email, a message, an event, a file or a draft in another program
+  email_thread_reply: 'no', // an email that has gone out
   connector_read: 'nothing',
   reward_window: 'by hand', // an offer that ends by itself after two hours, or sooner on the offers page
 }

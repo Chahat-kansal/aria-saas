@@ -3,7 +3,7 @@
  * ARIA-PHONE-7 — the phone's hands. One step in, one true sentence out: done, opened, or why not.
  * Inside the Android app the real thing happens. In a browser only what a web page may do happens, and the rest says so.
  */
-import { clockText, lasting, type Step } from './do-it'
+import { clockText, lasting, type Step, type Together } from './do-it'
 import { isNative, native, type InstalledApp } from './native'
 
 export type Ran = { ok: boolean; said: string; /** More than one person by that name: the owner picks. */ pick?: { name: string; number: string }[]; /** An older Android app that does not know this yet. */ old?: boolean }
@@ -21,7 +21,7 @@ export interface Hands {
   /** This Android app has a website view of its own (ARIA-PHONE-8). */
   site?: boolean
   /** She does it in front of him. */
-  perform: (s: Extract<Step, { do: 'show' | 'errand' }>) => void
+  perform: (s: Together) => void
   /** Opens the live conversation. */
   talk?: () => void
 }
@@ -39,7 +39,7 @@ export const digits = (s: string) => { const d = s.replace(/[^\d+]/g, ''); retur
 /** wa.me wants the country and no plus. An Australian mobile is the only local number that can be completed without guessing. */
 export const whatsapp = (n: string) => { const d = n.replace(/\D/g, ''); return n.startsWith('+') ? d : /^04\d{8}$/.test(d) ? '61' + d.slice(1) : d.length > 10 ? d : null }
 
-async function number(to: string, h: Hands): Promise<{ number: string } | Ran> {
+export async function number(to: string, h: Hands): Promise<{ number: string } | Ran> {
   const n = digits(to)
   if (n) return { number: n }
   if (!isNative()) return { number: '' }

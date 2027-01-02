@@ -2,11 +2,13 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
+import { addressOf, handOverEmail, others, ownDomains } from '@/lib/aria/proactive/email-handover'
+import { limit } from '@/lib/rate-limit'
 import { NextResponse } from 'next/server'
 import { waitUntil } from '@vercel/functions'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { sendEmail } from '@/lib/external-apis'
-import { handleOwnerMessage } from '@/lib/aria/proactive/inbound'
+import { handleOwnerMessage, resolveOwner } from '@/lib/aria/proactive/inbound'
 import { verifySvix, emailAuthenticated, newEmailText } from '@/lib/aria/proactive/webhook-verify'
 
 /**
@@ -40,10 +42,14 @@ async function _POST(req: Request) {
         headers: { Authorization: 'Bearer ' + apiKey }, signal: AbortSignal.timeout(10_000),
       })
       if (!res.ok) { console.error('[owner-email] retrieve failed:', res.status); return }
-      const mail = await res.json() as { from?: string; subject?: string; text?: string | null; html?: string | null; authentication?: { spf?: string; dkim?: string; dmarc?: string } | null }
+      const mail = await res.json() as { to?: unknown; cc?: unknown; from?: string; subject?: string; text?: string | null; html?: string | null; authentication?: { spf?: string; dkim?: string; dmarc?: string } | null }
       const text = newEmailText(mail.text ?? (mail.html ?? '').replace(/<[^>]+>/g, ' '))
       const question = text || (mail.subject ?? '')
-      const out = await handleOwnerMessage({ channel: 'email', from: mail.from ?? '', text: question, authenticated: emailAuthenticated(mail.authentication) })
+      // ARIA-PHONE-9 — he copied her into an email to somebody else: she writes the answer for him to approve. Same proof of who he is as any other email.
+      const people = others(mail, ownDomains()), known = people.length ? await resolveOwner('email', mail.from ?? '', emailAuthenticated(mail.authentication)) : null
+      const handed = known && known !== 'ambiguous' ? { businessId: known.businessId, reply: (await limit('owner:handover:' + known.businessId, { requests: 20, window: '1 h', whenDown: 'refuse' })).ok ? await handOverEmail({ businessId: known.businessId, ownerEmail: addressOf(mail.from), people, subject: mail.subject ?? '', asked: question, thread: mail.text ?? (mail.html ?? '').replace(/<[^>]+>/g, ' ') }) : 'You have handed me a lot of emails this hour. Give me a little while.' } : null
+      if (people.length && !handed) return // somebody we do not know gets nothing
+      const out = handed ?? await handleOwnerMessage({ channel: 'email', from: mail.from ?? '', text: question, authenticated: emailAuthenticated(mail.authentication) })
       if (!out.reply || !out.businessId) return
       const to = (mail.from ?? '').match(/<([^>]+)>/)?.[1] ?? mail.from ?? ''
       const esc = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch] as string))

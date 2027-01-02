@@ -15,6 +15,7 @@ import { resolveMembership, requireDecisionAction } from '@/lib/access/membershi
 import { maskDecisionsForMember, maskDecisionForMember } from '@/lib/access/mask'
 import { PATCH as hypothesisPatch } from '@/app/api/aria/hypotheses/[id]/route'
 import { executeApprovedConnectorCall } from '@/lib/connectors/broker'
+import { EMAIL_REPLY_KIND, sendApprovedReply } from '@/lib/aria/proactive/email-handover'
 import { OWED_KIND } from '@/lib/payments/owed'
 import { refundOnline } from '@/lib/payments/refund'
 import { REWARD_WINDOW_KIND, runApprovedRewardWindow } from '@/lib/loyalty/reward-calendar-store'
@@ -216,6 +217,9 @@ async function _POST(req: Request) {
       connector_result = { status: 'error', message: 'Approved, but Aria could not reach the service. Nothing was sent.' }
     }
   }
+
+  // ARIA-PHONE-9 — a reply he approved goes out now, once, and says whether it did.
+  if (action === 'approve' && updated.kind === EMAIL_REPLY_KIND) { const r = await sendApprovedReply(business_id, id); if (r) connector_result = { status: r.sent ? 'done' : 'error', message: r.message } }
 
   // STEAL-1 P2 — an approved reward window goes on the customer offers page for its two hours.
   // Additive response field only, like connector_result above.

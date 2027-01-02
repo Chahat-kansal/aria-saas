@@ -36,7 +36,7 @@ export function maskPhone(d: string): string {
   return d.length <= 4 ? d : '•••' + d.slice(-4)
 }
 
-export interface ProposeInput { businessId: string; to: unknown; script: unknown; purpose: unknown }
+export interface ProposeInput { businessId: string; to: unknown; script: unknown; purpose: unknown; /** ARIA-PHONE-9: she holds the conversation (outbound-talk.ts). */ talk?: boolean }
 
 export async function proposeOutboundCall(i: ProposeInput): Promise<{ ok: true; id: string } | { ok: false; status: number; error: string }> {
   const to = normalisePhone(i.to)
@@ -51,8 +51,8 @@ export async function proposeOutboundCall(i: ProposeInput): Promise<{ ok: true; 
     kind: OUTBOUND_CALL_KIND,
     category: 'voice',
     title: 'Place a call to ' + maskPhone(to) + ': ' + purpose,
-    subtitle: 'Aria will say: “' + script.slice(0, 140) + (script.length > 140 ? '…' : '') + '”',
-    payload: { to, script, purpose },
+    subtitle: i.talk ? 'Aria says she is your automated assistant, then: “' + script + '” She answers from those words only, agrees to nothing, and writes down what they say.' : 'Aria will say: “' + script.slice(0, 140) + (script.length > 140 ? '…' : '') + '”',
+    payload: { to, script, purpose, ...(i.talk ? { talk: true } : {}) },
     requires_stepup: true,
     priority: 'routine',
     actor: 'owner',

@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 45
 
+import { talkRow, talkTurn } from '@/lib/voice/telephony/outbound-talk'
 import { NextResponse } from 'next/server'
 import { plivoProvider, plivoListenXml, plivoSayAndHangupXml } from '@/lib/voice/telephony/plivo'
 import { parseNumberMap } from '@/lib/voice/telephony/status'
@@ -40,6 +41,14 @@ async function _POST(req: Request) {
   const c = q.get('c')
   const conversationId = c && UUID.test(c) ? c : null
   const speech = (params.Speech ?? '').trim()
+  const d = q.get('d'), talk = d && UUID.test(d) && !inbound ? await talkRow(d) : null
+  if (talk && talk.business_id === businessId) {
+    const again = publicOrigin(req) + '/api/voice/plivo/turn?n=' + (n + 1) + '&d=' + talk.id
+    if (!speech) return xmlResponse(n > MAX_PHONE_TURNS ? plivoSayAndHangupXml('I can’t hear you, so I’ll leave it there. Goodbye.') : plivoListenXml('Sorry, I didn’t catch that. Could you say it again?', again))
+    const t = Date.now(), out = await talkTurn(talk, speech)
+    await logVoiceCall({ businessId, provider: 'plivo', kind: 'call', model: 'plivo-voice', latencyMs: Date.now() - t, success: true, costMicros: null, summary: 'phone talk ' + n })
+    return xmlResponse(out.more ? plivoListenXml(out.reply, again) : plivoSayAndHangupXml(out.reply))
+  }
   const next = (cid: string | null) => publicOrigin(req) + '/api/voice/plivo/turn?n=' + (n + 1) + (cid ? '&c=' + cid : '')
 
   if (n > MAX_PHONE_TURNS) return xmlResponse(plivoSayAndHangupXml('Thanks for calling. For anything else, please call back or visit us in store. Goodbye.'))

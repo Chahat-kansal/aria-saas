@@ -27,7 +27,7 @@ export const POST = withBusinessContext('voice/calls', async (req: Request, _ctx
   const parsed = await validateOptionalBody(req, CallBody)
   if ('error' in parsed) return parsed.error
   const body = parsed.data
-  const r = await proposeOutboundCall({ businessId, to: body.to, script: body.script, purpose: body.purpose })
+  const r = await proposeOutboundCall({ businessId, to: body.to, script: body.script, purpose: body.purpose, talk: body.talk === true })
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
   return NextResponse.json({ decision_id: r.id, status: 'pending', note: 'Queued for your approval in Decisions. Nothing has been dialled.' })
 })

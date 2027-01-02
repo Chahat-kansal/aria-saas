@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
+import { intro, talkRow } from '@/lib/voice/telephony/outbound-talk'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { plivoProvider, plivoListenXml, plivoSayAndHangupXml } from '@/lib/voice/telephony/plivo'
@@ -35,6 +36,12 @@ async function _POST(req: Request) {
   const script = (row?.action_data as { script?: unknown } | null)?.script
   const ok = row && row.kind === OUTBOUND_CALL_KIND && row.executed_at && (row.status === 'approved' || row.status === 'executed') && typeof script === 'string' && script.trim()
   if (!ok) return xmlResponse(plivoSayAndHangupXml('Sorry, this call cannot continue. Goodbye.'))
+  const talk = await talkRow(d)
+  if (talk) {
+    const { data: b, error: bErr } = await supabaseAdmin.from('businesses').select('name').eq('id', talk.business_id).maybeSingle()
+    if (bErr) console.error('[voice/plivo/outbound-answer] shop name not read:', bErr.message)
+    return xmlResponse(plivoListenXml(intro(String(b?.name ?? '') || 'a local shop') + talk.script, publicOrigin(req) + '/api/voice/plivo/turn?n=1&d=' + d))
+  }
   return xmlResponse(plivoListenXml(String(script).trim() + ' If you have a question, just ask now — or say bye.', publicOrigin(req) + '/api/voice/plivo/turn?n=1'))
 }
 

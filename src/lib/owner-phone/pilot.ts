@@ -6,10 +6,11 @@
  *   ask  reaches somebody else, or finishes something for real: she says the button's own words and waits for a yes
  *   his  money, passwords, cards, deleting, signing out: she stands beside it and he presses
  */
+import type { Rope } from './trust'
 import { afterDetails, isFinal, isSecret, readMove, webAddress, type Item, type Move, type Snapshot } from '@/lib/errands/guard'
 
 export type Where = 'aria' | 'web'
-export type PilotMove = Move | { do: 'go'; page: string }
+export type PilotMove = Move | { do: 'go'; page: string } | { do: 'scroll'; top?: boolean }
 export type Gate = { is: 'go' } | { is: 'ask' | 'his'; say: string } | { is: 'no'; say: string }
 export const MOVES = 32
 
@@ -19,6 +20,19 @@ const OUT = /\b(send|publish|post\s+(?:now|it|to)|share|invite|launch|approve|de
 /** Pages where even an ordinary Save is asked about: pay, permissions, billing. */
 const CAREFUL = /^\/dashboard\/(billing|financing|finance\/|staff\/(?:payroll|permissions|pos-users)|settings\/(?:connections|capabilities|security))/
 const quote = (i: Pick<Item, 'text' | 'name'>) => '“' + (i.text || i.name || 'this').slice(0, 70) + '”'
+
+/** What may be pressed even when she may only look: it shows more and changes nothing. */
+const LOOKS = /^(?:next|previous|prev|back|close|show|view|open|see|more|filters?|sort|search|menu|today|yesterday|this|last|week|month|day|year|all|details|expand|collapse|refresh)\b/i
+/** The gate with the owner's own choice of how much rope (trust.ts). It can only ever make it stricter. */
+export function gateAt(rope: Rope, m: PilotMove, s: Snapshot, where: Where): Gate {
+  const g = gate(m, s, where)
+  if (rope === 'usual' || (m.do !== 'click' && m.do !== 'type' && m.do !== 'select')) return g
+  const i = s.items.find(x => x.n === m.n); if (!i || g.is === 'no') return g
+  const free = m.do === 'click' ? (i.tag === 'a' && !!i.href && g.is === 'go') || (LOOKS.test(i.text || i.name) && g.is === 'go') : m.do === 'type' && i.search
+  if (free) return g
+  if (rope === 'look') return { is: 'no', say: 'the owner lets you look only. Read what you can, then finish and say what he would have to change' }
+  return m.do === 'click' && g.is === 'go' ? { is: 'ask', say: 'The next button is ' + quote(i) + '. Shall I press it?' } : g
+}
 
 /** Aria's own pages she may walk through. Never the till (the phone watches, the counter sells) and never a sign-out. */
 export function ownPage(href: string): boolean {
@@ -56,6 +70,7 @@ export function gate(m: PilotMove, s: Snapshot, where: Where): Gate {
 export function readPilot(raw: unknown): PilotMove | null {
   const r = raw as { do?: unknown; page?: unknown } | null
   if (r && typeof r === 'object' && r.do === 'go') return typeof r.page === 'string' && r.page.length < 300 ? { do: 'go', page: r.page } : null
+  if (r && typeof r === 'object' && r.do === 'scroll') return (raw as { top?: unknown }).top === true ? { do: 'scroll', top: true } : { do: 'scroll' }
   return readMove(raw)
 }
 export const noteOf = (raw: unknown) => { const n = (raw as { note?: unknown } | null)?.note; return typeof n === 'string' ? n.replace(/\s+/g, ' ').trim().slice(0, 80) : '' }
@@ -64,7 +79,7 @@ export interface Link { href: string; label: string }
 export function pilotRules(where: Where): string {
   return `You are Aria. You do a job for the owner of a small business by using ${where === 'aria' ? 'the pages of their own business app, Aria' : 'ordinary websites'}, one move at a time, while they watch you. You see the page as text and numbered controls. Reply with ONE JSON object and nothing else:
 ${where === 'aria' ? '{"do":"go","page":"/dashboard/..."} open one of the listed pages' : '{"do":"goto","url":"https://..."}'}
-{"do":"click","n":0}  {"do":"type","n":0,"text":"","enter":false}  {"do":"select","n":0,"text":"option words"}  {"do":"scroll"}  {"do":"back"}  {"do":"wait"}
+{"do":"click","n":0}  {"do":"type","n":0,"text":"","enter":false}  {"do":"select","n":0,"text":"option words"}  {"do":"scroll"} one screen down  {"do":"scroll","top":true} back to the top  {"do":"back"}  {"do":"wait"}
 {"do":"done","say":"what you did or found, in one or two short spoken sentences"${where === 'web' ? ',"options":[{"title":"","detail":"","price":"exactly as on the page","url":""}]' : ''}}
 {"do":"stop","why":"needs_you","say":"the one thing only the owner can tell you or do"}
 Add "note": up to seven plain words saying what you are doing now, in the first person, such as "Opening your products".

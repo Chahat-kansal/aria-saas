@@ -10,8 +10,8 @@ android {
     applicationId 'site.ariaos.phone'
     minSdk 26
     targetSdk 35
-    versionCode 3
-    versionName '1.8'
+    versionCode 4
+    versionName '1.9'
     buildConfigField 'String', 'ARIA_URL', "\"${ariaUrl}\""
   }
   buildFeatures { buildConfig true }

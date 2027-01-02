@@ -153,3 +153,21 @@ He asked: "Has to be by voice to, you say it aria does it just like muse and mak
 - Checks: new touch test `voice-flow.mjs` at 390x800 and 360x640 dark (a promotion really made through the page), `phone-system-flow.mjs`, the remote errand test, the website view's small programs run in Chromium, Android build and lint, unit tests.
 - Not done: a physical phone, a real voice, a real login, a real model answer, a real booking site inside the Android view, `check:live`. Tapping inside other apps is still not done: it needs Android's accessibility service, which Google Play does not allow for this. Google sign-in does not work inside an app's web view.
 - Cost: about $0.0045 a move, $0.04 a usual job, at most $0.144. Estimate, not measured.
+
+## ARIA-PHONE-9: what the other agents have, our way (3 Jan 2027, branch `phone-os-7`)
+
+He asked to check Muse, Claude Duet, OpenAI Dots, Gemini, Grok Bot, Vellum, Slashy, ZeroClaw and others, then: "Build everything that they have".
+
+Already in Aria before this, and now within reach of the phone assistant instead of built twice: standing rules and limited approvals, messages from WhatsApp, SMS and email, goals, memory, stock watchers, competitor watches, the daily cost cap, the one-hour undo, background jobs, outbound calls.
+
+- **Trust that grows** (`trust.ts`): three yeses in a row to the same button on the same page and she offers to stop asking. One no takes it back. Never for money, orders, deleting, customers, other websites, permissions or Decisions. It only shortens a job he asked for; the rule of 17 Dec (nothing by herself) stands.
+- **How much she asks**: look only, ask at every button, ask when it matters. It can only make the gate stricter.
+- **Show her once** (`teach.ts`, `teach-record.ts`): "let me show you", he does it, Done. She repeats it by name with no model call. When a button is gone or cannot be told apart she works the rest out from his steps. Private boxes are never kept. Only Aria's own pages, not websites.
+- **What Aria did** (`AriaBook.tsx`): every job, step by step, played back; changes of the last hour can be undone there.
+- **"What did I miss"**, **"carry on"** (with a change, if he adds one), **"always..." and "never..."** as spoken rules.
+- **She rings and holds the conversation** (`outbound-talk.ts`): INERT until the phone line (PLIVO_*) is set. She says she is automated, says his approved words, agrees to nothing, keeps what they said as text. Same approval in Decisions as before. Other outbound calls are unchanged.
+- **Copy her into an email** (`email-handover.ts`): INERT until inbound email (RESEND_*) is set. The reply waits in Decisions with every word, is sent once when approved, and the answer comes back to him.
+- No database change: one `agent_settings` row (`owner_helper`, enabled=false) and `aria_action_log` rows (`phone_job`).
+- Found by the tests and fixed: on a small phone she could not find a button above where the page was scrolled to. She now looks from the top.
+- Not built, on purpose: paying with a stored or one-time card (money is his); tapping inside other Android apps (the permission is only given to system assistants such as Gemini); a computer of her own in the cloud needs a browser key (ARIA-PHONE-7, inert); several named bots (the specialists in Aria already are that).
+- Not done: a physical phone, a real voice, a real call, a real email, a real model answer, `check:live`.

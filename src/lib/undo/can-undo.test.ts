@@ -16,7 +16,7 @@ describe('what can be undone', () => {
     for (const [type, can] of Object.entries(ACTION_UNDO)) { const c = CAPABILITIES[type as keyof typeof CAPABILITIES]; expect([type, c.reversible]).toEqual([type, can]); if (c.gate === 'auto') expect(can).toBe(true) }
   })
   it('every waiting item that does something at once is on the list', () => {
-    const route = read('src/app/api/owner/decisions/route.ts').replace('OWED_KIND', "'refund_owed'").replace(/REWARD_WINDOW_KIND/g, "'reward_window'")
+    const route = read('src/app/api/owner/decisions/route.ts').replace('OWED_KIND', "'refund_owed'").replace(/REWARD_WINDOW_KIND/g, "'reward_window'").replace(/EMAIL_REPLY_KIND/g, "'email_thread_reply'")
     const acted = new Set([...route.matchAll(/(?:updated|row)\.kind === '([a-z_]+)'/g)].map(m => m[1]))
     acted.add('refund_owed'); expect([...acted].sort()).toEqual(Object.keys(DECISION_UNDO).sort())
     expect(cannotUndoDecision('refund_owed')).toBe(true); expect(cannotUndoDecision('reward_window')).toBe(false); expect(cannotUndoDecision('hypothesis')).toBe(false); expect(cannotUndoDecision('toString')).toBe(false)

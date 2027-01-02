@@ -11,7 +11,7 @@ import StagedActionCard from '@/components/aria/StagedActionCard'
 import { proposalFrom, type ActionProposal } from '@/lib/aria/action-approval'
 import { saveFetch } from '@/lib/api/save-fetch'
 import type { ErrandView } from '@/lib/errands/runner'
-import { describe as words, goAhead, parse, searchLink, STARTERS, type Plan, type Step } from '@/lib/owner-phone/do-it'
+import { together, describe as words, goAhead, parse, searchLink, STARTERS, type Plan, type Step } from '@/lib/owner-phone/do-it'
 import { buzz } from '@/lib/owner-phone/motion'
 import { canListen, listen, run, type Hands, type Ran } from '@/lib/owner-phone/phone-tools'
 import { Orb } from './cards'
@@ -20,7 +20,7 @@ interface Doing { step: Step; state: 'idle' | 'busy' | 'ok' | 'bad'; ran?: Ran; 
 interface Turn { id: number; text: string; say: string; question: string | null; thinking: boolean; failed?: boolean; items: Doing[] }
 export interface Errands { connected: boolean; allowed: boolean; errands: ErrandView[] }
 const I = { size: 18, strokeWidth: 2.2, 'aria-hidden': true } as const
-const ICON: Record<Step['do'], JSX.Element> = { open: <Smartphone {...I} />, call: <Phone {...I} />, text: <MessageSquare {...I} />, email: <Mail {...I} />, alarm: <AlarmClock {...I} />, timer: <Timer {...I} />, event: <CalendarPlus {...I} />, navigate: <MapPin {...I} />, web: <Search {...I} />, play: <Music {...I} />, setting: <Settings {...I} />, switch: <SlidersHorizontal {...I} />, level: <SlidersHorizontal {...I} />, camera: <Camera {...I} />, ask: <MessageCircle {...I} />, job: <ListChecks {...I} />, show: <Sparkles {...I} />, errand: <Globe {...I} /> }
+const ICON: Record<Step['do'], JSX.Element> = { open: <Smartphone {...I} />, call: <Phone {...I} />, text: <MessageSquare {...I} />, email: <Mail {...I} />, alarm: <AlarmClock {...I} />, timer: <Timer {...I} />, event: <CalendarPlus {...I} />, navigate: <MapPin {...I} />, web: <Search {...I} />, play: <Music {...I} />, setting: <Settings {...I} />, switch: <SlidersHorizontal {...I} />, level: <SlidersHorizontal {...I} />, camera: <Camera {...I} />, ask: <MessageCircle {...I} />, job: <ListChecks {...I} />, show: <Sparkles {...I} />, teach: <Sparkles {...I} />, routine: <Sparkles {...I} />, missed: <ListChecks {...I} />, ring: <Phone {...I} />, rule: <Check {...I} />, errand: <Globe {...I} /> }
 /** What was said stays while the phone is open, so closing the panel to look at something does not lose it. Memory only, one shop at a time. */
 let kept: { who: string; turns: Turn[]; talk: string | null } | null = null
 let next = 1
@@ -42,7 +42,7 @@ export function DoItForMe({ businessId, hands, mic, errands, reload, allow, open
         if (!r.ok) { edit(id, k, { state: 'bad', ran: { ok: false, said: String(r.j.error ?? 'Aria could not answer just then.') } }); return }
         if (typeof r.j.conversation_id === 'string') talk.current = r.j.conversation_id
         edit(id, k, { state: 'ok', answer: { text: String(r.j.response || 'That is not in your records.'), conversation: talk.current, proposal: proposalFrom(r.j.action) } })
-      } else if (step.do === 'show' || (step.do === 'errand' && h.current.site)) {
+      } else if (together(step) && (step.do !== 'errand' || h.current.site)) {
         h.current.perform(step); edit(id, k, { state: 'ok', ran: { ok: true, said: 'On it, in front of you' } })
       } else if (step.do === 'job') {
         const r = await post('/api/owner/jobs', { ask: step.ask })

@@ -1,6 +1,7 @@
 /** ARIA-PHONE-8 — one job, done in sight: look, choose, go to it, press it, look again. Apart from the drawing and the voice, so it can be tested. */
 import { dropUnread, flatSeen, honest, type Option, type Snapshot } from '@/lib/errands/guard'
-import { gate, MOVES, stuck, type PilotMove, type Where } from './pilot'
+import type { Rope } from './trust'
+import { gateAt, MOVES, stuck, type PilotMove, type Where } from './pilot'
 import type { Spot, Surface } from './surface'
 
 export interface Body {
@@ -13,13 +14,13 @@ export interface Body {
 /** yes, no, or other words he said instead: those are a correction and go into the job. */
 export type Reply = 'yes' | 'no' | { said: string }
 export interface Talk { ask(words: string): Promise<Reply>; /** His to do. Resolves when he says he has, or 'no'. */ his(words: string): Promise<Reply>; tell(words: string): Promise<Reply> }
-export interface Ended { how: 'done' | 'stopped' | 'stuck' | 'lost'; say: string; options: Option[] }
+export interface Ended { how: 'done' | 'stopped' | 'stuck' | 'lost'; say: string; options: Option[]; /** Every step, for the record and for carrying on. */ did: string[] }
 export interface Look { goal: string; where: Where; page: Snapshot; did: string[]; left: number }
 export type Think = (l: Look) => Promise<{ move: PilotMove | null; note: string } | null>
 
-export async function pilot(o: { goal: string; where: Where; start?: string; surface: Surface; body: Body; talk: Talk; think: Think; on: () => boolean }): Promise<Ended> {
-  const { surface: f, body, talk } = o, did: string[] = [], seen: string[] = [], links = new Set<string>()
-  const end = (how: Ended['how'], say: string, options: Option[] = []): Ended => ({ how, say: dropUnread(say, flatSeen(seen.join(' ') + ' ' + o.goal)), options: honest(options, seen.join(' '), links) })
+export async function pilot(o: { goal: string; where: Where; start?: string; surface: Surface; body: Body; talk: Talk; think: Think; on: () => boolean; rope?: Rope; /** He said to stop asking about this button (trust.ts). */ trusted?: (at: string, words: string) => boolean; /** He was asked about this button, and answered. */ said?: (at: string, words: string, yes: boolean) => void; /** What was already done, when this carries on from before. */ before?: string[]; /** He showed her this one, so doing the same thing three times is not being stuck. */ shown?: boolean }): Promise<Ended> {
+  const { surface: f, body, talk } = o, did: string[] = [...(o.before ?? [])], seen: string[] = [], links = new Set<string>()
+  const end = (how: Ended['how'], say: string, options: Option[] = []): Ended => ({ how, say: dropUnread(say, flatSeen(seen.join(' ') + ' ' + o.goal)), options: honest(options, seen.join(' '), links), did })
   const halted = () => end('stopped', 'Okay, I’ve stopped.')
   if (o.start) await f.open(o.start)
   let wrong = 0
@@ -39,7 +40,11 @@ export async function pilot(o: { goal: string; where: Where; start?: string; sur
       if (r === 'no' || !o.on()) return halted()
       did.push(r === 'yes' ? 'The owner says: yes, carry on' : 'The owner says: ' + r.said); continue
     }
-    const g = gate(m, s, o.where), site = (() => { try { return new URL(s.url).hostname.replace(/^www\./, '') } catch { return '' } })()
+    const was = 'n' in m ? s.items.find(i => i.n === m.n) : undefined, its = was?.text || was?.name || '', may = m.do === 'click' && o.where === 'aria' && !!o.trusted?.(s.url, its)
+    let g = gateAt(o.rope ?? 'usual', m, s, o.where)
+    // trust shortens the asking and nothing else; the words are read again first, and the page's own "are you sure?" still comes to him
+    if (may && g.is === 'ask' && o.rope !== 'careful' && o.rope !== 'look' && 'n' in m && (await f.words(m.n)).replace(/\s+/g, ' ').trim().toLowerCase() === its.toLowerCase()) g = { is: 'go' }
+    const site = (() => { try { return new URL(s.url).hostname.replace(/^www\./, '') } catch { return '' } })()
     if (g.is === 'no') { did.push('REFUSED: ' + g.say); if (++wrong > 4) return end('stuck', 'I got stuck on this page.'); continue }
     body.note(t.note || 'Looking at the page', site)
     const line = m.do === 'go' ? 'opened ' + m.page : m.do === 'goto' ? 'opened ' + m.url.slice(0, 120) : 'n' in m ? m.do + ' “' + (s.items.find(i => i.n === m.n)?.text || s.items.find(i => i.n === m.n)?.name || '').slice(0, 60) + '”' + ('text' in m ? ' = ' + m.text.slice(0, 80) : '') : m.do
@@ -49,6 +54,7 @@ export async function pilot(o: { goal: string; where: Where; start?: string; sur
       if (g.is !== 'go') {
         const before = 'n' in m ? await f.words(m.n) : '', r = await (g.is === 'his' ? talk.his(g.say) : talk.ask(g.say))
         if (!o.on()) return halted()
+        if (g.is === 'ask' && o.where === 'aria' && typeof r === 'string') o.said?.(s.url, its, r === 'yes')
         if (r === 'no') return end('stopped', 'Okay, I’ve left it there. I didn’t press it.')
         if (r !== 'yes') { did.push('NOT pressed. The owner says: ' + r.said); continue }
         if (g.is === 'his') { did.push('The owner did this step: ' + line); continue }
@@ -69,10 +75,10 @@ export async function pilot(o: { goal: string; where: Where; start?: string; sur
         }
       } else if (m.do === 'type') { body.hit(); await f.type(m.n, m.text, m.enter) }
       else if (m.do === 'select') { body.hit(); if (!await f.select(m.n, m.text)) throw new Error('no such choice') }
-      else if (m.do === 'scroll') await f.scroll(); else if (m.do === 'back') await f.back(); else await new Promise(r => setTimeout(r, 900))
+      else if (m.do === 'scroll') await f.scroll('top' in m && m.top === true); else if (m.do === 'back') await f.back(); else await new Promise(r => setTimeout(r, 900))
       did.push(line)
     } catch (e) { did.push('DID NOT WORK: ' + line + ' (' + (e as Error).message.slice(0, 80) + ')'); if (++wrong > 5) return end('stuck', 'This page wouldn’t work for me.') }
-    if (stuck(did)) return end('stuck', 'I keep ending up in the same place, so I’ve stopped.')
+    if (!o.shown && stuck(did)) return end('stuck', 'I keep ending up in the same place, so I’ve stopped.')
   }
   return end('stuck', 'That’s taking more steps than it should, so I’ve stopped. What I’ve done so far is still there.')
 }

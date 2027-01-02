@@ -31,10 +31,24 @@ export type Step =
   | { do: 'job'; ask: string }
   /** Something done by hand in Aria's own pages, in front of him (ARIA-PHONE-8). */
   | { do: 'show'; goal: string }
+  /** He shows her a job and she keeps it (ARIA-PHONE-9, teach.ts). */
+  | { do: 'teach'; name: string }
+  /** One he showed her before. `change`: what is different this time. */
+  | { do: 'routine'; name: string; change: string }
+  /** What happened while he was busy, from the records. */
+  | { do: 'missed' }
+  /** She rings somebody herself. The words are read to him first and the call waits for his approval in Decisions. */
+  | { do: 'ring'; to: string; script: string; purpose: string }
+  /** Something she must always or never do from now on. */
+  | { do: 'rule'; sentence: string }
   | { do: 'errand'; kind: ErrandKind; title: string; ask: string; from: string; to: string; date: string; back: string; people: number; place: string }
 
 export interface Plan { say: string; question: string | null; steps: Step[] }
 
+/** These are done by talking with him, so they open the live conversation wherever they were asked. */
+export const TOGETHER = ['show', 'errand', 'teach', 'routine', 'missed', 'ring', 'rule'] as const
+export type Together = Extract<Step, { do: (typeof TOGETHER)[number] }>
+export const together = (s: Step): s is Together => (TOGETHER as readonly string[]).includes(s.do)
 /** These happen on the phone, at once, and can be undone by hand. */
 export const instant = (s: Step) => s.do === 'alarm' || s.do === 'timer' || s.do === 'switch' || s.do === 'level'
 /** These take the owner to another screen, so only one can go first by itself. */
@@ -76,6 +90,11 @@ export function readStep(raw: unknown): Step | null {
     case 'camera': return { do: 'camera' }
     case 'ask': return long(r.question, 800) ? { do: 'ask', question: long(r.question, 800) } : null
     case 'show': return long(r.goal, 800) ? { do: 'show', goal: long(r.goal, 800) } : null
+    case 'teach': return { do: 'teach', name: str(r.name, 50) }
+    case 'routine': return str(r.name, 50) ? { do: 'routine', name: str(r.name, 50), change: str(r.change, 300) } : null
+    case 'missed': return { do: 'missed' }
+    case 'ring': return str(r.to, 80) && str(r.script, 600) ? { do: 'ring', to: str(r.to, 80), script: str(r.script, 600), purpose: str(r.purpose, 80) } : null
+    case 'rule': return str(r.sentence, 300) ? { do: 'rule', sentence: str(r.sentence, 300) } : null
     case 'job': return long(r.ask, 800) ? { do: 'job', ask: long(r.ask, 800) } : null
     case 'errand': return long(r.ask, 800) ? { do: 'errand', kind: ERRANDS.includes(r.kind as ErrandKind) ? r.kind as ErrandKind : 'other', title: str(r.title, 90) || str(r.ask, 90), ask: long(r.ask, 800), from: str(r.from, 80), to: str(r.to, 120), date: day(r.date), back: day(r.back), people: int(r.people, 1, 99) ?? 1, place: str(r.place, 120) } : null
     default: return null
@@ -121,6 +140,9 @@ export function parse(text: string): Plan | null {
   const kept = raw.slice(raw.toLowerCase().lastIndexOf(t) < 0 ? 0 : raw.toLowerCase().lastIndexOf(t)).slice(0, t.length)
   if (!t) return null
   let m: RegExpMatchArray | null
+  if ((m = t.match(/^(?:let me show you|i(?:'|’)?ll show you|watch me|watch and learn|learn this|i want to teach you|teach you)(?: how (?:to do|i do|to|i))?(?: (?:my |the )?(.+))?$/))) return plan('', { do: 'teach', name: m[1] && !/^(?:something|a job|this|it|how)$/.test(m[1]) ? kept.slice(t.lastIndexOf(m[1])).trim() : '' })
+  if (/^(?:catch me up|what did i miss|what have i missed|brief me|give me (?:a|my|the) (?:brief|briefing|update)|what(?:'|’)?s (?:been )?happen(?:ed|ing)(?: today)?|what happened(?: today)?|what did you do(?: today)?|good morning)$/.test(t)) return plan('', { do: 'missed' })
+  if (/^(?:always|never) .{6,}$/.test(t) && / (?:me|order|orders|reorders?|send|campaigns?|approve|over|under|without|on) ?/.test(t)) return plan('', { do: 'rule', sentence: kept.charAt(0).toUpperCase() + kept.slice(1) })
   if ((m = t.match(/^(?:set |start )?(?:a |an |the )?timer (?:for |of )?([\w-]+(?: five)?) ?(?:an? )?(second|sec|minute|min|hour|hr)s?(?: (?:for|called) (.+))?$/)) || (m = t.match(/^(?:set |start )?(?:a |an )?([\w-]+)[ -](second|sec|minute|min|hour|hr)s? timer(?: (?:for|called) (.+))?$/))) {
     const n = count(m[1]) * (m[2].startsWith('h') ? 3600 : m[2].startsWith('m') ? 60 : 1)
     if (Number.isFinite(n) && n >= 1 && n <= 86400) return plan('Timer set.', { do: 'timer', seconds: Math.round(n), label: m[3] ?? '' })
@@ -170,6 +192,11 @@ export function describe(s: Step): { title: string; sub: string; button: string 
     case 'camera': return { title: 'Open the camera', sub: '', button: 'Open' }
     case 'ask': return { title: s.question, sub: 'From your shop’s own records', button: 'Ask' }
     case 'show': return { title: s.goal, sub: 'Aria does it in front of you', button: 'Show me' }
+    case 'teach': return { title: s.name ? 'Show Aria how: ' + s.name : 'Show Aria a job', sub: 'Do it once and she keeps it', button: 'Start' }
+    case 'routine': return { title: s.name, sub: s.change ? 'This time: ' + s.change : 'The way you showed her', button: 'Do it' }
+    case 'missed': return { title: 'What you missed', sub: 'The last day, from your records', button: 'Tell me' }
+    case 'ring': return { title: 'Aria rings ' + s.to, sub: 'She will say: ' + s.script, button: 'Hear it first' }
+    case 'rule': return { title: s.sentence, sub: 'Aria keeps to this from now on', button: 'Save' }
     case 'job': return { title: s.ask, sub: 'Aria works on it in the background', button: 'Start' }
     case 'errand': return { title: s.title, sub: [s.from && s.to ? s.from + ' to ' + s.to : s.place || s.to, [date(s.date), date(s.back)].filter(Boolean).join(' to '), s.people > 1 ? s.people + ' people' : ''].filter(Boolean).join('. ') || s.ask, button: 'Start' }
   }
@@ -193,7 +220,7 @@ export const STARTERS: { label: string; say: string }[] = [
   { label: 'Remind me to cash up', say: 'Set an alarm for 5:30 pm' },
 ]
 
-export function planPrompt(c: { shop: string; place: string; now: string; canErrand: boolean }): string {
+export function planPrompt(c: { shop: string; place: string; now: string; canErrand: boolean; /** What he has shown her, by name. */ lessons?: string[] }): string {
   return `You turn one request from the owner of a small business into steps for their phone. Reply with one JSON object and nothing else:
 {"say": "one short plain sentence", "question": null or "the one thing you must know first", "steps": [ ... ]}
 
@@ -206,6 +233,9 @@ Steps, in the order they should happen (at most 8). Use only these, with exactly
 {"do":"errand","kind":"flight|hotel|movie|restaurant|ride|event|supplies|tradie|courier|quote|form|other","title":"","ask":"everything needed to do it","from":"","to":"","date":"YYYY-MM-DD","back":"YYYY-MM-DD","people":1,"place":""} anything done on a website outside Aria: finding, comparing, booking, filling in a form
 {"do":"text","to":"name or number","message":"","via":"sms|whatsapp"}  {"do":"call","to":""}  {"do":"email","to":"","subject":"","body":""}
 {"do":"event","title":"","start":"YYYY-MM-DDTHH:MM","end":"","where":"","notes":""}  {"do":"alarm","hour":0-23,"minute":0-59,"label":""}  {"do":"timer","seconds":0,"label":""}
+{"do":"ring","to":"name or number","script":"what to say, in two or three short sentences","purpose":"a few words"} only when the owner wants ARIA to ring somebody, such as asking a supplier about a delivery. When they want to talk themselves, use "call"
+{"do":"rule","sentence":""} something to always or never do from now on. Keep the owner's words
+{"do":"missed"} what happened while they were busy   {"do":"teach","name":""} the owner wants to show you how a job is done${c.lessons?.length ? '\n{"do":"routine","name":"","change":""} a job the owner already showed you. Use the exact name: ' + c.lessons.map(l => '"' + l.replace(/"/g, '') + '"').join(', ') + '. "change" is only what is different this time' : ''}
 {"do":"navigate","to":""}  {"do":"web","query":""}  {"do":"play","query":""}  {"do":"open","app":""}  {"do":"camera"}
 {"do":"setting","page":"wifi|bluetooth|data|hotspot|airplane|dnd|notifications|battery|storage|display|sound|location|security|privacy|apps|update|about"}
 {"do":"switch","what":"torch|dark|depth","on":true}  {"do":"level","what":"bright|volume|ring|alarm","value":0-100}
