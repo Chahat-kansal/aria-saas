@@ -13,6 +13,7 @@ export interface TestDb {
 }
 
 let seq = 0
+const at = (r: Row, c: string): unknown => (c.includes('->') ? c.split(/->>?/).reduce<unknown>((x, k) => (x as Row | null | undefined)?.[k], r) : r[c])
 export function makeTestDb(tables: Record<string, Row[]> = {}, unique: Record<string, string[][]> = {}): TestDb {
   const db: TestDb = {
     tables, unique, log: [],
@@ -65,11 +66,12 @@ export function makeTestDb(tables: Record<string, Row[]> = {}, unique: Record<st
         upsert: (p: Row | Row[], o?: { onConflict?: string }) => { op = 'upsert'; payload = p; conflict = o?.onConflict ? o.onConflict.split(',').map(x => x.trim()) : null; return q },
         update: (p: Row) => { op = 'update'; payload = p; return q },
         delete: () => { op = 'delete'; return q },
-        eq: (c: string, v: unknown) => { filters.push(r => r[c] === v); return q },
+        // A JSON path (spec->a->>b) is read the way Postgres reads it.
+        eq: (c: string, v: unknown) => { filters.push(r => at(r, c) === v); return q },
         match: (o: Row) => { filters.push(r => Object.entries(o).every(([k, x]) => r[k] === x)); return q },
         neq: (c: string, v: unknown) => { filters.push(r => r[c] !== v); return q },
         in: (c: string, v: unknown[]) => { filters.push(r => v.includes(r[c])); return q },
-        is: (c: string, v: unknown) => { filters.push(r => (r[c] ?? null) === v); return q },
+        is: (c: string, v: unknown) => { filters.push(r => (at(r, c) ?? null) === v); return q },
         not: (c: string, _o: string, v: unknown) => { filters.push(r => (r[c] ?? null) !== v); return q },
         gt: (c: string, v: string) => { filters.push(r => r[c] != null && String(r[c]) > v); return q },
         gte: (c: string, v: string) => { filters.push(r => r[c] != null && String(r[c]) >= v); return q },

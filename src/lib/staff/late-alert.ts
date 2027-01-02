@@ -23,17 +23,22 @@ export async function venuesWantingLateAlerts(): Promise<string[]> {
 }
 const clock = (naive: string) => { const h = Number(naive.slice(11, 13)), m = naive.slice(14, 16); return `${h % 12 || 12}${m === '00' ? '' : ':' + m} ${h < 12 ? 'am' : 'pm'}` }
 
-export async function tellOwnerLate(businessId: string, now = new Date()): Promise<number> {
-  if (!(await loadTeamRules(businessId)).tell_owner_late) return 0
+/** Who was due in the last two hours, in a shop that clocks in, and has not. */
+export async function lateNow(businessId: string, now = new Date()) {
   const pic = await loadPicture(businessId, undefined, undefined, now), tz = pic.timezone, t = now.getTime()
   const { sheets } = await loadCheckedDays(businessId, addDaysYmd(pic.today, -14), pic.today, { now })
-  if (!sheets.length) return 0   // Nobody clocks in here, so nobody is late.
+  if (!sheets.length) return []   // Nobody clocks in here, so nobody is late.
   const fresh = pic.days.shifts.filter(s => s.published && s.staff_member_id && shiftInstant(s.end_time, tz).getTime() > t && t - shiftInstant(s.start_time, tz).getTime() <= NEWS_MIN * 60_000)
+  return lateShifts(fresh, sheets.filter(c => c.date >= addDaysYmd(pic.today, -1)), t, tz).map(s => ({ key: `${s.staff_member_id}|${s.start_time}`, name: s.staff_name ?? 'Someone', staff_member_id: s.staff_member_id, start_time: s.start_time }))
+}
+
+export async function tellOwnerLate(businessId: string, now = new Date()): Promise<number> {
+  if (!(await loadTeamRules(businessId)).tell_owner_late) return 0
   let told = 0
-  for (const s of lateShifts(fresh, sheets.filter(c => c.date >= addDaysYmd(pic.today, -1)), t, tz)) {
+  for (const s of await lateNow(businessId, now)) {
     const r = await notifyOwner({
       business_id: businessId, subject_type: 'decision', reason: 'decision_waiting', subject_id: runKey(businessId, 'late', s.staff_member_id, s.start_time),
-      title: `${s.staff_name} has not clocked in`, body: `They were due at ${clock(s.start_time)}. Open Staff to call them or find cover.`, url: '/dashboard/staff',
+      title: `${s.name} has not clocked in`, body: `They were due at ${clock(s.start_time)}. Open Staff to call them or find cover.`, url: '/dashboard/staff',
       weight: 'high', // V12 — it is only useful now
     })
     if (r.status === 'sent') told++
