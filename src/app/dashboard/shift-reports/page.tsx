@@ -155,6 +155,7 @@ export default function ShiftReportsPage() {
       <div style={{ marginBottom: 24, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Shift Reports</h1>
+          <a href="/dashboard/reports" style={{ fontSize: 13, color: 'var(--text-secondary)', display: 'inline-flex', minHeight: 44, alignItems: 'center', textDecoration: 'underline' }}>All reports</a>
           <p style={{ fontSize: 13, color: S.dim, marginTop: 4 }}>Labour vs revenue, staff efficiency, AI shift analysis</p>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>

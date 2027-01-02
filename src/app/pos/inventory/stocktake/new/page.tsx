@@ -1,4 +1,5 @@
 'use client';
+import { runRead } from '@/lib/query/client';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
@@ -58,9 +59,9 @@ export default function NewStocktakePage() {
   const [failed, setFailed] = useState('');
   async function joinOpen(outletId: string) {
     setJoined(null);
-    const a = await fetch('/api/pos/stock-takes/open?outlet_id=' + outletId).then(r => (r.ok ? r.json() : null)).catch(() => null) as { open?: { id: string; counted: number; people: string[] } | null } | null;
+    const a = await runRead<{ open?: { id: string; counted: number; people: string[] } | null }>('/api/pos/stock-takes/open?outlet_id=' + outletId, { what: 'the open count' }).catch(() => null);
     if (!a?.open?.counted) return;
-    const d = await fetch('/api/pos/stock-takes/' + a.open.id).then(r => (r.ok ? r.json() : null)).catch(() => null) as { items?: Array<{ id: string; counted_qty: number | null }> } | null;
+    const d = await runRead<{ items?: Array<{ id: string; counted_qty: number | null }> }>('/api/pos/stock-takes/' + a.open.id, { what: 'the open count' }).catch(() => null);
     const done = (d?.items ?? []).filter(i => i.counted_qty != null);
     if (!done.length) return;
     setCounts(prev => { const next = { ...prev }; for (const i of done) if (next[i.id] && next[i.id].counted === '') next[i.id] = { ...next[i.id], counted: String(i.counted_qty) }; return next; });

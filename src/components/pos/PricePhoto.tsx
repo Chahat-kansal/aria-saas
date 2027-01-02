@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import CatchInput from '@/components/catch/CatchInput'
 import { saveFetch } from '@/lib/api/save-fetch'
 import type { PriceLine } from '@/lib/aria/input/price-photo'
 
@@ -17,9 +18,9 @@ export default function PricePhoto({ onSaved }: { onSaved?: () => void }) {
   async function read(f: File) {
     setPic(URL.createObjectURL(f)); setBusy(true); setError(''); setNote(''); setLines(null)
     const body = new FormData(); body.append('file', f)
-    const r = await fetch('/api/competitor-prices/photo', { method: 'POST', body }).catch(() => null), d = await r?.json().catch(() => null) as { error?: string; shop?: string; note?: string; lines?: PriceLine[]; products?: Array<{ id: string; name: string }> } | null
+    const r = await saveFetch('/api/competitor-prices/photo', { alone: true, method: 'POST', body }), d = await r.json().catch(() => null) as { error?: string; shop?: string; note?: string; lines?: PriceLine[]; products?: Array<{ id: string; name: string }> } | null
     setBusy(false)
-    if (!r?.ok || !d?.lines) { setError(d?.error ?? 'The picture could not be sent. Try again.'); return }
+    if (!r.ok || !d?.lines) { setError(d?.error ?? 'The picture could not be sent. Try again.'); return }
     setShop(d.shop ?? ''); setNote(d.note ?? ''); setProducts(d.products ?? [])
     setLines(d.lines.map((l, key) => ({ ...l, key, dollars: l.cents != null ? (l.cents / 100).toFixed(2) : '', pick: l.product_id ?? '', state: 'ask' })))
   }
@@ -38,7 +39,7 @@ export default function PricePhoto({ onSaved }: { onSaved?: () => void }) {
     <section aria-label="Prices from a picture" data-testid="price-photo" style={{ background: 'var(--bg-surface)', color: 'var(--text-primary)', borderRadius: 14, padding: 16, marginBottom: 16, border: line }}>
       <h2 style={{ color: 'var(--text-primary)', fontSize: 15, fontWeight: 700, margin: '0 0 4px' }}>Saw a price somewhere?</h2>
       <p style={dim}>Take a picture of the shelf or ticket, or use a screenshot of the product page. Aria copies what is printed. You check each price before it is kept.</p>
-      <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Picture of a price" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
+      <CatchInput ref={file} hidden label="Picture of a price" busy={busy} error={error || null} accept="image/jpeg,image/png,image/webp" aria-label="Picture of a price" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void read(f) }} />
       <button style={{ ...btn, marginTop: 12 }} disabled={busy} onClick={() => file.current?.click()}>{busy ? 'Reading the picture…' : lines ? 'Use another picture' : 'Choose a picture'}</button>
       {error && <p role="alert" style={{ ...dim, color: 'var(--text-primary)', marginTop: 10, fontWeight: 600 }}>{error}</p>}
       {/* eslint-disable-next-line @next/next/no-img-element -- a picture still on this device */}

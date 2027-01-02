@@ -16,12 +16,9 @@ export const GUESS_NOTE = 'never counted, so the stock figure is a guess. Count 
 
 /** When each product was last counted in this shop. A product that is not in the map, or is null, was never counted. Throws when it cannot look. */
 export async function lastCounted(sb: SupabaseClient, businessId: string, outletId?: string | null, only?: string[]): Promise<Map<string, string | null>> {
-  const ask = (some?: string[]) => {
-    let q = sb.from('pos_outlet_inventory').select('id, product_id, last_counted_at').eq('business_id', businessId)
-    if (outletId) q = q.eq('outlet_id', outletId)
-    return (some ? q.in('product_id', some) : q).order('id')
-  }
-  const { data, error } = only ? await allRowsFor(only, some => ask(some)) : await allRows(ask())
+  const shop: Record<string, string> = outletId ? { business_id: businessId, outlet_id: outletId } : { business_id: businessId }
+  const { data, error } = only ? await allRowsFor(only, some => sb.from('pos_outlet_inventory').select('id, product_id, last_counted_at').match(shop).in('product_id', some).order('id'))
+    : await allRows(sb.from('pos_outlet_inventory').select('id, product_id, last_counted_at').match(shop).order('id'))
   if (error) throw new Error('when products were last counted could not be read: ' + error.message)
   const out = new Map<string, string | null>()
   for (const r of (data ?? []) as Array<{ product_id: string; last_counted_at: string | null }>) {

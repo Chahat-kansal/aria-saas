@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRead } from '@/lib/query/use-read'
+import { runRead } from '@/lib/query/client'
 import { saveFetch } from '@/lib/api/save-fetch'
 import { doneWords, many, type CountDone as Done } from '@/lib/inventory/stocktake-page'
 
@@ -63,8 +64,8 @@ function Counting({ id, onLeave, onDone }: { id: string; onLeave: () => void; on
   const [skipped, setSkipped] = useState<string[]>([]), [find, setFind] = useState(''), [list, setList] = useState(false), [busy, setBusy] = useState(false), [last, setLast] = useState<Item | null>(null), [asking, setAsking] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const load = useCallback(async () => {
-    const r = await fetch('/api/pos/stock-takes/' + id).catch(() => null), d = await r?.json().catch(() => null) as { stock_take?: { status: string }; items?: Item[] } | null
-    if (!r?.ok || !d?.items) { setError('The count could not be loaded. What was saved is safe.'); return }
+    const d = await runRead<{ stock_take?: { status: string }; items?: Item[] }>('/api/pos/stock-takes/' + id, { what: 'the count' }).catch(() => null)
+    if (!d?.items) { setError('The count could not be loaded. What was saved is safe.'); return }
     if (d.stock_take?.status !== 'in_progress') { onDone(null); return }
     setError(''); setItems(d.items)
   // eslint-disable-next-line react-hooks/exhaustive-deps

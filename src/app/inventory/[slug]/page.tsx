@@ -1,4 +1,5 @@
 'use client'
+import { runRead } from '@/lib/query/client'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams } from 'next/navigation'
 import { P, JAKARTA, HARD_SHADOW, greetWord as pgreet, pipelDate, pfirst } from '@/lib/inventory/ui/pipel-tokens'
@@ -785,8 +786,8 @@ export default function InventoryStaffApp() {
   const [stLeft, setStLeft] = useState<{ open: { id: string; counted: number; people: string[]; started_by: string | null } | null; total: number; left: Array<{ id: string; name: string; never_counted: boolean }>; left_total: number } | null>(null)
   const loadStLeft = useCallback(async () => {
     try {
-      const r = await fetch(`/api/inventory/app/${slug}/stocktake?left=1${outletId ? `&outlet_id=${outletId}` : ''}`)
-      if (r.ok) { const d = await r.json(); if (Array.isArray(d.left)) setStLeft(d) }
+      const d = await runRead<NonNullable<typeof stLeft>>(`/api/inventory/app/${slug}/stocktake?left=1${outletId ? `&outlet_id=${outletId}` : ''}`, { what: 'what is left to count' })
+      if (Array.isArray(d.left)) setStLeft(d)
     } catch { /* the count works without it */ }
   }, [slug, outletId])
   useEffect(() => {

@@ -1,4 +1,5 @@
 'use client'
+import { runRead } from '@/lib/query/client'
 import { venueDay } from '@/lib/ui/venue-time'
 import { saveFetch } from '@/lib/api/save-fetch'
 import React, { useState, useEffect, useCallback } from 'react'
@@ -136,7 +137,7 @@ export default function StocktakePage() {
   useEffect(() => {
     if (view !== 'active' || !activeId || finished) return
     const look = async () => {
-      const d = await fetch('/api/pos/stock-takes/' + activeId).then(r => (r.ok ? r.json() : null)).catch(() => null) as { stock_take?: { status?: string }; items?: StocktakeItem[] } | null
+      const d = await runRead<{ stock_take?: { status?: string }; items?: StocktakeItem[] }>('/api/pos/stock-takes/' + activeId, { what: 'the count' }).catch(() => null)
       if (!d?.items) return
       if (d.stock_take?.status !== 'in_progress') setFinished(true)
       const was = new Map(items.map(i => [i.id, i.counted_qty != null ? String(i.counted_qty) : '']))

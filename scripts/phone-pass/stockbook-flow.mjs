@@ -35,7 +35,7 @@ await step('somebody counts on a phone: the till sees it with their name', async
 await step('the staff app shows the same count, and what is left', async () => {
   const b64 = x => Buffer.from(x).toString('base64url'), body = b64(JSON.stringify({ b: BIZ, s: SAM, n: 'Sam', exp: Math.floor(Date.now() / 1000) + 3600 })), token = body + '.' + createHmac('sha256', 'stub-inv-secret').update(body).digest('base64url')
   await c.addCookies([{ name: 'aria_inv_staff', value: token, url: BASE }]); const slug = (await rows('businesses', '&id=eq.' + BIZ))[0].slug
-  await p.goto(`${BASE}/inventory/${slug}`, { waitUntil: 'domcontentloaded', timeout: 300000 }); await p.getByText(/^stocktake$/i).first().waitFor({ timeout: 180000 }); await shot('staff-home'); await p.getByText(/^stocktake$/i).first().click()
+  await p.goto(`${BASE}/inventory/${slug}`, { waitUntil: 'domcontentloaded', timeout: 300000 }); await p.getByText(/^stock count$/i).first().waitFor({ timeout: 180000 }); await p.getByText(/^stock count$/i).first().click()
   await p.getByText(/already open: 2 of \d+ counted/).waitFor({ timeout: 90000 }); await shot('staff-pick'); await p.getByText('Full stocktake').click(); await p.getByTestId('still-to-count').waitFor({ timeout: 60000 }); await shot('staff-count'); await fits('staff app')
   await p.getByTestId('still-to-count').getByRole('button').first().click(); await p.getByLabel('Count').fill('7'); await tap('Record count'); await until('three lines', async () => (await rows('pos_stock_take_items')).length, 3)
 })

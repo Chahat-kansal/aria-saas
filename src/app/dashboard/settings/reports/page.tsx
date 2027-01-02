@@ -189,6 +189,7 @@ export default function ScheduledReportsPage() {
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 24, gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h1 style={{ fontSize: 20, fontWeight: 700, marginBottom: 4 }}>Scheduled PDF Reports</h1>
+          <a href="/dashboard/reports" style={{ fontSize: 13, color: 'var(--text-secondary)', display: 'inline-flex', minHeight: 44, alignItems: 'center', textDecoration: 'underline' }}>All reports</a>
           <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)' }}>Send recurring PDF reports to your accountant, partners, or team automatically.</p>
         </div>
         <button onClick={() => setShowForm(s => !s)} style={{ padding: '9px 18px', borderRadius: 9, border: 'none', background: '#7FB897', color: '#0E1611', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}>
