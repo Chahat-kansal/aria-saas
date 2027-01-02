@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withErrorCapture } from '@/lib/api/with-error-capture'
-import { validateBody, zId } from '@/lib/api/validate'
+import { validateBody } from '@/lib/api/validate'
 import { requireOwner } from '@/lib/staff/owner-only'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { FAIR_WORK, markLooked, readRegularCasuals, SAYS } from '@/lib/staff/casual-pattern'
@@ -17,7 +17,7 @@ async function _GET() {
 async function _POST(req: Request) {
   const o = await requireOwner()
   if (!o.ok) return NextResponse.json({ error: o.error }, { status: o.status })
-  const b = await validateBody(req, z.object({ id: zId }))
+  const b = await validateBody(req, z.object({ id: z.string().uuid() }))
   if ('error' in b) return b.error
   const { data, error } = await supabaseAdmin.from('staff_members').select('id').eq('id', b.data.id).eq('business_id', o.business_id).maybeSingle()
   if (error) return NextResponse.json({ error: 'Not saved. Try again.' }, { status: 503 })

@@ -8,7 +8,7 @@ interface NegotiationBriefResponse {
   negotiation_goal: string
   leverage_arguments: Array<{ argument: string; data_point: string; strength: 'strong' | 'medium' | 'weak' }>
   expected_outcome: string
-  success_probability: number
+  success_probability: number | null
   draft_email_subject: string
   draft_email_body: string
   draft_talking_points: string[]
@@ -59,18 +59,21 @@ export class SupplierNegotiationAgent extends BaseAgent {
       void invoiceIds // suppress unused-var lint
 
       // Get price variances
-      const { data: variances } = await supabaseAdmin
+      const { data: variances, error: varErr } = await supabaseAdmin
         .from('supplier_price_variances')
         .select('supplier_name,variance_amount,created_at')
         .eq('business_id', business_id)
         .gte('created_at', twelveMonthsAgo)
         .gt('variance_amount', 0)
+      // M216 — unread is not "never overcharged", and no renewal date is not "no contract": the letter would be built on it.
+      if (varErr) throw new Error('supplier overcharges read failed: ' + varErr.message)
 
       // Get contracts for renewal dates
-      const { data: contracts } = await supabaseAdmin
+      const { data: contracts, error: conErr } = await supabaseAdmin
         .from('supplier_contracts')
         .select('supplier_name,end_date:contract_end,start_date:contract_start')
         .eq('business_id', business_id)
+      if (conErr) throw new Error('supplier contracts read failed: ' + conErr.message)
 
       // Get oldest invoice per supplier to estimate relationship_years
       const { data: oldestInvoices } = await allRows(supabaseAdmin
@@ -141,8 +144,9 @@ export class SupplierNegotiationAgent extends BaseAgent {
           const overchargeCount = supplierVariances.length
           const totalOvercharge = supplierVariances.reduce((s, v) => s + Number(v.variance_amount ?? 0), 0)
           const totalInvoicesCount = sup.invoices.length
-          const invoicesWithVariance = new Set(supplierVariances.map(v => v.supplier_name)).size
-          const invoiceAccuracyPct = totalInvoicesCount > 0 ? ((totalInvoicesCount - invoicesWithVariance) / totalInvoicesCount) * 100 : 100
+          // M216 — an overcharge row does not say which invoice it was on, so with any on file the share of right invoices is unknown. This
+          // counted suppliers instead (always 1), and called a supplier with forty overcharges 99% accurate.
+          const invoiceAccuracyPct: number | null = totalInvoicesCount > 0 && supplierVariances.length === 0 ? 100 : null
 
           // Contract renewal
           const contract = contracts?.find(c => c.supplier_name === supplierName)
@@ -221,7 +225,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
             price_creep_products: creepProducts,
             overcharge_count_12m: overchargeCount,
             total_overcharge_12m: Math.round(totalOvercharge * 100) / 100,
-            invoice_accuracy_pct: Math.round(invoiceAccuracyPct * 10) / 10,
+            invoice_accuracy_pct: invoiceAccuracyPct,
             vs_competitor_supplier_pct: Math.round(vsCompetitorPct * 10) / 10,
             leverage_score: Math.round(leverageScore),
             leverage_factors: leverageFactors,
@@ -251,15 +255,16 @@ export class SupplierNegotiationAgent extends BaseAgent {
       for (const profile of urgentProfiles) {
         try {
           // Check if we already have a recent pending/in_progress brief
-          const { data: existingBrief } = await supabaseAdmin
+          const { data: existingBrief, error: haveErr } = await supabaseAdmin
             .from('supplier_negotiation_briefs')
             .select('id')
             .eq('business_id', business_id)
             .eq('supplier_name', profile.supplier_name as string)
             .in('status', ['pending', 'in_progress'])
             .gte('created_at', new Date(Date.now() - 30 * 86400000).toISOString())
-            .maybeSingle()
-
+            .limit(1).maybeSingle()
+          // M216 — with two on file this answered an error nobody read, and wrote a third every night.
+          if (haveErr) throw new Error('earlier briefs read failed: ' + haveErr.message)
           if (existingBrief) continue
 
           const context = {
@@ -308,8 +313,9 @@ export class SupplierNegotiationAgent extends BaseAgent {
           }) ?? {
             negotiation_goal: 'Negotiate price reduction with ' + String(profile.supplier_name),
             leverage_arguments: [] as NegotiationBriefResponse['leverage_arguments'],
-            expected_outcome: 'Moderate chance of success',
-            success_probability: 0.5,
+            // M216 — no model answered, so nobody weighed the chances. It used to say "Moderate chance of success", 50%.
+            expected_outcome: 'How likely this is to work is not known',
+            success_probability: null,
             draft_email_subject: 'Price Review — ' + String(profile.supplier_name),
             draft_email_body: 'We would like to discuss our pricing arrangement.',
             draft_talking_points: ['Review price creep', 'Discuss contract terms'],
@@ -356,7 +362,7 @@ export class SupplierNegotiationAgent extends BaseAgent {
               priority: profile.negotiation_priority,
             },
             reasoning: brief.expected_outcome + ' — ' + brief.negotiation_goal,
-            confidence_score: brief.success_probability,
+            confidence_score: brief.success_probability ?? 0,
             projected_impact_cents: annualSavingIfSuccessful * 100,
             expires_at: ninetyDaysOut,
           })

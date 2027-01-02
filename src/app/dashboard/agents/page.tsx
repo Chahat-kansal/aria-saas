@@ -305,7 +305,7 @@ export default function AgentsPage() {
 
   // Supplier Negotiation widget state
   const [negProfiles, setNegProfiles] = useState<Array<{ id: string; supplier_name: string; total_spend_12m: number; leverage_score: number; price_creep_pct: number; overcharge_count_12m: number; total_overcharge_12m: number; negotiation_priority: string; key_products: string[] | null; leverage_factors: string[] | null }>>([])
-  const [negBriefs, setNegBriefs] = useState<Array<{ id: string; supplier_name: string; negotiation_goal: string; expected_outcome: string; success_probability: number; draft_email_subject: string | null; draft_email_body: string | null; draft_talking_points: string[] | null; annual_saving_if_successful: number; monthly_saving_if_successful: number; status: string; leverage_arguments: Array<{ argument: string; data_point: string; strength: string }> | null }>>([])
+  const [negBriefs, setNegBriefs] = useState<Array<{ id: string; supplier_name: string; negotiation_goal: string; expected_outcome: string; success_probability: number | null; draft_email_subject: string | null; draft_email_body: string | null; draft_talking_points: string[] | null; annual_saving_if_successful: number; monthly_saving_if_successful: number; status: string; leverage_arguments: Array<{ argument: string; data_point: string; strength: string }> | null }>>([])
   const [negSummary, setNegSummary] = useState<{ total_suppliers: number; total_opportunity_annual: number; strongest_position: { supplier_name: string; leverage_score: number } | null; urgent_count: number; high_count: number } | null>(null)
   const [negWonSavings, setNegWonSavings] = useState(0)
   const [negLoading, setNegLoading] = useState(false)
@@ -1351,7 +1351,7 @@ export default function AgentsPage() {
                                 <div style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.5)', marginBottom: 4 }}>EXPECTED OUTCOME</div>
                                 <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>{brief.expected_outcome}</div>
                                 <div style={{ fontSize: 12, color: '#7FB897', marginTop: 4 }}>
-                                  ${brief.monthly_saving_if_successful.toFixed(0)}/month · ${brief.annual_saving_if_successful.toFixed(0)}/year if successful · {Math.round(brief.success_probability * 100)}% success probability
+                                  ${brief.monthly_saving_if_successful.toFixed(0)}/month · ${brief.annual_saving_if_successful.toFixed(0)}/year if successful · {brief.success_probability === null ? 'chance of success not known' : `${Math.round(brief.success_probability * 100)}% success probability`}
                                 </div>
                               </div>
                               {brief.leverage_arguments && brief.leverage_arguments.length > 0 && (

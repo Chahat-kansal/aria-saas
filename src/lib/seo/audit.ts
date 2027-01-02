@@ -189,3 +189,22 @@ export function localChecks(
 
   return { issues, seoLocal: { gbp_completeness, checklist } }
 }
+
+/** Older names for the same thing, still on issues stored before. */
+const SAME: Record<string, string> = { meta_too_long: 'meta_description_long', slow_page: 'slow_ttfb' }
+const ON_ONE_PAGE = new Set(['broken_page', 'broken_link', 'http_not_https', 'missing_title', 'title_too_short', 'title_too_long', 'missing_meta_description', 'meta_description_short', 'meta_description_long', 'missing_h1', 'multiple_h1', 'h1_equals_title', 'heading_skip', 'missing_alt_text', 'empty_alt_text', 'link_no_noopener', 'weak_anchor_text', 'large_page', 'slow_ttfb', 'many_inline_scripts', 'missing_canonical', 'missing_viewport', 'missing_schema', 'thin_content'])
+
+/**
+ * M209 — is a fix the owner made really there? The page is checked by the same rules that found the problem.
+ *   'fixed' · 'still'   the page was read and says so
+ *   'unknown'           it could not be read, or this is not something one page can show (a title used twice)
+ * It used to answer "fixed" for everything it had no rule for, and for a page that was down.
+ */
+export function fixState(issueType: string, page: CrawledPageData | null): 'fixed' | 'still' | 'unknown' {
+  const type = SAME[issueType] ?? issueType
+  if (!page || !ON_ONE_PAGE.has(type)) return 'unknown'
+  const down = page.httpStatus === 0 || page.httpStatus >= 400
+  if (type === 'broken_page' || type === 'broken_link') return down ? 'still' : 'fixed'
+  if (down || !page.isHtml) return 'unknown'
+  return analyzePage(page).some(i => i.issue_type === type) ? 'still' : 'fixed'
+}

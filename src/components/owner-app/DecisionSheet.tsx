@@ -3,6 +3,7 @@ import { cannotUndoDecision, CANNOT_UNDO } from '@/lib/undo/can-undo'
 import { useState } from 'react'
 import { INK, SUBTEXT, BORDER, FONT_MONO, DOMAIN_LABELS, formatDollars } from '@/app/owner/theme'
 import type { OwnerDecision } from '@/lib/owner-app/decisions'
+import { enqueueDecisionAction, needsConnection } from '@/lib/owner-app/offline-queue'
 import { StepUpSheet } from './StepUpSheet'
 import { DecisionDraft } from './decision-draft-view'
 
@@ -18,6 +19,7 @@ interface Props {
 export function DecisionSheet({ decision, business_id, onClose, onResolved }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [kept, setKept] = useState<string | null>(null)
   const [showStepup, setShowStepup] = useState(false)
 
   // AUTH-HARDEN-1 P5 — the "Was this you?" sign-in card gets a one-tap "Not me": every other
@@ -57,7 +59,12 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
       if (json.reward_window_result?.ok === false) { setError(json.reward_window_result.message); setBusy(false); return }
       onResolved(json.decision)
     } catch {
-      setError('Network error — try again')
+      // M186 — no signal. What is safe to answer later is kept on this phone; the rest says why it cannot be.
+      const online = needsConnection(decision, action)
+      const ok = !online && await enqueueDecisionAction({ business_id, decision_id: decision.id, decision_title: decision.title ?? 'A decision', action }, online).catch(() => false)
+      if (ok) window.dispatchEvent(new Event('aria-owner-kept'))
+      if (ok) setKept(`${action === 'approve' ? 'Your yes' : 'Your no'} is kept on this phone and goes when you are back online.`)
+      else setError(online ? 'No connection. This one has to be answered online, so nothing was sent.' : 'No connection, and this phone could not keep your answer. Nothing was sent.')
       setBusy(false)
     }
   }
@@ -115,6 +122,7 @@ export function DecisionSheet({ decision, business_id, onClose, onResolved }: Pr
         {/* M99 — what the shop can show the bank, on one page to check and send. */}
         {decision.kind === 'card_dispute' && <a href={'/owner?to=dispute&id=' + decision.id} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, marginTop: 12, color: INK, fontSize: 15, fontWeight: 600 }}>Get the evidence together</a>}
 
+        {kept && <div role="status" style={{ marginTop: 16, fontSize: 15, lineHeight: 1.5, color: INK }}>{kept} Change your mind? Tap the other one.</div>}
         {error && <div style={{ marginTop: 16, fontSize: 13, color: '#b91c1c' }}>{error}</div>}
 
         {isSignInAlert && (
