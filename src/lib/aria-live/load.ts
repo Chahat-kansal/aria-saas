@@ -213,7 +213,7 @@ export async function onOrder(bid: string, notPo?: string): Promise<{ sent: Map<
   const rows = read('pos_purchase_order_items', await allRows(supabaseAdmin.from('pos_purchase_order_items')
     .select('id, order_id, product_id, product_name, pos_purchase_orders!inner(business_id, status, created_at)').eq('pos_purchase_orders.business_id', bid).in('pos_purchase_orders.status', ['sent', 'draft']).gte('pos_purchase_orders.created_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('id'))) as unknown as Array<{ order_id: string; product_id: string | null; product_name: string | null; pos_purchase_orders: { status: string; created_at: string } | null }>
   const sent = new Map<string, string>(), kept = new Map<string, string>(), first = new Map<string, string>()
-  for (const r of rows) { const po = r.pos_purchase_orders; if (!r.product_id || !po || r.order_id === notPo) continue
+  for (const r of rows) { const po = r.pos_purchase_orders; if (!r.product_id || !po || r.order_id === notPo || (po.status !== 'sent' && po.status !== 'draft')) continue
     if (po.status !== 'sent' && Date.parse(po.created_at) < Date.now() - 2 * 864e5) continue
     ;(po.status === 'sent' ? sent : kept).set(r.product_id, r.product_name ?? 'Item'); const k = `${po.created_at} ${r.order_id}`, was = first.get(r.product_id); if (!was || k < was) first.set(r.product_id, k) }
   return { sent, kept, first }

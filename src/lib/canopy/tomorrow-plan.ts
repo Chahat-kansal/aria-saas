@@ -3,7 +3,7 @@ import { addDaysYmd } from '@/lib/date-au'
 import { DAY_NAMES } from '@/lib/trading-hours'
 
 export interface PlanLine { id: string; name: string; qty: number; step: number; cost: number | null; why: string }
-export interface PlanOrder { supplier_id: string; supplier: string; has_email: boolean; arrives: string | null; lines: PlanLine[] }
+export interface PlanOrder { supplier_id: string; supplier: string; has_email: boolean; /** The next day they take orders. null = no order days on file. */ takes: string | null; arrives: string | null; lines: PlanLine[] }
 export interface PlanPick { id: string; first: string; cost_cents: number | null; note: string }
 /** An empty shift, or one whose person can't work it. */
 export interface PlanGap { id: string; title: string; when: string; picks: PlanPick[] }

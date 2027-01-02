@@ -41,7 +41,7 @@ export function Tomorrow({ after, onOpen, onDone }: { after: string; onOpen: (ro
     {done.length > 0 && <ul className="cn-did" role="status">{done.map((d, i) => <li key={i} className={d.ok ? '' : 'bad'}>{d.text}</li>)}</ul>}
     <div className="cn-two">
       <div><h3>To order</h3>
-        {all.map(o => <fieldset key={o.supplier_id} disabled={busy}><legend>{o.supplier}<span>{o.has_email ? 'by email' : 'no email on file: ring it through'}{o.arrives ? `, delivers ${o.arrives}` : ''}</span></legend>
+        {all.map(o => <fieldset key={o.supplier_id} disabled={busy}><legend>{o.supplier}<span>{o.has_email ? 'by email' : 'no email on file: ring it through'}{o.takes ? `, takes orders ${o.takes}` : ''}{o.arrives ? `, delivers ${o.arrives}` : ''}</span></legend>
           {o.lines.map(l => { const v = q(l.id, l.qty), on = !off.has(l.id); return <div key={l.id} className={on ? 'cn-l' : 'cn-l off'}><label><input type="checkbox" checked={on} onChange={() => flip(l.id)} /><span><b>{l.name}</b><small>{l.why}</small></span></label>
             <span className="cn-q"><button type="button" aria-label={`Fewer ${l.name}`} disabled={!on || v <= 1} onClick={() => setQty(x => ({ ...x, [l.id]: Math.max(1, v - l.step) }))}>−</button><input inputMode="numeric" aria-label={`How many ${l.name}`} disabled={!on} value={v || ''} onChange={e => setQty(x => ({ ...x, [l.id]: Math.min(9999, Number(e.target.value.replace(/\D/g, '')) || 0) }))} /><button type="button" aria-label={`More ${l.name}`} disabled={!on} onClick={() => setQty(x => ({ ...x, [l.id]: Math.min(9999, v + l.step) }))}>+</button></span>
             <em>{l.cost === null ? 'no price' : money(l.cost * v)}</em></div> })}</fieldset>)}
