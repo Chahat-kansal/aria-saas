@@ -1,5 +1,5 @@
 -- 36 — BEAT-THEM-2. Moving bookings between tables, and taking the booking the room was made for, in ONE step: all of it or none of it.
--- NOT APPLIED until the founder says yes (RULE 10a). Adds one function. Changes no table and no row.
+-- APPLIED 3 Jan 2027, on the founder's yes: supabase/migrations/20270102153430_move_bookings_atomic.sql. Adds one function. Changes no table and no row.
 -- The tables involved are locked first, so a guest booking in the same moment either comes before (and is seen here) or after.
 create or replace function public.move_bookings_atomic(p_business_id uuid, p_moves jsonb, p_book jsonb default null)
 returns jsonb

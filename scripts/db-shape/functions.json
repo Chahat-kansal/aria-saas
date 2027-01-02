@@ -41,6 +41,7 @@
 "loyalty_preload_refund":[{"args":["p_business","p_customer","p_amount","p_pi","p_note"],"need":5}],
 "loyalty_preload_spend":[{"args":["p_business","p_customer","p_amount","p_sale"],"need":4}],
 "merge_pos_customers_atomic":[{"args":["p_business_id","p_primary_id","p_secondary_id","p_performed_by"],"need":4}],
+"move_bookings_atomic":[{"args":["p_business_id","p_moves","p_book"],"need":2}],
 "movement_velocity_aggregate":[{"args":["p_business"],"need":1}],
 "protect_critical_data":[{"args":[],"need":0}],
 "purge_account_data":[{"args":[],"need":0}],
