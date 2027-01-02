@@ -8,6 +8,7 @@ import { runJob, plainJobError, JobCancelled } from '@/lib/aria/jobs/run-job'
 import { recordEvent } from '@/lib/moat/recordEvent'
 import { notifyOwner } from '@/lib/push/notifyOwner'
 import { runKey } from '@/lib/aria/proactive/run-key'
+import { LIMIT_NOTE, recordRun, runWithinLimit } from '@/lib/aria/agents/spend'
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   // Fail closed: if CRON_SECRET is unset the route is always blocked (same pattern as verifyCronAuth).
@@ -78,6 +79,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     steps: [{ label: 'Starting', state: 'active' }], progress_step: 0,
   }).eq('id', task_id)
 
+  const agent = { id: task_id, business_id: task.business_id as string, spec: spec as Record<string, unknown> }
+  let cost: number | null = 0
   try {
     // PH-4 additively selects `slug` here (one query, not a second) so the push deep-link can
     // address the owner app at /owner/<slug>/jobs.
@@ -89,7 +92,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const industry = (bizInfo as { industry?: string } | null)?.industry ?? 'retail'
     const bizSlug = (bizInfo as { slug?: string } | null)?.slug ?? ''
     if (bid !== task.business_id) return NextResponse.json({ error: 'business mismatch' }, { status: 400 })
-    const result = await runJob({ taskId: task_id, businessId: bid, title: task.title as string, prompt: task.task_prompt as string, industry, goalId: spec.goal_id ?? null })
+    // M46 — what the run costs is counted, and the owner's limit for this agent stops it.
+    const ran = await runWithinLimit(agent, () => runJob({ taskId: task_id, businessId: bid, title: task.title as string, prompt: task.task_prompt as string, industry, goalId: spec.goal_id ?? null }))
+    if ('held' in ran) throw new Error(ran.held)
+    cost = ran.cost_cents
+    if ('error' in ran) throw ran.error
+    const result = ran.value
     const { data: stepRow, error: stepErr } = await supabaseAdmin.from('aria_user_tasks').select('steps').eq('id', task_id).maybeSingle()
     if (stepErr) console.error('[process-user-task] steps read failed:', stepErr.message)
     const doneSteps = ((stepRow?.steps ?? []) as Array<{ label: string; state: string }>).map(x => (x.state === 'active' ? { ...x, state: 'done' } : x))
@@ -108,7 +116,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }).eq('id', task_id).neq('status', 'cancelled').select('id').maybeSingle()
     if (finishErr) console.error('[process-user-task] done update failed:', finishErr.message)
     if (!finished && !finishErr) return NextResponse.json({ ok: true, cancelled: true, output_id: result.outputId })
-    await recordEvent({ business_id: bid, entity_type: 'job', entity_id: task_id, event_type: 'job_completed', actor: 'cron' })
+    await recordRun(agent, true, { cost_cents: cost, output_id: result.outputId, note: result.note ?? 'Finished and saved.' })
 
     // OWNER-APP PH-4 — job_done pushes because the owner EXPLICITLY asked for this job (every row
     // here originates from an owner ask — the Jobs tab, chat, or a standing job they set up), which
@@ -159,7 +167,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       steps: ((at?.steps ?? []) as Array<{ label: string; state: string }>).map(x => (x.state === 'active' ? { ...x, state: 'failed' } : x)),
     }).eq('id', task_id).neq('status', 'cancelled')
     if (failErr) console.error('[process-user-task] failure could not be recorded:', failErr.message)
-    await recordEvent({ business_id: bid, entity_type: 'job', entity_id: task_id, event_type: 'job_failed', actor: 'cron' })
+    await recordRun(agent, false, { cost_cents: cost, note: msg, stopped_by_limit: msg === LIMIT_NOTE })
     // OWNER-APP PH-4 — a failed job needs a human: the work the owner delegated did NOT happen, and
     // only they can decide whether it matters. Re-reads slug here because the failure may have been
     // thrown before bizInfo was assigned in the try block.

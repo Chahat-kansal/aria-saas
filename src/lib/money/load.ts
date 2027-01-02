@@ -16,8 +16,10 @@ import { shiftInstant } from '@/lib/staff/roster-shape'
 import { paidOn } from '@/lib/staff/pay-paid-notes'
 import { loadSuper } from '@/lib/staff/super-due-load'
 import { keptDeposits } from '@/lib/bookings/deposit-store'
+import { priorQuarter, quarterForYmd, type BasQuarter } from '@/lib/agents/bas-agent'
+import { formatAuDate } from '@/lib/date-au'
 import { tradingDate } from './trading-day'
-import { cashDays, dayEndsAfterMidnight, fixedCosts, madeIn, safeToSpend, tradingDayWords, type Cash, type CashDays, type ExpenseRow, type Made, type MoneyInput, type MoneyItem, type MoneySale, type MoneyWork, type Safe, type SafeParts } from './made'
+import { cashDays, dayEndsAfterMidnight, fixedCosts, madeIn, safeToSpend, spendWorking, tradingDayWords, type Cash, type CashDays, type ExpenseRow, type GstAside, type Made, type MoneyInput, type MoneyItem, type MoneySale, type MoneyWork, type Safe, type SafeParts, type SpendLine } from './made'
 
 /** Clocked in longer ago than this and never out: somebody forgot. */
 const STUCK_HOURS = 16
@@ -43,7 +45,7 @@ export interface MoneyView {
   cash: (Cash & { accounts: number }) | null; cash_days: CashDays; card_fee_pct: number | null
 }
 export interface Bill { supplier: string; amount: number; due: string | null; late: boolean }
-export interface PhoneMoney extends MoneyView { bills: Bill[]; super_aside: number; super_next: { cents: number; due: string } | null; parts: SafeParts; safe: Safe }
+export interface PhoneMoney extends MoneyView { bills: Bill[]; super_aside: number; super_next: { cents: number; due: string } | null; parts: SafeParts; safe: Safe; /** M94 */ working: { lines: SpendLine[]; missing: string[] } }
 
 type Q<T> = { data: T[] | null; error: { message: string } | null }
 function rows<T>(what: string, q: Q<unknown>): T[] { if (q.error) throw new Error(what + ' read failed: ' + q.error.message); return (q.data ?? []) as T[] }
@@ -110,16 +112,33 @@ export async function loadMoney(businessId: string, now = new Date()): Promise<M
   }
   const weekday = WEEKDAYS[new Date(day + 'T12:00:00Z').getUTCDay()], yesterday = addDaysYmd(day, -1)
   const shops = outlets.length > 1 ? [...outlets.map(o => ({ name: o.name, today: madeIn(x, 'shop', o.name, day, day, o.id) })), { name: 'No shop recorded', today: madeIn(x, 'shop', 'No shop recorded', day, day, null) }].filter((s, i) => i < outlets.length || s.today.transactions > 0 || s.today.costs > 0) : []
-  const cashAccounts = bank.filter(b => b.balance !== null && !/credit|loan|mortgage/i.test(String(b.account_type ?? '')))
-  let inBank = 0
-  for (const b of cashAccounts) inBank += Number(b.balance)
-  const cash = cashAccounts.length ? { balance: inBank, as_of: cashAccounts.map(b => b.last_synced_at).filter((d): d is string => !!d && Number.isFinite(Date.parse(d))).map(d => toAESTWallClock(d, tz).toISOString().slice(0, 10)).sort()[0] ?? null, from: 'bank' as const, accounts: cashAccounts.length }
-    : typed.cash ? { balance: typed.cash.amount, as_of: typed.cash.on, from: 'typed' as const, accounts: 0 } : null
+  const cash = cashFrom(bank, typed, tz)
   return {
     day, weekday, as_of: z, day_note: over ? `Your day runs past midnight, from your opening hours, so late sales count for the night they belong to.` : null, day_words: tradingDayWords(over / 60_000),
     today: madeIn(x, 'today', 'Today so far', day, day), yesterday: madeIn(x, 'yesterday', 'Yesterday', yesterday, yesterday), week: madeIn(x, 'week', 'This week so far', mondayOf(day), day), last_week: madeIn(x, 'last_week', `Last ${weekday}, whole day`, first, first),
     shops, cash, cash_days: cashDays(cash, madeIn(x, 'seven', 'Last seven full days', first, yesterday)), card_fee_pct: typed.card_fee_pct,
   }
+}
+type BankRow = { balance: number | null; account_type: string | null; last_synced_at: string | null }
+/** What is in the bank: the connected accounts that hold money, else the balance the owner typed, else not known. */
+function cashFrom(bank: BankRow[], typed: MoneyTyped, tz: string): (Cash & { accounts: number }) | null {
+  const cashAccounts = bank.filter(b => b.balance !== null && !/credit|loan|mortgage/i.test(String(b.account_type ?? '')))
+  let inBank = 0
+  for (const b of cashAccounts) inBank += Number(b.balance)
+  return cashAccounts.length ? { balance: inBank, as_of: cashAccounts.map(b => b.last_synced_at).filter((d): d is string => !!d && Number.isFinite(Date.parse(d))).map(d => toAESTWallClock(d, tz).toISOString().slice(0, 10)).sort()[0] ?? null, from: 'bank' as const, accounts: cashAccounts.length }
+    : typed.cash ? { balance: typed.cash.amount, as_of: typed.cash.on, from: 'typed' as const, accounts: 0 } : null
+}
+/** M110 — the same figure on its own, for the lender pack. */
+export async function readCash(businessId: string, tz: string): Promise<(Cash & { accounts: number }) | null> {
+  const [typed, bank] = await Promise.all([loadDoc(businessId, 'money_today').then(d => normalise(d.config)), supabaseAdmin.from('bank_accounts').select('balance, account_type, last_synced_at').eq('business_id', businessId).eq('is_active', true).then(q => rows<BankRow>('bank_accounts', q))])
+  return cashFrom(bank, typed, tz)
+}
+/** M110 — GST in a set of sales, refunds taken off. `unknown` = sales with none recorded. */
+export async function gstInSales(businessId: string, sold: MoneySaleRow[]): Promise<{ total: number; unknown: number }> {
+  const origins = await originals(businessId, sold)
+  let total = 0, unknown = 0
+  for (const s of sold) { const tax = s.refund ? refundTax(s, origins, false) : saleGstOf(s); if (tax === null) { if (Number(s.total_amount)) unknown++ } else total += tax }
+  return { total: Math.round(total * 100) / 100, unknown }
 }
 const cardPart = (s: MoneySaleRow) => s.payment_method === 'split' ? Number(s.split_card) || 0 : s.payment_method === 'card' || s.payment_method === 'eftpos' ? Number(s.total_amount) || 0 : 0
 
@@ -154,13 +173,16 @@ const readInvoices = (businessId: string) => allRows(supabaseAdmin.from('supplie
 function invoicesToBills(invoices: InvoiceRow[], today: string): Bill[] {
   return invoices.filter(i => !['paid', 'cancelled', 'void', 'voided', 'rejected'].includes(String(i.status ?? '').toLowerCase())).map(i => ({ supplier: i.supplier_name || 'Supplier', amount: Number(i.total) || Number(i.amount) || 0, due: i.due_date?.slice(0, 10) ?? null, late: !!i.due_date && i.due_date.slice(0, 10) < today })).filter(b => b.amount > 0)
 }
+/** M110 — every supplier bill still to pay, whatever its date. */
+export const openBills = async (businessId: string, today: string): Promise<Bill[]> => invoicesToBills(await readInvoices(businessId), today).sort((p, q) => (p.due ?? '9').localeCompare(q.due ?? '9'))
 /** Supplier bills still to pay, late or due on or before `until`. Also read by the hand-over (owner-app/hand-over.ts). */
 export const billsDueBy = async (businessId: string, today: string, until: string): Promise<Bill[]> => invoicesToBills(await readInvoices(businessId), today).filter(b => b.due && b.due <= until).sort((p, q) => p.due!.localeCompare(q.due!))
 
 /** The phone's Money page: the same view, and what is already spoken for. */
 export async function loadPhoneMoney(businessId: string, now = new Date()): Promise<PhoneMoney> {
   const view = await loadMoney(businessId, now), until = addDaysYmd(view.day, BILL_DAYS)
-  const [invoices, sup, runs] = await Promise.all([
+  const [gst, invoices, sup, runs] = await Promise.all([
+    gstAside(businessId, view.day, now),
     readInvoices(businessId),
     loadSuper(businessId, now),
     supabaseAdmin.from('payroll_runs').select('notes, total_gross_cents').eq('business_id', businessId).eq('status', 'approved').gte('approved_at', new Date(now.getTime() - 14 * 86_400_000).toISOString()).then(q => rows<{ notes: string | null; total_gross_cents: number }>('payroll_runs', q)),
@@ -170,6 +192,26 @@ export async function loadPhoneMoney(businessId: string, now = new Date()): Prom
   let owed = 0, unpaidPay = 0
   for (const r of runs) if (!paidOn(r.notes)) unpaidPay += Number(r.total_gross_cents)
   for (const b of bills) owed += b.amount * 100
-  const parts: SafeParts = { bills_due: cents(owed), bills_count: bills.length, bills_no_date: open.filter(b => !b.due).length, super_aside: cents(sup.aside.total_cents), super_unknown: sup.aside.unknown, wages_unpaid: cents(sup.coming.building_wages_cents), hours_unpriced: sup.coming.unpriced_hours, pay_approved_unpaid: cents(unpaidPay) }
-  return { ...view, bills, super_aside: parts.super_aside, super_next: sup.next ? { cents: sup.next.unsent_cents, due: sup.next.due } : null, parts, safe: safeToSpend(view.cash, parts) }
+  const parts: SafeParts = { bills_due: cents(owed), bills_count: bills.length, bills_no_date: open.filter(b => !b.due).length, super_aside: cents(sup.aside.total_cents), super_unknown: sup.aside.unknown, wages_unpaid: cents(sup.coming.building_wages_cents), hours_unpriced: sup.coming.unpriced_hours, pay_approved_unpaid: cents(unpaidPay), gst }
+  return { ...view, bills, super_aside: parts.super_aside, super_next: sup.next ? { cents: sup.next.unsent_cents, due: sup.next.due } : null, parts, safe: safeToSpend(view.cash, parts), working: spendWorking(view.cash, parts) }
+}
+
+/** M94 — GST on sales less refunds, for this quarter, and for last quarter until its BAS is marked as sent or its due date has gone by. */
+async function gstAside(businessId: string, day: string, now: Date): Promise<GstAside> {
+  const ymd = (d: Date) => d.toISOString().slice(0, 10), q = quarterForYmd(day), last = priorQuarter(q), tz = await resolveBusinessTimezone(businessId)
+  const [biz, drafts] = await Promise.all([
+    supabaseAdmin.from('businesses').select('gst_registered').eq('id', businessId).limit(1).then(r => rows<{ gst_registered: boolean | null }>('businesses', r)),
+    supabaseAdmin.from('bas_drafts').select('status, period_start').eq('business_id', businessId).eq('period_start', ymd(last.period_start)).limit(5).then(r => rows<{ status: string | null }>('bas_drafts', r)),
+  ])
+  if (biz[0]?.gst_registered === false) return { total: 0, quarters: [], sales_unknown: 0, not_registered: true }
+  const open: BasQuarter[] = day <= ymd(last.due_date) && !drafts.some(d => d.status === 'lodged' || d.status === 'submitted') ? [last, q] : [q], from = Date.parse(toAESTStart(ymd(q.period_start), tz))
+  const sold = await readMoneySales(businessId, toAESTStart(ymd(open[0].period_start), tz), now.toISOString()), origins = await originals(businessId, sold), sums = new Map(open.map(o => [o, 0]))
+  let sales_unknown = 0
+  for (const s of sold) {
+    const tax = s.refund ? refundTax(s, origins, false) : saleGstOf(s), into = Date.parse(s.created_at) < from ? last : q
+    if (tax === null) { if (Number(s.total_amount)) sales_unknown++ } else sums.set(into, (sums.get(into) ?? 0) + tax)
+  }
+  let total = 0
+  const quarters = open.map(o => { const amount = Math.round(Math.max(0, sums.get(o) ?? 0) * 100) / 100; total += amount; return { label: o.quarter, amount, due: formatAuDate(ymd(o.due_date)) } })
+  return { total: Math.round(total * 100) / 100, quarters, sales_unknown, not_registered: false }
 }

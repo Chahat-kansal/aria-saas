@@ -34,6 +34,7 @@ export async function tellOwnerLate(businessId: string, now = new Date()): Promi
     const r = await notifyOwner({
       business_id: businessId, subject_type: 'decision', reason: 'decision_waiting', subject_id: runKey(businessId, 'late', s.staff_member_id, s.start_time),
       title: `${s.staff_name} has not clocked in`, body: `They were due at ${clock(s.start_time)}. Open Staff to call them or find cover.`, url: '/dashboard/staff',
+      weight: 'high', // V12 — it is only useful now
     })
     if (r.status === 'sent') told++
   }

@@ -1,11 +1,14 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { useBusinessContext } from '@/components/providers/BusinessProvider'
+import { PastPrices } from '@/components/pricing/PastPrices'
 
 interface Change { id: string; effective_date: string; new_price: number; applied: boolean; pos_products: { name: string; price: number } | null }
 interface Product { id: string; name: string; price: number }
 const inp: React.CSSProperties = { background: 'var(--bg-base)', border: '1px solid var(--divider)', borderRadius: 8, padding: '7px 10px', color: 'var(--text-primary)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: '100%', boxSizing: 'border-box' }
 
 export default function FuturePricesPage() {
+  const { business } = useBusinessContext()
   const [changes, setChanges] = useState<Change[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
@@ -42,7 +45,7 @@ export default function FuturePricesPage() {
 
       <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--divider)', borderRadius: 14, padding: '18px 20px', marginBottom: 24 }}>
         <h2 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 14px' }}>Schedule Price Change</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 10, marginBottom: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 12 }}>
           <div>
             <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Product *</label>
             <select style={{ ...inp, background: 'var(--bg-base)' }} value={form.product_id} onChange={e => setForm(f => ({ ...f, product_id: e.target.value }))}>
@@ -59,6 +62,8 @@ export default function FuturePricesPage() {
             <input style={inp} type="date" min={today} value={form.effective_date} onChange={e => setForm(f => ({ ...f, effective_date: e.target.value }))} />
           </div>
         </div>
+        {/* M214 — what the shop's own past price changes did. */}
+        {business?.id && form.product_id && <PastPrices businessId={business.id} productId={form.product_id} now={products.find(p => p.id === form.product_id)?.price ?? null} to={parseFloat(form.new_price) || null} />}
         <button onClick={add} disabled={saving || !form.product_id || !form.new_price || !form.effective_date}
           style={{ padding: '8px 20px', borderRadius: 8, border: 'none', background: 'var(--violet)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', opacity: saving ? 0.6 : 1 }}>
           {saving ? 'Scheduling…' : 'Schedule Change'}

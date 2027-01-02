@@ -44,11 +44,17 @@ async function _GET(req: Request) {
 
   const bid = biz.id;
 
-  // Latest score per product (unique UNIQUE(business_id,product_id) constraint)
+  // STOCK-PROOF — the agent's newest set, one row per product. Every set ever saved came back (15,540 rows at Sip), so the counts were of history.
+  // The agent's rows have no ABC class; the nightly stock reading (src/lib/inventory/daily-scores.ts) has one and is used when the agent has none.
+  const newest = () => supabaseAdmin.from('product_performance_scores').select('scored_at').eq('business_id', bid).order('scored_at', { ascending: false }).limit(1)
+  const own = await supabaseAdmin.from('product_performance_scores').select('scored_at').eq('business_id', bid).is('abc_tier', null).order('scored_at', { ascending: false }).limit(1).maybeSingle()
+  const last = own.error || own.data ? own : await newest().maybeSingle()
+  if (last.error) return NextResponse.json({ error: last.error.message }, { status: 500 });
   const { data: scores, error } = await allRows(supabaseAdmin
     .from('product_performance_scores')
     .select('product_id,performance_tier,velocity_vs_avg,margin_score,halo_score,composite_score,recommended_grid_position,scored_at,revenue_4h_before_change,revenue_4h_after_change,recommendation_outcome')
     .eq('business_id', bid)
+    .eq('scored_at', last.data?.scored_at ?? '1970-01-01T00:00:00Z')
     .order('composite_score', { ascending: false }).order('id'));
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

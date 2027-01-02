@@ -12,6 +12,7 @@ import { rateLimit } from '@/lib/security/rate-limit'
 import { appendMessages, getThread, loadSettings, patchThreadState } from './store'
 import { pingInbox, sendOnChannel } from './channels'
 import { autoReplyGate, wantsHuman } from './pure'
+import { ariaStopped } from '@/lib/aria/stop-all'
 import { draftReply } from './copilot'
 import { businessName, threadStateOf } from './service'
 import { runConversationFlows } from './flow-runner'
@@ -37,7 +38,8 @@ export async function maybeAutoReply(
     }
     return { sent: false, reason: pre.reason }
   }
-  const allowed = deps.hourlyAllowed ? await deps.hourlyAllowed() : (await rateLimit('inbox:auto:' + m.businessId, settings.account_rate_per_hour, 3600)).allowed
+  if (await ariaStopped(m.businessId)) return { sent: false, reason: 'stopped' } // M11P3
+  const allowed = deps.hourlyAllowed ? await deps.hourlyAllowed() : (await rateLimit('inbox:auto:' + m.businessId, settings.account_rate_per_hour, 3600, { failClosed: true })).allowed
   if (!allowed) {
     await patchThreadState(m.businessId, r.threadId, () => ({ mode: 'human', handoff_note: 'Auto-reply hourly limit reached — over to your team.' }))
     return { sent: false, reason: 'account_rate' }

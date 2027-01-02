@@ -1,4 +1,5 @@
 'use client'
+import { useRead } from '@/lib/query/use-read'
 import { saveFetch } from '@/lib/api/save-fetch'
 import CatchInput from '@/components/catch/CatchInput'
 import { useState, useEffect, useCallback, useRef } from 'react'
@@ -1033,6 +1034,8 @@ function VideoStudio({ assets, onVideoSaved }: { assets: StudioAsset[]; onVideoS
   const [generating, setGenerating]   = useState(false)
   const pollRef = useRef<ReturnType<typeof setInterval>|null>(null)
   const fileRef = useRef<HTMLInputElement|null>(null)
+  // STUDIO-SPEND-GATE — display only; the server checks the lock again on every request.
+  const locked = useRead<{unlocked:boolean}>('/api/studio/generate-video?access=1').data?.unlocked === false
 
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current) }, [])
 
@@ -1092,6 +1095,13 @@ function VideoStudio({ assets, onVideoSaved }: { assets: StudioAsset[]; onVideoS
         Describe a short video clip. Veo generates a 5-second 720p clip. Generation takes 1–3 minutes.
       </p>
 
+      {locked&&(
+        <div role="status" style={{marginBottom:24,padding:'16px 20px',background:'rgba(127,184,151,0.06)',border:'1px solid rgba(127,184,151,0.2)',borderRadius:12}}>
+          <p style={{fontSize:14,fontWeight:500,color:'#7FB897',margin:'0 0 4px'}}>AI video is locked for your business</p>
+          <p style={{fontSize:13,color:'rgba(237,232,227,0.6)',margin:0,lineHeight:1.6}}>Contact Aria support to have it switched on. Images and your library still work.</p>
+        </div>
+      )}
+
       <div style={{marginBottom:20}}>
         <span className="lbl">Video prompt</span>
         <textarea className="inp" rows={4} value={videoPrompt} onChange={e=>setVideoPrompt(e.target.value)}
@@ -1122,7 +1132,7 @@ function VideoStudio({ assets, onVideoSaved }: { assets: StudioAsset[]; onVideoS
         <CatchInput label="Video start image" ref={fileRef} accept="image/*" style={{display:'none'}} onChange={e=>{ const f=e.target.files?.[0]; if(f) uploadImage(f); e.target.value='' }}/>
       </div>
 
-      <button onClick={generate} disabled={generating||!videoPrompt.trim()} className="btn btn-w" style={{fontSize:15,padding:'14px 28px',borderRadius:14}}>
+      <button onClick={generate} disabled={locked||generating||!videoPrompt.trim()} className="btn btn-w" style={{fontSize:15,padding:'14px 28px',borderRadius:14}}>
         {generating
           ? <><span style={{width:13,height:13,border:'2px solid rgba(0,0,0,0.25)',borderTopColor:'#080808',borderRadius:'50%',animation:'spin 0.75s linear infinite',display:'inline-block'}}/>{' Generating…'}</>
           : <>{'🎬 Generate video'}</>}

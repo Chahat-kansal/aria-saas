@@ -4,6 +4,8 @@ import { useEffect, useState, useRef } from 'react'
 import MemoryTools from '@/components/aria/MemoryTools'
 import MemoryPrivacySwitches from '@/components/aria/MemoryPrivacySwitches'
 import RuleSuggestions from '@/components/aria/RuleSuggestions'
+import RuleOriginLine from '@/components/aria/RuleOriginLine'
+import type { RuleOrigin } from '@/lib/aria/rule-origin'
 import Link from 'next/link'
 
 interface Memory {
@@ -39,6 +41,7 @@ const VALID_KINDS = ['preference', 'fact', 'tried', 'decision', 'concern', 'goal
 const VALID_TOPICS = ['pricing', 'staff', 'inventory', 'marketing', 'customers', 'suppliers', 'hours', 'expansion', 'compliance', 'cashflow'] as const
 
 export default function AriaMemoryPage() {
+  const [origins, setOrigins] = useState<Record<string, RuleOrigin>>({})
   const [memories, setMemories] = useState<Memory[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('')
@@ -57,6 +60,11 @@ export default function AriaMemoryPage() {
   const [sensitiveOptIn, setSensitiveOptIn] = useState<boolean | null>(null)
   const [memoryOn, setMemoryOn] = useState<boolean | null>(null)
 
+  // M35 — what to ask about, what links to what, and what has gone quiet.
+  const [check, setCheck] = useState<string[]>([])
+  const [links, setLinks] = useState<Record<string, string[]>>({})
+  const [quiet, setQuiet] = useState<string[]>([])
+
   const patchMemory = async (id: string, body: Record<string, unknown>, done: string) => {
     setRowNote(null)
     const res = await fetch('/api/aria/memory', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...body }) })
@@ -71,7 +79,7 @@ export default function AriaMemoryPage() {
     setLoading(true)
     fetch('/api/aria/memory')
       .then(r => r.json())
-      .then(d => { setMemories(d.memories ?? []); setPaused(d.paused === null ? null : (d.paused ?? [])); setReadError(d.read_error === true); setLoading(false) })
+      .then(d => { setMemories(d.memories ?? []); setOrigins(d.origins ?? {}); setCheck(d.check ?? []); setLinks(d.related ?? {}); setQuiet(d.quiet ?? []); setPaused(d.paused === null ? null : (d.paused ?? [])); setReadError(d.read_error === true); setLoading(false) })
       .catch(() => { setReadError(true); setLoading(false) })
   }
 
@@ -122,6 +130,25 @@ export default function AriaMemoryPage() {
 
       {/* FEEDBACK-LEARN-1 P2 — house rules Aria suggests from repeated 👎s; nothing applies until confirmed. */}
       <RuleSuggestions onDecided={load} />
+
+      {/* M35 — "Still true?": three at most. Yes starts its age again; only the owner's own Forget removes one. */}
+      {check.some(id => memories.some(m => m.id === id)) && (
+        <section className="space-y-2" aria-label="Still true?">
+          <h2 className="text-sm font-medium">Still true?</h2>
+          <p className="text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>Aria has not heard about these for a long time, so it leans on them less.</p>
+          {check.flatMap(id => memories.find(m => m.id === id) ?? []).map(m => (
+            <div key={m.id} className="rounded-xl p-4" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
+              <p className="text-sm leading-relaxed" style={{ overflowWrap: 'anywhere' }}>{m.content}</p>
+              <p className="text-xs mt-1" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>From {new Date(m.owner_edited_at ?? m.created_at).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}</p>
+              <div className="flex gap-2 mt-3 m-wrap">
+                <button type="button" onClick={() => void patchMemory(m.id, { still_true: true }, 'Good. Aria will keep using it.')} className="text-sm px-4 rounded-lg" style={{ minHeight: 44, background: '#2D5240', color: '#fff' }}>Yes</button>
+                <button type="button" onClick={() => { setEditId(m.id); setEditText(m.content); setFilter(''); setTimeout(() => document.getElementById('memory-' + m.id)?.scrollIntoView({ block: 'center' }), 50) }} className="text-sm px-4 rounded-lg" style={{ minHeight: 44, border: '1px solid var(--divider, rgba(232,237,231,0.12))' }}>Change it</button>
+                <button type="button" onClick={() => void handleDelete(m.id)} className="text-sm px-4 rounded-lg" style={{ minHeight: 44, border: '1px solid var(--divider, rgba(232,237,231,0.12))' }}>No, forget it</button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
 
       {/* PARITY-FEAT-1 P4 — where this page sits among Aria's other things that persist. */}
       <div className="flex gap-3 text-xs m-wrap">
@@ -217,7 +244,7 @@ export default function AriaMemoryPage() {
         {filtered.map(m => {
           const c = KIND_COLOURS[m.kind] ?? { bg: 'rgba(255,255,255,0.04)', text: 'var(--text-secondary)' }
           return (
-            <div key={m.id} className="rounded-xl p-4" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
+            <div key={m.id} id={'memory-' + m.id} className="rounded-xl p-4" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>
               <div className="flex items-start gap-3">
                 <div className="flex flex-col items-center gap-1 flex-shrink-0 pt-0.5">
                   <span className="px-2 py-0.5 rounded-full text-xs font-medium capitalize" style={{ background: c.bg, color: c.text }}>{m.kind}</span>
@@ -242,16 +269,24 @@ export default function AriaMemoryPage() {
                     {m.sensitivity === 'sensitive' && (
                       <span style={{ color: '#EF9F27' }}>{sensitiveOptIn ? 'sensitive' : 'sensitive — not used (sensitive topics are off)'}</span>
                     )}
-                    {m.owner_edited_at && <span>edited by you</span>}
+                    {m.owner_edited_at && <span>checked by you</span>}
+                    {quiet.includes(m.id) && <span>old, used less</span>}
                     {m.embedding_model && <span>recalled by meaning</span>}
-                    {m.source_conversation_id && <Link href={'/dashboard/ask-aria?c=' + encodeURIComponent(m.source_conversation_id)} style={{ color: '#7FB897' }}>from a chat</Link>}
+                    {m.source_conversation_id && !origins[m.id] && <Link href={'/dashboard/ask-aria?c=' + encodeURIComponent(m.source_conversation_id)} style={{ color: '#7FB897' }}>from a chat</Link>}
                   </div>
+                  <RuleOriginLine o={origins[m.id]} color="var(--text-secondary, #A8B5A8)" />
+                  {(links[m.id] ?? []).some(id => memories.some(x => x.id === id)) && (
+                    <details className="mt-1 text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
+                      <summary style={{ cursor: 'pointer', padding: '8px 0' }}>Goes with {links[m.id].length} other{links[m.id].length === 1 ? '' : 's'}</summary>
+                      <ul style={{ margin: 0, paddingLeft: 16, listStyle: 'disc' }}>{links[m.id].flatMap(id => memories.find(x => x.id === id) ?? []).map(x => <li key={x.id} style={{ overflowWrap: 'anywhere', padding: '2px 0' }}>{x.content}</li>)}</ul>
+                    </details>
+                  )}
                   <div className="mt-1.5 flex flex-wrap gap-3 text-xs" style={{ color: 'var(--text-secondary, #A8B5A8)' }}>
                     <span>importance {m.importance}/10</span>
                     <span>·</span>
                     <span>confidence {Math.round(m.confidence * 100)}%</span>
                     <span>·</span>
-                    <span>recalled {m.reference_count}×</span>
+                    <span>used {m.reference_count} {m.reference_count === 1 ? 'time' : 'times'}</span>
                     <span>·</span>
                     <span>{new Date(m.created_at).toLocaleDateString('en-AU')}</span>
                   </div>

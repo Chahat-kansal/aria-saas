@@ -19,7 +19,7 @@ export function DecisionCard({ decision, onClick }: { decision: OwnerDecision; o
           </div>
           <div style={{ fontWeight: 600, fontSize: 16, color: INK, marginTop: 4 }}>{decision.title}</div>
           {decision.subtitle && (
-            <div style={{ fontSize: 13, color: SUBTEXT, marginTop: 2 }}>{decision.subtitle}</div>
+            <div style={{ fontSize: 13, color: SUBTEXT, marginTop: 2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{decision.subtitle}</div>
           )}
         </div>
         {decision.amount_cents != null && (

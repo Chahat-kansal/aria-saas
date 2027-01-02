@@ -56,6 +56,8 @@ import { readPrivacySettings } from '@/lib/aria/privacy/settings'
 import { replyLanguageFact } from '@/lib/aria/language/reply-language'
 import { turnFeedbackFact } from '@/lib/aria/ask/feedback-learn'
 import { semanticRecall, mergeRecall } from '@/lib/aria/memory/semantic'
+import { ageNote, pickFor } from '@/lib/aria/memory/fade'
+import { countUses } from '@/lib/aria/memory/recall'
 import { modelForDepth, thinkingForDepth } from '@/lib/aria/answer-depth'
 import type { StrategyFn } from '../pipeline/run-turn'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -72,6 +74,7 @@ import { degradedGroundedAnswer } from '@/lib/aria/degraded-answer'
 import type { ProviderAttempt } from '@/lib/ai-router'
 import { findCachedAnswer } from '@/lib/aria/cached-answer'
 import { ARIA_POS_TOOLS, executePOSTool } from '@/lib/aria-tools'
+import { RunTaint } from '@/lib/aria/taint'
 import { groundingNotice } from '@/lib/aria/prompt/assemble'
 import { ARIA_CONSTITUTION } from '@/lib/aria/prompt/constitution'
 import { slimTools, slimSystemPrompt } from '@/lib/aria/slim-context'
@@ -126,6 +129,13 @@ export const mainStrategy: StrategyFn = async ({ input, understanding, grounding
   const semanticP = semanticRecall(bid, message, 6)
   const ctx = await buildAskAriaContext(bid, conversationId ?? undefined, ctxScope)
   const semantic = await semanticP
+  // M35 — the ones this question is about, with what links to them; each use is counted so an unused memory can fade.
+  const memoryPool = ctx.memory_pool ?? [], memoryNow = Date.now()
+  if (memoryPool.length > 0) {
+    const meant = new Set(semantic.map(m => m.id)), chosen = pickFor(memoryPool, message, 15, memoryNow, m => (meant.has(m.id) ? 10 : 0))
+    ctx.memories = chosen.picked
+    countUses(bid, chosen.about)
+  }
   if (semantic.length > 0) {
     ctx.memories = mergeRecall(semantic.map(m => ({ id: m.id, kind: m.kind, content: m.content, topic: m.topic, importance: m.importance })), ctx.memories, 15)
   }
@@ -802,9 +812,10 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
   }
 
   // Inject memories at top of prompt so they frame every response
+  const memoryAge = (m: { id?: string }) => { const row = memoryPool.find(x => x.id === m.id); return row ? ageNote(row, memoryNow) : '' }
   if (ctx.memories.length > 0) {
     const memoryBlock = '\n\nWHAT I KNOW ABOUT ' + ctx.business_name.toUpperCase() + ' (from our history — use this to personalise every response):\n' +
-      ctx.memories.map((m: { kind: string; content: string }) => '• [' + m.kind + '] ' + m.content).join('\n') +
+      ctx.memories.map((m: { kind: string; content: string }) => '• [' + m.kind + '] ' + m.content + memoryAge(m as { id?: string })).join('\n') +
       '\n\nThese are facts about this specific business. Reference them naturally — don\'t say "I remember" just use the knowledge.'
     const before = systemPrompt.length
     systemPrompt = systemPrompt.replace('You are Aria', memoryBlock + '\n\nYou are Aria')
@@ -1197,6 +1208,12 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
     toolResult = { raw: deg.reply, tool_calls: [], iterations: 0, thinking_tokens: 0, cost_cents: 0, latency_ms: 0, success: deg.provider !== 'none' }
   } else {
     const toolGate = makeTurnToolGate(bid, userId ?? null)
+    // V2 — what this run has read about people, and so what may still leave. Her instructions already name the best customers.
+    const taint = new RunTaint({
+      ownerText: [message, ...historyMessages.filter(m => m.role === 'user').map(m => m.content)].join('\n'),
+      names: (ctx?.top_customers_alltime ?? []).map(c => c.name),
+      context: historyMessages.filter(m => m.role === 'assistant').map(m => m.content).join('\n'),
+    })
     try {
     toolResult = await callModel({
       // MS16 phase 4 — the only streaming call site.
@@ -1213,7 +1230,13 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
       // them and return a not-executed notice so Aria proposes the change and asks the owner to confirm via
       // the action flow, rather than silently changing a price or sending a message mid-answer.
       executeTool: async (name, input) => {
-        if (CONNECTOR_ASK_TOOL_NAMES.has(name)) return handleConnectorAskTool(name, input, bid, userId ?? null)
+        if (CONNECTOR_ASK_TOOL_NAMES.has(name)) {
+          const out = await handleConnectorAskTool(name, input, bid, userId ?? null, taint.needsYes(input))
+          taint.note(name, input, out)
+          return out
+        }
+        const leaving = taint.check(name, input)
+        if (leaving) return leaving
         // PARITY-10 P4 — the owner's per-tool setting (Read / Ask me / Never) and the asker's role. With no
         // setting saved this returns null for every tool, so behaviour is exactly as before; the confirm
         // gate below still holds for the three send/price tools whatever the setting says.
@@ -1232,7 +1255,9 @@ NEVER give a one-line answer to a business question. Match ChatGPT/Gemini depth 
           stagedMessage = planMessage(made.draft)
           return { not_executed: true, drafted: true, tool: name, message: 'Drafted, not sent. A card under your answer shows the recipient and the exact words with a Send button, and only that tap sends it. Say briefly that the draft is ready to check and send below. Do not repeat the whole message and do not ask the owner to type confirm.' }
         }
-        return executePOSTool(name, input, bid)
+        const out = await executePOSTool(name, input, bid)
+        taint.note(name, input, out)
+        return out
       },
       maxTokens,
       maxIterations: routedModel === 'haiku' ? 4 : 8,

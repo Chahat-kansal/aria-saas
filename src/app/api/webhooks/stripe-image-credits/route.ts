@@ -41,7 +41,12 @@ export async function POST(req: Request) {
       p_pack: pack ?? 'pack',
       p_amount: pi.amount / 100,
     })
-    if (creditErr) console.error('[stripe-image-credits] credit_image_credits rpc failed:', creditErr.message)
+    // STUDIO-SPEND-GATE — this used to log and still answer 200, so Stripe never sent it again and a paid
+    // pack could be lost. The credit is keyed on the payment intent: sending again cannot double it.
+    if (creditErr) {
+      console.error('[stripe-image-credits] credits not saved, Stripe will send it again:', creditErr.message)
+      return NextResponse.json({ error: 'credits not saved' }, { status: 500 })
+    }
   }
 
   return NextResponse.json({ ok: true })

@@ -17,7 +17,7 @@ import { logVoiceCall } from '@/lib/voice/log'
 export const POST = withBusinessContext('voice/calls/place', async (req: Request, ctx: { params?: { id?: string } }, { businessId }) => {
   const id = ctx?.params?.id ?? ''
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
-  const rl = await limit('voice:place:' + businessId, { requests: 10, window: '1 h' })
+  const rl = await limit('voice:place:' + businessId, { requests: 10, window: '1 h', whenDown: 'refuse' })
   if (!rl.ok) return NextResponse.json({ error: 'rate_limited' }, { status: 429 })
   const t0 = Date.now()
   const origin = publicOrigin(req)

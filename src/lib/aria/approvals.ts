@@ -1,3 +1,4 @@
+import { cannotUndoDecision } from '@/lib/undo/can-undo'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { groupApprovals, sortOf, type Approval, type Approvals } from './approvals-shared'
 import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
@@ -13,17 +14,18 @@ import { OWNER_VISIBLE_ACTIONS_OR } from '@/lib/aria/ops-alerts'
 export const DECISION_DAYS = 14
 export type { Approval, Approvals } from './approvals-shared'
 const CARRIED = new Set(['connector_write', 'connector_read'])
+const CARRIED_YES = 'Aria does this when you approve.'
 const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
 
 /** What a yes does, in words. The approve page says the same. */
-export const onYes = (kind: unknown): string => kind === 'refund_owed' ? 'Approve sends this money back to the customer’s card now.' : kind === 'supplier_payment_details_changed' ? 'Approve only after you’ve phoned them on a number you already had. Aria then treats these as their details.' : CARRIED.has(String(kind)) ? 'Aria does this when you approve.' : 'Approving records your yes. You still do it yourself.'
+export const onYes = (kind: unknown): string => kind === 'refund_owed' ? 'Approve sends this money back to the customer’s card now.' : kind === 'supplier_payment_details_changed' ? 'Approve only after you’ve phoned them on a number you already had. Aria then treats these as their details.' : CARRIED.has(String(kind)) ? CARRIED_YES : 'Approving records your yes. You still do it yourself.'
 
 /** Pure: rows of both queues → the list, repeats folded, urgent first, then newest. */
 export function mergeApprovals(decisions: Array<Record<string, unknown>>, ideas: Array<Record<string, unknown>>, older: number): Approvals {
   const by = new Map<string, Approval>()
   const add = (a: Omit<Approval, 'key' | 'ids'>, id: string) => {
-    // An amount is part of what is being agreed to: two bills with one title stay two lines.
-    const key = a.queue + '|' + a.title.toLowerCase().replace(/\s+/g, ' ') + '|' + (a.amount_cents ?? '')
+    // An amount is part of what is being agreed to: two bills with one title stay two lines. So are two messages to one person with different words (V2).
+    const key = (a.on_yes === CARRIED_YES ? a.detail + '|' : '') + a.queue + '|' + a.title.toLowerCase().replace(/\s+/g, ' ') + '|' + (a.amount_cents ?? '')
     const have = by.get(key)
     if (have) { have.ids.push(id); return }
     by.set(key, { ...a, key, ids: [id] })
@@ -35,7 +37,7 @@ export function mergeApprovals(decisions: Array<Record<string, unknown>>, ideas:
     // "$-125.50 waiting" on the founder's phone.
     amount_cents: r.kind === 'hypothesis' || r.amount_cents === null || r.amount_cents === undefined ? null : Number(r.amount_cents),
     needs_stepup: r.requires_stepup === true, urgent: r.priority === 'urgent', created_at: String(r.created_at),
-    on_yes: onYes(r.kind),
+    on_yes: onYes(r.kind), ...(cannotUndoDecision(r.kind) ? { cannot_undo: true } : {}),
   }, String(r.id))
   for (const r of [...ideas].sort(newest)) add({
     queue: 'idea', sort: 'Ideas', title: text(r.title) ?? 'An idea is waiting', detail: text(r.recommendation), amount_cents: null,

@@ -30,7 +30,7 @@ export function makeConnectorDb() {
     const exec = () => {
       if (op === 'select') {
         const all = tables[table].filter(r => filters.every(f => f(r)))
-        return { data: lim !== null ? all.slice(0, lim) : all, error: null }
+        return { data: lim !== null ? all.slice(0, lim) : all, error: null, count: all.length }
       }
       if (op === 'update') {
         const hit = tables[table].filter(r => filters.every(f => f(r)))
@@ -57,7 +57,7 @@ export function makeConnectorDb() {
       not: (c: string, o: string, v: unknown) => { if (o === 'is' && v === null) filters.push(r => r[c] != null); return q },
       gte: (c: string, v: unknown) => { filters.push(r => String(r[c]) >= String(v)); return q },
       lte: (c: string, v: unknown) => { filters.push(r => String(r[c]) <= String(v)); return q },
-      in: (c: string, vs: unknown[]) => { filters.push(r => vs.includes(r[c])); return q },
+      in: (c: string, vs: unknown[]) => { filters.push(r => vs.includes(get(r, c))); return q },
       order: () => q,
       limit: (n: number) => { lim = n; return q },
       update: (row: Row) => { op = 'update'; payload = row; return q },

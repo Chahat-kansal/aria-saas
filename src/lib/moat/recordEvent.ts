@@ -32,6 +32,8 @@ export interface RecordEventParams {
     amount_cents?: number | null
     decided_vs_proposed?: boolean
     latency_seconds?: number
+    /** M46 — one run of an agent: what it cost (US cents, null = not known), what it left, what started it, and why it did not run. */
+    run?: { cost_cents: number | null; output_id?: string | null; note?: string | null; started_by?: string; version?: number; stopped_by_limit?: boolean }
   }
 }
 

@@ -3,6 +3,7 @@ import { noted } from '@/lib/db/saved'
 import { isStockTracked } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
+import { latestDailyScoredAt } from '@/lib/inventory/daily-scores'
 
 // INV-PAR-1 — auto reorder_point / target_stock / reorder_qty from REAL velocity (GROUNDING-TEETH: only
 // from product_performance_scores; cost is NOT needed for par). ABC-aware safety. Owner-tunable knobs live
@@ -128,6 +129,17 @@ export function coverConfidence(input: { noHistory: boolean; daysObserved: numbe
   return { level: 'ok', note: null }
 }
 
+/** What marks a level the owner typed (setProductPar). */
+export const OWNER_PAR = 'INV-PAR: owner override'
+/** The owner's own levels, with the sums that follow from them. */
+export function ownerPar(auto: ParMathRow, set: { reorder_point: number; target_stock: number; reorder_qty: number }, onHand: number, settings: ParSettings): ParMathRow {
+  const below = onHand <= set.reorder_point && set.reorder_point > 0
+  return { ...auto, ...set, review: false, no_history: false, below_reorder: below, suggested_qty: below ? Math.max(set.target_stock - onHand, set.reorder_qty || settings.default_reorder_qty) : 0 }
+}
+
+/** Nothing on the shelf and no sales lately: it may have stopped selling BECAUSE it ran out, so its last level stands. Set to 0, it would never be ordered again. */
+export const ranOut = (tier: string, onHand: number, reorderPoint: number) => tier === 'dead' && onHand <= 0 && reorderPoint > 0
+
 export function computeParMath(input: ParMathInput): ParMathRow {
   const { settings, onHand, tier } = input
   const unitsPerDay = Number(input.unitsPerDay) || 0
@@ -198,22 +210,25 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
   const settings = await getOrSeedReorderSettings(supabase, businessId)
 
   // Latest velocity snapshot per product.
-  const { data: latest } = await supabase.from('product_performance_scores')
-    .select('scored_at').eq('business_id', businessId).order('scored_at', { ascending: false }).limit(1).maybeSingle()
-  if (!latest?.scored_at) return { settings, rows: [], below_count: 0, reviewed_count: 0 }
+  const scoredAt = await latestDailyScoredAt(supabase, businessId)
+  if (!scoredAt) return { settings, rows: [], below_count: 0, reviewed_count: 0 }
 
   const { data: scores } = await allRows(supabase.from('product_performance_scores')
     .select('product_id, period_hours, units_sold_this_period, units_sold_baseline_same_period, abc_tier')
-    .eq('business_id', businessId).eq('scored_at', latest.scored_at as string).order('id'))
+    .eq('business_id', businessId).eq('scored_at', scoredAt).order('id'))
   if (!scores?.length) return { settings, rows: [], below_count: 0, reviewed_count: 0 }
 
   const ids = scores.map(s => s.product_id as string)
-  const { data: prods, error: prodsErr } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_products').select('id, name, track_stock, track_inventory').in('id', some).order('id'))
+  const { data: prods, error: prodsErr } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_products').select('id, name, track_stock, track_inventory, reorder_notes, reorder_point, target_stock, reorder_qty').in('id', some).order('id'))
   if (prodsErr) throw new Error('par levels: products could not be read: ' + prodsErr.message)
   const nameMap = new Map((prods ?? []).map(p => [p.id as string, (p.name as string) ?? 'Unknown']))
 
   // TILL-FIX-1 P1 — items that are not counted get no par and no reorder line.
   const notCounted = new Set((prods ?? []).filter(p => !isStockTracked(p)).map(p => p.id as string))
+
+  // STOCK-PROOF — a level the owner typed stays. This ran every night and wrote its own number over it.
+  const stored = new Map((prods ?? []).map(p => [p.id as string, p]))
+  const own = new Map((prods ?? []).filter(p => p.reorder_notes === OWNER_PAR).map(p => [p.id as string, p]))
 
   // Canonical on-hand per outlet.
   const outletId = await resolveOutletId(supabase, businessId)
@@ -239,7 +254,9 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
     const onHand = onHandMap.get(pid) ?? 0
 
     const ev = historyMap.get(pid)
-    const math = computeParMath({ unitsPerDay, tier, onHand, settings, historyState: ev?.state ?? null })
+    const auto = computeParMath({ unitsPerDay, tier, onHand, settings, historyState: ev?.state ?? null }), was = stored.get(pid)
+    const set = own.get(pid) ?? (was && !auto.no_history && ranOut(tier, onHand, Number(was.reorder_point) || 0) ? was : undefined)
+    const math = set ? ownerPar(auto, { reorder_point: Number(set.reorder_point) || 0, target_stock: Number(set.target_stock) || 0, reorder_qty: Number(set.reorder_qty) || 0 }, onHand, settings) : auto
     const conf = coverConfidence({ noHistory: math.no_history, daysObserved: ev?.daysObserved ?? null, unitsInWindow: ev?.units28d ?? 0 })
 
     rows.push({
@@ -252,7 +269,7 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
     })
     // A never-sold product's par columns are NOT written — "no par" must stay distinguishable from
     // "par of zero" in the stored data too, and whatever the owner may have typed there survives.
-    if (!math.no_history) {
+    if (!math.no_history && !set) {
       updates.push({ id: pid, reorder_point: math.reorder_point, target_stock: math.target_stock, reorder_qty: math.reorder_qty, review: math.review })
     }
   }
@@ -271,7 +288,7 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
 
 /** Owner override of a single product's par (flagged + persisted). */
 export async function setProductPar(supabase: SupabaseClient, businessId: string, productId: string, patch: { reorder_point?: number; target_stock?: number; reorder_qty?: number }): Promise<void> {
-  const upd: Record<string, unknown> = { reorder_notes: 'INV-PAR: owner override' }
+  const upd: Record<string, unknown> = { reorder_notes: OWNER_PAR }
   if (patch.reorder_point != null) upd.reorder_point = Math.max(0, Math.round(patch.reorder_point))
   if (patch.target_stock != null) upd.target_stock = Math.max(0, Math.round(patch.target_stock))
   if (patch.reorder_qty != null) upd.reorder_qty = Math.max(0, Math.round(patch.reorder_qty))
@@ -292,13 +309,12 @@ export async function reorderSummary(supabase: SupabaseClient, businessId: strin
 /** Read-only par view from STORED pos_products par cols (no writes) — for GET + groundTruth. */
 export async function computeParReadonly(supabase: SupabaseClient, businessId: string): Promise<ParResult> {
   const settings = await getOrSeedReorderSettings(supabase, businessId)
-  const { data: latest } = await supabase.from('product_performance_scores')
-    .select('scored_at').eq('business_id', businessId).order('scored_at', { ascending: false }).limit(1).maybeSingle()
+  const scoredAt = await latestDailyScoredAt(supabase, businessId)
   const velMap = new Map<string, { upd: number; tier: string }>()
-  if (latest?.scored_at) {
+  if (scoredAt) {
     const { data: scores } = await allRows(supabase.from('product_performance_scores')
       .select('product_id, period_hours, units_sold_this_period, units_sold_baseline_same_period, abc_tier')
-      .eq('business_id', businessId).eq('scored_at', latest.scored_at as string).order('id'))
+      .eq('business_id', businessId).eq('scored_at', scoredAt).order('id'))
     for (const s of scores ?? []) {
       const days = Math.max(1, (Number(s.period_hours) || 24) / 24)
       velMap.set(s.product_id as string, { upd: ((Number(s.units_sold_this_period) || 0) + (Number(s.units_sold_baseline_same_period) || 0)) / days, tier: (s.abc_tier as string) ?? 'dead' })
@@ -332,7 +348,7 @@ export async function computeParReadonly(supabase: SupabaseClient, businessId: s
     }
     const conf = coverConfidence({ noHistory: false, daysObserved: ev?.daysObserved ?? null, unitsInWindow: ev?.units28d ?? 0 })
     const rp = Number(p.reorder_point) || 0, ts = Number(p.target_stock) || 0, rq = Number(p.reorder_qty) || 0
-    const review = String(p.reorder_notes ?? '').includes('review') || tier === 'dead'
+    const review = String(p.reorder_notes ?? '').includes('review') || (tier === 'dead' && p.reorder_notes !== OWNER_PAR && !ranOut(tier, onHand, rp))
     const belowReorder = !review && rp > 0 && onHand <= rp
     return {
       product_id: pid, name: (p.name as string) ?? 'Unknown', units_per_day: Math.round(upd * 100) / 100, abc_tier: tier,

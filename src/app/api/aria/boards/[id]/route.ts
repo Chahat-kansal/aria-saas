@@ -37,7 +37,7 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
   const body = parsed.data as { board?: unknown; rev?: unknown }
   const rev = Number(body.rev)
   if (!Number.isInteger(rev) || rev < 0 || !body.board) return NextResponse.json({ error: 'Send the board and the rev you edited.' }, { status: 400, headers: NO_STORE })
-  const rl = await rateLimit('artifact:board-save:' + c.bid, 600, 3600)
+  const rl = await rateLimit('artifact:board-save:' + c.bid, 600, 3600, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   try {
     const id = String(params?.id ?? '')

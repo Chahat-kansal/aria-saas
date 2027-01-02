@@ -60,7 +60,8 @@ async function _GET(req: Request) {
   // be returned, which is why this is an OR and not `gt` alone.
   let query = supabase.from(table).select('*').eq('business_id', bid);
   if (table === 'pos_tags') {
-    query = query.or('expires_at.is.null,expires_at.gt.' + new Date().toISOString());
+    // M148 — and only the shop's own tag list: a label put on one customer (team/labels.ts) is not a tag to choose from.
+    query = query.is('subject_type', null).or('expires_at.is.null,expires_at.gt.' + new Date().toISOString());
   }
   const { data, error } = await query.order('name');
   if (error) {

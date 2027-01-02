@@ -62,8 +62,8 @@ describe('renderFacts — exact values, written by code, honouring owner setting
     expect(out).toContain('Flat White — A$4.50 · in stock')
     expect(out).not.toContain('12')
   })
-  it('exact stock only when the owner chose exact', () => {
-    expect(renderFacts([CAT[0]], { ...DEFAULT, stockVisibility: 'exact' }, { wantPrice: false, wantStock: true })).toContain('12 in stock')
+  it('never a count, whatever was chosen: exact now says the level (M282)', () => {
+    expect(renderFacts([CAT[0]], { ...DEFAULT, stockVisibility: 'exact' }, { wantPrice: false, wantStock: true })).toBe('From our live list:\n• Flat White — A$4.50 · medium stock')
     expect(renderFacts([CAT[3]], { ...DEFAULT, stockVisibility: 'levels' }, { wantPrice: false, wantStock: true })).toContain('low stock')
   })
   it('hidden prices and hidden out-of-stock never leak', () => {

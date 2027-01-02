@@ -6,7 +6,7 @@
  * check on AND this person has agreed to the notice shown here. Both are off unless the owner turns them on.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { allTaps, deviceId, fits, forget, keepTap, newId, postTap, sendWaiting, stateAfter, type Tap, type TapAction } from '@/lib/staff/offline-clock'
+import { allTaps, deviceId, fits, forget, keepTap, newId, postTap, sendWaiting, stateAfter, tooNew, type Tap, type TapAction } from '@/lib/staff/offline-clock'
 import CameraShot from '@/components/catch/CameraShot'
 import type { Answers, ClockQuestion } from '@/lib/staff/clock-rules'
 import { AskQuestions, StopNote } from './ClockAsk'
@@ -155,6 +155,7 @@ export function Clock({ d, onDone }: { d: HomeData; onDone: () => Promise<void> 
     <>
       <CameraShot ref={cam} onShot={async f => { const next = afterPhoto.current; afterPhoto.current = null; next?.(f ? await smallJpeg(f) : null) }} />
       {waiting.length > 0 && <div data-testid="clock-waiting" data-count={waiting.length}><Note tone="warn">{w('Saved on this phone with no signal: {list}.', { list: waiting.map(t => `${w(TAP[t.action])} ${at(venueHm(t.device_at, tz))}`).join(', ') })} {w('It is sent when you are back in range, and your manager will see it was clocked offline.')}</Note></div>}
+      {waiting.some(tooNew) && <Note tone="warn">{w('This was kept by a newer version of the app. Close the app and open it again, and it will be sent. It is still on this phone.')}</Note>}
       {refused.map(t => <Note key={t.id}>{w('{what} at {time} could not be recorded.', { what: w(TAP[t.action]), time: at(venueHm(t.device_at, tz)) })} {known(t.said ?? '')} {w('Tell your manager the time.')} <button type="button" onClick={() => void forget(t.id).then(refresh)} style={{ minHeight: 44, padding: '0 12px', marginLeft: 4, borderRadius: 10, border: '1px solid currentColor', background: 'none', color: 'inherit', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}>OK</button></Note>)}
       {stop && <StopNote key={stop.says} says={stop.says} go={stop.go} busy={!!busy} onGo={stop.again} onWait={() => setStop(null)} />}
       {asking && <Sheet title={w(asking.action === 'in' ? 'Before you start' : 'Before you go')} onClose={() => setAsking(null)}><AskQuestions list={(asking.action === 'in' ? checks.ask_in : checks.ask_out) ?? []} label={w(TAP[asking.action])} onDone={asking.go} /></Sheet>}

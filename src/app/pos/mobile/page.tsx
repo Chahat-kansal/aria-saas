@@ -11,7 +11,7 @@ import { HouseAccountPay, useHouseAccounts } from '@/components/pos/HouseAccount
 import { sentPrice, type CartPrice, type PriceKind } from '@/lib/pos/customer-price';
 import MobileCustomer, { type MobileBuyer } from '@/components/pos/MobileCustomer';
 import { isMobileDevice, hasCameraSupport } from '@/lib/mobile-detect';
-import { saveProductsToCache, loadProductsFromCache, readQueue, writeQueue, queueSaleV2, applySyncResult, syncableSales, stuckSales, offlineIdempotencyKey, MAX_SYNC_ATTEMPTS } from '@/lib/pos-offline';
+import { saveProductsToCache, loadProductsFromCache, readQueue, writeQueue, queueSaleV2, settledQueue, syncableSales, stuckSales, whyKept, offlineIdempotencyKey, MAX_SYNC_ATTEMPTS } from '@/lib/pos-offline';
 
 // Lazy-load ZXing — never loads server-side or until user opens camera
 const BarcodeScanner = lazy(() => import('@/components/pos/BarcodeScanner'));
@@ -209,7 +209,8 @@ export default function MobileTerminal() {
       const synced = Array.isArray(d.synced) ? d.synced : [];
       const failed = Array.isArray(d.failed) ? d.failed : [];
 
-      const next = applySyncResult(queue, synced, failed);
+      // A sale rung up while this was on its way is in the list now too: it stays.
+      const next = settledQueue(queue, synced, failed);
       writeQueue(next);
       setOfflineCount(next.length);
 
@@ -222,7 +223,7 @@ export default function MobileTerminal() {
         setSyncMsg(`⚠ ${failed.length} sale${failed.length > 1 ? 's' : ''} could not sync — still saved, will retry`);
       }
       if (stuck > 0) {
-        setSyncMsg(`⚠ ${stuck} sale${stuck > 1 ? 's' : ''} stuck after ${MAX_SYNC_ATTEMPTS} tries — still saved. Show this to support.`);
+        setSyncMsg(whyKept(next) ?? `⚠ ${stuck} sale${stuck > 1 ? 's' : ''} stuck after ${MAX_SYNC_ATTEMPTS} tries — still saved. Show this to support.`);
       }
       if (synced.length || failed.length) setTimeout(() => setSyncMsg(''), 6000);
     } catch { /* still offline — the queue is untouched, which is the correct outcome */ }
@@ -1138,7 +1139,7 @@ export default function MobileTerminal() {
       {offlineCount > 0 && !syncMsg && (
         <div className="mx-4 mt-3 px-4 py-2.5 rounded-xl text-sm font-medium text-amber-400 flex items-center justify-between"
           style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.25)' }}>
-          <span>⚠ {offlineCount} sale{offlineCount > 1 ? 's' : ''} waiting to sync</span>
+          <span>⚠ {offlineCount} sale{offlineCount > 1 ? 's' : ''} waiting to sync{whyKept(readQueue()) ? <span className="block text-xs">{whyKept(readQueue())}</span> : null}</span>
           <button onClick={syncOfflineQueue} className="text-xs underline">Sync now</button>
         </div>
       )}

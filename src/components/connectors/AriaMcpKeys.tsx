@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 
 /**
@@ -7,7 +8,8 @@ import { useCallback, useEffect, useState } from 'react'
  * revoke. Phone-first: every control is ≥ 44px and the endpoint/key wrap at 375px.
  */
 
-interface McpKey { id: string; name: string; hint: string; created_at: string; last_used_at: string | null; revoked: boolean }
+interface McpKey { id: string; name: string; hint: string; created_at: string; last_used_at: string | null; revoked: boolean; use?: { today: number | null; month: number | null } | null }
+const times = (n: number | null) => (n === null ? 'not known' : n === 1 ? '1 call' : n + ' calls')
 
 const BTN: React.CSSProperties = { minHeight: 44, padding: '0 16px', borderRadius: 10, border: 'none', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }
 const PRIMARY: React.CSSProperties = { ...BTN, background: '#2D5240', color: '#fff' }
@@ -63,10 +65,11 @@ export default function AriaMcpKeys({ setNotice, setError }: { setNotice: (s: st
         </div>
         {keys.filter(k => !k.revoked).map(k => (
           <div key={k.id} style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', fontSize: 14, padding: '6px 0', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-            <span>{k.name} <span style={{ color: 'rgba(255,255,255,0.55)' }}>{k.hint} · {k.last_used_at ? `last used ${new Date(k.last_used_at).toLocaleDateString('en-AU')}` : 'never used'}</span></span>
+            <span>{k.name} <span style={{ color: 'rgba(255,255,255,0.55)' }}>{k.hint} · {k.last_used_at ? `last used ${new Date(k.last_used_at).toLocaleDateString('en-AU')}` : 'never used'}{k.use && k.last_used_at ? <span style={{ display: 'block' }}>Today {times(k.use.today)}, last 30 days {times(k.use.month)}</span> : null}</span></span>
             <button style={GHOST} onClick={() => void revokeKey(k.id)}>Revoke</button>
           </div>
         ))}
+        <Link href="/dashboard/settings/connections/developer" style={{ display: 'inline-block', minHeight: 44, lineHeight: '44px', fontSize: 14, color: 'var(--text-primary,#fff)' }}>Developer page: recent calls and how to connect</Link>
     </section>
   )
 }

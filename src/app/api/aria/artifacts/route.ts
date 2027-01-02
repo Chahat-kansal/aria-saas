@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   const body = v.data
   const request = body.request.trim().slice(0, 4000)
   if (request.length < 3) return NextResponse.json({ error: 'Say what you would like made.' }, { status: 400, headers: NO_STORE })
-  const rl = await rateLimit('artifact:create:' + c.bid, 20, 3600)
+  const rl = await rateLimit('artifact:create:' + c.bid, 20, 3600, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
   // PARITY-14+15 P2 — the owner's Documents & files switch.
   if (!(await capabilityAllowed(c.bid, 'artifacts'))) return NextResponse.json({ error: capabilityOffText('artifacts'), disabled: true }, { status: 403, headers: NO_STORE })

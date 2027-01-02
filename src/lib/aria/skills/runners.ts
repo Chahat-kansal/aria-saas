@@ -124,7 +124,8 @@ export async function runSupplierOrder(ctx: SkillRunContext): Promise<SkillRunOu
     lines.push(`Subtotal: ${aud(g.total_cost_cents / 100)}${g.unpriced_line_count ? ` + ${g.unpriced_line_count} unpriced line(s)` : ''}`, '')
   }
   lines.push(`**Total: ${aud(r.total_proposed_cents / 100)}**${unpriced ? ` (plus ${unpriced} line(s) with no cost on file — not counted)` : ''} across ${r.items_below_cover} item(s).`)
-  lines.push('', 'Saved as draft purchase orders. **Nothing has been sent to any supplier** — approve or change them on the Reorder page.')
+  lines.push('', ctx.practice ? 'On a real run these would be saved as draft purchase orders for you to approve. Nothing has been saved or sent.'
+    : 'Saved as draft purchase orders. **Nothing has been sent to any supplier** — approve or change them on the Reorder page.')
   return {
     text: lines.join('\n'),
     figures: [
@@ -173,6 +174,7 @@ async function draftNextWeek(ctx: SkillRunContext, weekStart: string, priorRows:
       lines.push('', `**${d.total_hours} hours · ${aud(d.total_cost_cents / 100)}** · priced against the award for your state, penalty rates included.`)
     }
     for (const w of d.warnings) lines.push('⚠️ ' + w)
+    if (d.shifts.length) { const { proposalChecks } = await import('@/lib/staff/roster-check-load'); lines.push('', (await proposalChecks(ctx.businessId, weekStart, d.shifts, d.outlet_id)).line) } // MB12
     lines.push('', '**Nothing has been saved or published.** Open Roster to make this week real.')
     return {
       text: lines.join('\n'),
@@ -253,6 +255,7 @@ export async function runNextWeekRoster(ctx: SkillRunContext): Promise<SkillRunO
   if (dropped.length) lines.push('Left out: ' + dropped.join('; ') + '.')
   if (summary.conflicts.length) lines.push(`⚠️ ${summary.conflicts.length} overlapping shift(s) for the same person — fix before publishing.`)
   if (flagged) lines.push(`⚠️ ${flagged} shift(s) carry a pay flag the award engine could not confirm — check them on the Roster page.`)
+  if (priced.length) { const { proposalChecks } = await import('@/lib/staff/roster-check-load'); lines.push('', (await proposalChecks(ctx.businessId, weekStart, priced, null)).line) } // MB12
   lines.push('', '**Nothing has been saved or published.** Open Roster to make this week real.')
   return {
     text: lines.join('\n'),

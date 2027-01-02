@@ -8,6 +8,7 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard': 'Dashboard',
   '/dashboard/ad-network': 'Ad network',
   '/dashboard/agents': 'Agents',
+  '/dashboard/agents/now': 'Who is doing what',
   '/dashboard/audit-checks': 'Audit checks',
   '/dashboard/approvals': 'Waiting on you',
   '/dashboard/compare': 'You and shops like yours',
@@ -78,12 +79,14 @@ export const PAGE_TITLES: Record<string, string> = {
   '/dashboard/settings/ai-usage': 'AI usage & spend',
   // PARITY-14+15
   '/dashboard/settings/capabilities': 'Aria capabilities',
+  '/dashboard/customers/privacy': 'One customer’s data',
   '/dashboard/settings/security-check': 'Security check',
   '/dashboard/settings/supplier-websites': 'Supplier websites',
   '/dashboard/settings/audit-log': 'Activity log',
   '/dashboard/settings/business': 'Customer hub links',
   '/dashboard/settings/businesses': 'Manage businesses',
   '/dashboard/settings/connections': 'Connections',
+  '/dashboard/settings/connections/developer': 'Connections for developers',
   '/dashboard/settings/reports': 'Scheduled reports',
   // FIX-ROUND-7 P6 (audit row 31) — "Share" and "Sharing" sat side by side in the sidebar for two different
   // jobs (customer hub/kiosk vs read-only links for an accountant). Each now names its job.

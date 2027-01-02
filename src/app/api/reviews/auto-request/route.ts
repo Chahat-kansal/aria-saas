@@ -38,7 +38,7 @@ export async function POST(req: Request) {
   // directly in the JSON response, plus trigger a real, paid SMS send — anyone who obtains a real
   // sale_id (e.g. from a receipt link) could replay it here. Response below no longer echoes any
   // identity-bearing field; a lookup-scoped rate limit and activity_log entry are added too.
-  const rl = await rateLimit(`reviews-auto-request:${clientIp(req)}:${business_id}`, 20, 3600)
+  const rl = await rateLimit(`reviews-auto-request:${clientIp(req)}:${business_id}`, 20, 3600, { failClosed: true })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
   // Get business auto-request settings

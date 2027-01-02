@@ -177,6 +177,7 @@ export function HistoryClient({ slug, initialCustomerId, initialPhone }: {
             </button>
           ))}
         </div>
+        <a data-all-receipts href={'/' + slug + '/receipts'} style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, marginTop: 10, color: INK, fontFamily: FB, fontSize: 15, fontWeight: 600 }}>Receipts from every shop</a>
       </div>
 
       <div style={{ padding: '0 16px' }}>

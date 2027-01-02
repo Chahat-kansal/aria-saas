@@ -8,6 +8,7 @@ import { DailyBriefingModal } from '@/components/dashboard/DailyBriefingModal';
 import AriaBrainPanel from '@/components/aria/AriaBrainPanel';
 import AnnouncementBanner from '@/components/dashboard/AnnouncementBanner';
 import ApiErrorToaster from '@/components/dashboard/ApiErrorToaster';
+import HowItWorks from '@/components/help/HowItWorks';
 import UndoBar from '@/components/ui/UndoBar';
 import InstallPrompt from '@/components/InstallPrompt';
 import type { Metadata } from 'next';
@@ -71,7 +72,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <BusinessProvider>
       {announcement && <AnnouncementBanner announcement={announcement as any} />}
-      <DashboardShell>{children}</DashboardShell>
+      <DashboardShell><HowItWorks />{children}</DashboardShell>
       <DailyBriefingModal />
       <AriaBrainPanel />
       <ApiErrorToaster />

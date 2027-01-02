@@ -8,6 +8,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { allRows } from '@/lib/pos/read-all'
 import { chunks, firstName, smsAudience, stopsAll, textMany, type LeftOut, type Person } from './reach'
 import { LATE_MS } from './campaign-status'
+import { businessToday } from '@/lib/date-au'
+import { readStop, stoppedShops } from '@/lib/aria/stop-all'
 
 export type Campaign = Record<string, unknown> & { id: string; business_id: string }
 export type Shop = Record<string, unknown>
@@ -15,9 +17,16 @@ export const sayFor = (c: Campaign, b: Shop) => (p: Person) => {
   const vars: Record<string, string> = {
     first_name: firstName(p.name), business_name: (b.name as string) ?? '', days_since_visit: String(p.days_since_visit ?? ''),
     total_spend: `$${Number(p.total_spent ?? 0).toFixed(2)}`, visit_count: String(p.visit_count ?? 0),
-    google_url: (b.google_business_url as string) ?? '', offer: '$10 off',
+    google_url: (b.google_business_url as string) ?? '', offer: '$10 off', balance: p.balance_cents ? 'A$' + (p.balance_cents / 100).toFixed(2) : '',
   }
   return String(c.message ?? '').replace(/\{(\w+)\}/g, (_, key) => vars[key] ?? '')
+}
+/** M30 — a text that says {balance} goes only to people who have one, with the figure as it is now. Throws when it cannot be read: a wrong amount is never sent. */
+async function withBalance<A extends { people: Person[]; left_out: LeftOut }>(c: Campaign, a: A): Promise<A> {
+  if (!/\{balance\}/.test(String(c.message ?? ''))) return a
+  const { spendableNow } = await import('@/lib/loyalty/unused-money')
+  const has = await spendableNow(c.business_id, a.people.map(p => p.id), businessToday()), people = a.people.flatMap(p => (has.get(p.id) ? [{ ...p, balance_cents: has.get(p.id) }] : []))
+  return { ...a, people, left_out: { ...a.left_out, no_balance: a.people.length - people.length } }
 }
 /** Who this campaign would reach now. `picked` = the hand-picked list, when it is one. */
 export async function peopleFor(c: Campaign): Promise<{ people: Person[]; left_out: LeftOut; picked: string[] | null }> {
@@ -27,11 +36,11 @@ export async function peopleFor(c: Campaign): Promise<{ people: Person[]; left_o
     if (error) throw new Error('The chosen customers could not be read: ' + error.message)
     picked = (data ?? []).map(p => p.customer_id as string)
   }
-  const a = await smsAudience(c.business_id, {
+  const a = await withBalance(c, await smsAudience(c.business_id, {
     ids: picked ?? undefined,
     segment: c.target_type === 'segment' && c.target_segment ? c.target_segment as string : undefined,
     tag: c.target_type === 'tag' && c.target_tag ? c.target_tag as string : undefined,
-  })
+  }))
   return { ...a, picked }
 }
 /** Writes everyone down. Only for a campaign that has never sent: it puts a row back to waiting whatever it said. Returns what went wrong, or null. */
@@ -58,7 +67,7 @@ export async function waitingCount(id: string): Promise<number> {
   if (error) throw new Error(error.message)
   return (data ?? []).length
 }
-export interface SendResult { ok: true; sent: number; failed: number; left: number; more: boolean; stopped: boolean; total: number }
+export interface SendResult { ok: true; sent: number; failed: number; left: number; more: boolean; stopped: boolean; total: number; /** M11P3 — the owner pressed Stop everything while it was sending. */ stopped_by_you?: boolean }
 /** Texts everyone written down who has not been texted. Consent and opt-outs are read again now. */
 export async function runCampaign(c: Campaign, b: Shop, until: number): Promise<SendResult> {
   const bid = c.business_id, say = sayFor(c, b)
@@ -66,10 +75,20 @@ export async function runCampaign(c: Campaign, b: Shop, until: number): Promise<
   const { data: waiting, error: waitErr } = await waitingFor(c.id)
   if (waitErr) throw new Error(waitErr.message)
   const rows = (waiting ?? []) as Array<{ id: string; customer_id: string }>
-  const now = new Map((rows.length ? (await smsAudience(bid, { ids: rows.map(r => r.customer_id) })).people : []).map(p => [p.id, p]))
+  const now = new Map((rows.length ? (await withBalance(c, await smsAudience(bid, { ids: rows.map(r => r.customer_id) }))).people : []).map(p => [p.id, p]))
   const mark = async (id: string, v: { status: string; error_message: string | null; sent_at?: string }) => noted(await supabaseAdmin.from('campaign_recipients').update(v).eq('id', id), 'campaign_recipients update')
 
+  // M11P3 — "Stop everything" pressed while texts are going holds the rest. Looked at every three seconds. Pressed before this send began, it does
+  // not stop a send a person starts themselves; the five-minute job asks before it starts one.
+  const began = new Date().toISOString(); let looked = Date.now(), halted = false
+  const stoppedNow = async () => {
+    if (halted || Date.now() - looked < 3_000) return halted
+    looked = Date.now()
+    try { const s = await readStop(bid); halted = s.stopped_at !== null && s.stopped_at > began } catch (e) { console.error('[campaigns/send] stop not read, so held:', (e as Error).message); halted = true }
+    return halted
+  }
   const run = await textMany(rows, async row => {
+    if (await stoppedNow()) return 'stop'
     const { data: mine, error: claimErr } = await supabaseAdmin.from('campaign_recipients').update({ error_message: 'sending' }).eq('id', row.id).eq('status', 'pending').is('error_message', null).select('id')
     if (claimErr) { console.error('[campaigns/send] could not mark a person, so stopped before texting them:', claimErr.message); return 'stop' }
     if (!mine?.length) return 'skip'
@@ -90,12 +109,12 @@ export async function runCampaign(c: Campaign, b: Shop, until: number): Promise<
   const { error: doneErr } = await supabaseAdmin.from('campaigns').update({
     sent_count: sentAll, failed_count: failedAll,
     // The five-minute job leaves a stopped one alone until someone carries on, or it would knock every five minutes.
-    error: run.stopped ? 'text_account_refused' : null,
+    error: run.stopped && !halted ? 'text_account_refused' : null,
     ...(run.left ? {} : { status: 'completed', sent_at_final: new Date().toISOString(), completed_at: new Date().toISOString() }),
   }).eq('id', c.id)
   if (doneErr) console.error('[campaigns/send] sent, but the result was not saved:', doneErr.message)
 
-  return { ok: true, sent: run.sent, failed: run.failed, left: run.left, more: run.left > 0 && !run.stopped, stopped: run.stopped, total: sentAll + failedAll + run.left }
+  return { ok: true, sent: run.sent, failed: run.failed, left: run.left, more: run.left > 0 && !run.stopped, stopped: run.stopped, total: sentAll + failedAll + run.left, ...(halted ? { stopped_by_you: true } : {}) }
 }
 
 
@@ -107,8 +126,10 @@ export async function sendDueCampaigns(until: number, now = Date.now()): Promise
     supabaseAdmin.from('campaigns').select('*').eq('status', 'active').is('error', null).is('completed_at', null).not('scheduled_at', 'is', null).gte('sent_at', from).order('sent_at').limit(100),
   ])
   if (due.error || going.error) throw new Error('campaigns that are due could not be read: ' + (due.error ?? going.error)!.message)
-  for (const c of [...(going.data ?? []), ...(due.data ?? [])] as Campaign[]) {
+  const ready = [...(going.data ?? []), ...(due.data ?? [])] as Campaign[], halted = await stoppedShops(ready.map(c => c.business_id))
+  for (const c of ready) {
     if (Date.now() >= until) break
+    if (halted.has(c.business_id)) continue // M11P3 — it waits
     try {
       if (c.status === 'scheduled') {
         const { data: mine, error } = await supabaseAdmin.from('campaigns').update({ status: 'active', sent_at: new Date().toISOString() }).eq('id', c.id).eq('status', 'scheduled').is('sent_at', null).not('recipients_count', 'is', null).select('id')

@@ -1,5 +1,6 @@
 'use client';
 import { AskAboutLink } from '@/components/aria/AskAboutLink'
+import { RecordStrip } from '@/components/aria/RecordStrip'
 import Mark from '@/components/pos/shop/Mark'
 import { Mail, Plus } from 'lucide-react'
 import { useShopView } from '@/components/pos/shop/use-shop-view';
@@ -117,6 +118,7 @@ export default function SuppliersPage() {
                     Edit
                   </button>
                   <AskAboutLink compact type="supplier" id={s.id} label={s.name} />
+                  <RecordStrip till type="supplier" id={s.id} label={s.name} />
     </>
   );
 

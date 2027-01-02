@@ -34,7 +34,7 @@ export const UNLISTED: { href: string; label: string }[] = [
   ['/dashboard/warehouse', 'Warehouse home'], ['/dashboard/warehouse/replenish', 'Replenish'],
 ].map(([href, label]) => ({ href, label }))
 /** Opened from inside another page or only for building Aria, so a link on their own would lead nowhere. */
-export const NOT_LISTED = ['/dashboard/debug', '/dashboard/dev/motion', '/dashboard/staff/timecard', /* a button on Compliance */ '/dashboard/compliance/refused']
+export const NOT_LISTED = ['/dashboard/debug', '/dashboard/dev/motion', '/dashboard/staff/timecard', /* a link on Connections */ '/dashboard/settings/connections/developer', /* a button on Compliance */ '/dashboard/compliance/refused', /* a link on Aria capabilities and on each customer */ '/dashboard/customers/privacy', /* a link on Agents, and on the jobs strip in Ask */ '/dashboard/agents/now']
 
 export interface NavLink { href: string; label: string; target?: string; flag?: string }
 export function groupByArea<T extends NavLink>(items: T[]): { area: Area; items: T[] }[] {

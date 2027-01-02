@@ -1,6 +1,10 @@
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
+import { storedWeekStops } from '@/lib/staff/roster-check-load'
+import { CLOSED, orderClosed } from '@/lib/suppliers/cutoff'
+import { waitUntil } from '@vercel/functions'
+import { learnFromAnswer } from '@/lib/aria/feedback/settled-rules'
 import { costWords } from '@/lib/pricing/cost-words';
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost';
 import { must } from '@/lib/db/saved'
@@ -140,6 +144,9 @@ async function executePricingApproval(supabase: Supa, bid: string, dec: Record<s
 async function executeScheduleApproval(supabase: Supa, bid: string, dec: Record<string, unknown>): Promise<{ success: boolean; error?: string }> {
   const data = dec.decision_data as { outlet_id: string; outlet_name: string; week_start: string; total_hours: number; total_cost_cents: number };
   // ROSTER-ONE — nobody is emailed about a roster that was not published or that they could not open.
+  // MB12 — the owner's own roster stops hold here too.
+  const stops = await storedWeekStops(bid, data.week_start, data.outlet_id, await resolveBusinessTimezone(bid));
+  if (stops.length) return { success: false, error: 'Not published, because of your own roster rules. ' + stops.join(' ') };
   const done = await publishStoredWeek(supabase, bid, data.week_start, data.outlet_id, await resolveBusinessTimezone(bid));
   if (!done.ok) return { success: false, error: done.error };
 
@@ -299,6 +306,9 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
         return NextResponse.json({ error: 'decision_not_found' }, { status: 404 });
       }
 
+      // C-D7 — a yes after the supplier's order day would be an order nobody takes.
+      if (orderClosed(dec)) return NextResponse.json({ success: false, error: CLOSED }, { status: 409 });
+
       let executionResult: { success: boolean; error?: string } = { success: false, error: 'unknown_agent_type' };
       try {
         if (dec.agent_type === 'reorder') {
@@ -321,6 +331,7 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
         executed_at: executionResult.success ? new Date().toISOString() : null,
       }).eq('id', decisionId);
 
+      waitUntil(learnFromAnswer(bid)) // M87
       try { track('agent_decision_approved', { agent_type: dec.agent_type, projected_impact_cents: (dec as Record<string, unknown>).projected_impact_cents }); } catch { /* analytics is optional */ }
       return NextResponse.json({ success: executionResult.success, message: executionResult.success ? `${dec.agent_type} decision approved` : undefined, error: executionResult.error });
     }
@@ -328,6 +339,7 @@ async function _POST(req: Request, { params }: Params, { supabase, userId, busin
     if (action === 'reject') {
       await supabase.from('agent_decisions').update({ status: 'rejected', reviewed_by: userId, reviewed_at: new Date().toISOString() }).eq('id', decision_id as string).eq('business_id', bid);
       const { data: dec } = await supabase.from('agent_decisions').select('agent_type').eq('id', decision_id as string).single();
+      waitUntil(learnFromAnswer(bid)) // M87
       try { track('agent_decision_rejected', { agent_type: dec?.agent_type, reason: body.reason }); } catch { /* analytics is optional */ }
       return NextResponse.json({ ok: true });
     }

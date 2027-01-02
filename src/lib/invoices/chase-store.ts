@@ -1,4 +1,5 @@
 /** MS-MONEY (M109) — the reads, the switch and the daily run of the invoice chase. Server only. No model writes or changes a word. */
+import { ariaStopped } from '@/lib/aria/stop-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { loadDoc, mutateDoc } from '@/lib/inbox/store'
@@ -82,6 +83,7 @@ export async function chaseBusiness(bid: string, now = new Date()): Promise<{ se
   const tz = await resolveBusinessTimezone(bid), c = clockOf(now, tz), b = await businessOf(bid), out = { sent: 0, failed: 0, quiet: false }
   if (!canSendNow(c.hour, c.weekday, b.state ? isAuPublicHoliday(c.today, b.state) : null)) return { ...out, quiet: true }
   const doc = normaliseChase((await loadDoc(bid, DOC)).config)
+  if (await ariaStopped(bid)) return { ...out, quiet: true } // M11P3
   for (const n of textsToday(doc, await unpaid(bid), c.today)) {
     const i = n.invoice, by = i.phone ? 'sms' as const : 'email' as const
     // Paid, cancelled or moved since the list was read? Then nothing goes.

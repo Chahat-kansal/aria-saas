@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import StudioUnlock from './StudioUnlock';
 
 const C = { card: 'var(--bg-surface)', border: 'rgba(0,229,255,0.08)', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', cyan: '#00E5FF', green: '#22C55E', red: '#EF4444', amber: '#F59E0B' };
 const PLANS = ['free','pro','enterprise'] as const;
@@ -43,6 +44,8 @@ export default function FeaturesPage() {
         <h1 style={{ fontSize: 22, fontWeight: 800, color: C.text, marginBottom: 4 }}>Feature Flags</h1>
         <p style={{ fontSize: 13, color: C.muted }}>Control which features are available per plan or per business</p>
       </div>
+
+      <StudioUnlock />
 
       {loading ? <p style={{ color: C.muted }}>Loading…</p> : (
         <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, overflow: 'hidden' }}>

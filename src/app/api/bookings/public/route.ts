@@ -5,13 +5,13 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { rateLimit, tooManyRequests, clientIp } from '@/lib/security/rate-limit'
 import { requireTurnstile } from '@/lib/security/turnstile'
-import { sendCancellationEmail, sendConfirmationEmail } from '@/lib/booking/guest-email'
-import { askFor, calledOff, depositFor, guestView, mayMove } from '@/lib/bookings/deposit-pay'
-import { endHolds, loadDeposits } from '@/lib/bookings/deposit-store'
+import { sendCancellationEmail } from '@/lib/booking/guest-email'
+import { calledOff, guestView, mayMove } from '@/lib/bookings/deposit-pay'
+import { loadDeposits } from '@/lib/bookings/deposit-store'
 import { takesCards } from '@/lib/payments/shop-stripe'
 import { loadWait, sweepSoon } from '@/lib/bookings/waitlist'
 import { dayAvailability, tableFor } from '@/lib/booking/availability'
-import { addExtraToBooking } from '@/lib/booking/booking-extra-store'
+import { takeBooking } from '@/lib/booking/take-booking'
 import { z } from 'zod'
 import { validateBody, zId, zNumeric, validateQuery } from '@/lib/api/validate'
 
@@ -105,7 +105,7 @@ export async function POST(req: Request) {
   const bodyParse = await validateBody(req, PublicBookingBody)
   if ('error' in bodyParse) return bodyParse.error
   const body = bodyParse.data as Record<string, unknown>
-  const { business_id, service_id, customer_name, customer_email, customer_phone, booking_date, booking_time, notes, party_size, table_id, seating_area } = body
+  const { business_id, customer_name, booking_date } = body
   if (!business_id || !booking_date || !customer_name) {
     return NextResponse.json({ error: 'business_id, booking_date, customer_name required' }, { status: 400 })
   }
@@ -116,93 +116,18 @@ export async function POST(req: Request) {
   // have zero live callers — this route, the real one, had neither. Reusing the sibling's proven
   // helpers, not a second implementation.
   const ip = clientIp(req)
-  const rl = await rateLimit(`public-booking:${ip}:${business_id}`, 5, 900)
+  const rl = await rateLimit(`public-booking:${ip}:${business_id}`, 5, 900, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
   const turnstileDenied = await requireTurnstile(body.turnstile_token as string | undefined, ip)
   if (turnstileDenied) return turnstileDenied
 
-  const { data: biz } = await supabaseAdmin
-    .from('businesses')
-    .select('id,name,slug,booking_link_slug,timezone')
-    .eq('id', business_id as string)
-    .eq('is_active', true)
-    .eq('bookings_enabled', true)
-    .maybeSingle()
-  if (!biz) return NextResponse.json({ error: 'Business not found' }, { status: 404 })
-
-  // EXTERNAL-1 — checked against the same list of times the page shows: not in the past, not on a day the
-  // venue is closed, not a time that is taken. The browser's word was accepted for all three before.
-  const party = Math.floor(Number(party_size) || 1)
-  if (party < 1 || party > 50) return NextResponse.json({ error: 'Please choose how many people are coming.' }, { status: 400 })
-  if (!booking_time) return NextResponse.json({ error: 'Please choose a time.' }, { status: 400 })
-  const time = String(booking_time).slice(0, 5)
-  await endHolds(business_id as string)
-  const day = await dayAvailability({ businessId: business_id as string, date: String(booking_date), serviceId: (service_id as string) || null, partySize: party })
-  if (!day.ok) return NextResponse.json({ error: day.error }, { status: day.status })
-  if (!day.open) return NextResponse.json({ error: 'The venue is not taking bookings on that day. Please choose another date.' }, { status: 409 })
-  if (!day.times.some(t => t.time === time && t.available)) return NextResponse.json({ error: 'That time is not available. Please choose another one.' }, { status: 409 })
-  const duration_minutes = day.duration
-  // MS-BOOK (M198) — the guest must have read and agreed to this very amount. A page opened before the owner changed it is told, and shown the new one.
-  const deposit = await depositFor(business_id as string, party, (biz as { name: string }).name)
-  if (deposit && Math.round(Number(body.deposit_cents)) !== deposit.cents) return NextResponse.json({ error: 'This booking needs a deposit. Please read the terms below, then confirm again. If you do not see them, reload the page.', deposit }, { status: 409 })
-
-  // FLOOR-1 — atomic table assignment + insert in one Postgres function (same discipline as the
-  // sale-path atomics: row-locks candidate tables FOR UPDATE SKIP LOCKED so two concurrent
-  // confirms for the last fitting table can't both win it). Businesses with zero pos_tables rows
-  // configured get byte-identical behaviour to before this migration — see the function body.
-  const { data: rpcData, error: rpcError } = await supabaseAdmin.rpc('confirm_booking_atomic', {
-    p_business_id: business_id,
-    p_service_id: service_id || null,
-    p_customer_name: customer_name,
-    p_customer_email: customer_email || null,
-    p_customer_phone: customer_phone || null,
-    p_booking_date: booking_date,
-    p_booking_time: booking_time || null,
-    p_duration_minutes: duration_minutes,
-    p_party_size: party,
-    p_notes: notes || null,
-    p_source: 'public_form',
-    p_table_id: table_id || null,
-    p_seating_area: seating_area || null,
-  })
-
-  if (rpcError) return NextResponse.json({ error: rpcError.message }, { status: 500 })
-  if (!rpcData) return NextResponse.json({ error: 'That time was just taken — please choose another slot.' }, { status: 409 })
-  const data = rpcData
-
-  // STEAL-1 P3 — only after the booking is safely confirmed, and never able to undo it.
-  const extra_added = body.extra_product_id
-    ? await addExtraToBooking(business_id as string, String(data.id), String(body.extra_product_id)) : undefined
-
-  // Owner-facing audit trail — never surfaced to the public caller.
-  void supabaseAdmin.from('activity_log').insert({
-    business_id, action_type: 'public_booking_created',
-    description: '[bookings/public] public booking form submission',
-    metadata: { booking_id: data.id, booking_date, service_id: service_id || null },
-    created_at: new Date().toISOString(),
-  }).then(({ error: logErr }) => { if (logErr) console.error('[non-fatal] activity_log insert failed', logErr) })
-
-  const b = biz as { name: string; slug: string; booking_link_slug: string | null; timezone: string | null }
-  const cleaned = publicBooking(data)
-
-  if (deposit) {
-    // Not confirmed until the payment arrives: the signed message from Stripe does that, and sends the email.
-    const page = await askFor(business_id as string, { id: String(data.id), token: String(data.booking_token), name: b.name }, deposit)
-    return 'url' in page ? NextResponse.json({ booking: { ...cleaned, status: 'pending' }, deposit, pay_url: page.url }) : NextResponse.json({ error: page.error }, { status: page.status })
-  }
-
-  let email_sent: boolean | undefined
-  if (customer_email && data.booking_token) {
-    email_sent = await sendConfirmationEmail({
-      to: customer_email as string, customerName: customer_name as string,
-      businessName: b.name, bookingDate: String(booking_date),
-      bookingTime: booking_time as string | null, timezone: b.timezone || 'Australia/Sydney',
-      slug: b.booking_link_slug ?? b.slug, token: data.booking_token as string,
-    })
-  }
-
-  return NextResponse.json({ booking: cleaned, ...(email_sent !== undefined ? { email_sent } : {}), ...(extra_added !== undefined ? { extra_added } : {}) })
+  // V8 — the booking itself is taken in lib/booking/take-booking.ts, which the website chat and the phone use too.
+  const t = await takeBooking({ ...body, business_id: business_id as string, customer_name, booking_date }, 'public_form')
+  if (!t.ok) return NextResponse.json({ error: t.error, ...(t.deposit ? { deposit: t.deposit } : {}) }, { status: t.status })
+  const cleaned = publicBooking(t.booking)
+  if (t.pay_url) return NextResponse.json({ booking: { ...cleaned, status: 'pending' }, deposit: t.deposit, pay_url: t.pay_url })
+  return NextResponse.json({ booking: cleaned, ...(t.email_sent !== undefined ? { email_sent: t.email_sent } : {}), ...(t.extra_added !== undefined ? { extra_added: t.extra_added } : {}) })
 }
 
 export async function PATCH(req: Request) {

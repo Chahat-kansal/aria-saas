@@ -6,7 +6,7 @@ import { AdRotator } from '@/components/ads/AdRotator'
 import { BundlesShelf } from '@/components/bundles/BundlesShelf'
 
 interface Message { role: 'user' | 'assistant'; content: string; cards?: ProductCard[]; upsell?: ProductCard | null; recipe?: RecipeCard | null; blocks?: MenuBlock[] }
-interface ProductCard { id: string; name: string; price: number | null; stock: number; image_url: string | null; sold_out?: boolean; can_order?: boolean; counted?: boolean }
+interface ProductCard { id: string; name: string; price: number | null; stock: number; image_url: string | null; sold_out?: boolean; can_order?: boolean; counted?: boolean; nearly_gone?: boolean }
 interface RecipeCard { recipe_name: string; ingredients: string[]; one_liner: string; matched_products: Array<{ id: string; name: string; price: number | null }> }
 interface MenuBlock { type: 'menu_list'; title: string; items: Array<{ name: string; price: string; description?: string }> }
 
@@ -480,7 +480,7 @@ export default function KioskClient() {
                       <p style={{ fontSize: 14, fontWeight: 600, margin: 0, color: C.text }}>{c.name}</p>
                       {c.price != null && <p style={{ fontSize: 13, color: C.green, margin: '4px 0 0', fontWeight: 700 }}>A${c.price.toFixed(2)}</p>}
                       {c.sold_out && <p style={{ fontSize: 13, fontWeight: 700, color: C.text, margin: '4px 0 0' }}>Sold out</p>}
-                      {c.counted !== false && c.stock <= 3 && c.stock > 0 && <p style={{ fontSize: 11, color: '#F59E0B', margin: '4px 0 0' }}>Only {c.stock} left</p>}
+                      {c.counted !== false && c.nearly_gone && <p style={{ fontSize: 13, color: '#F59E0B', margin: '4px 0 0' }}>Nearly gone</p>}
                       {scanAndGo && (c.can_order ?? c.stock > 0) && (
                         <a href={`/in-store/${business_id}/cart?add=${encodeURIComponent(c.id)}`}
                           style={{ display: 'block', textAlign: 'center', marginTop: 8, padding: '12px 10px', borderRadius: 9, background: C.green, color: '#0E1812', fontSize: 13, fontWeight: 700, textDecoration: 'none' }}>

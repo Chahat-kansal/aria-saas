@@ -48,6 +48,7 @@
 "reap_stuck_seo_audits":[{"args":[],"need":0}],
 "redeem_gift_card":[{"args":["p_card_id","p_bid","p_charge"],"need":3}],
 "reverse_outlet_inventory":[{"args":["p_product_id","p_outlet_id","p_quantity","p_business_id","p_reason"],"need":4},{"args":["p_product_id","p_outlet_id","p_quantity","p_business_id","p_reason","p_sale_id","p_movement_type"],"need":4}],
+"sales_speed":[{"args":["p_business","p_days"],"need":1}],
 "set_numeric":[{"args":["p_table","p_id","p_column","p_value"],"need":4}],
 "set_updated_at":[{"args":[],"need":0}],
 "track_aria_spend":[{"args":["p_business_id","p_cost_cents","p_kind"],"need":2}],

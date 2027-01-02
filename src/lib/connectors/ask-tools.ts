@@ -5,6 +5,7 @@ import { CONNECTORS, knownIntegrationKeys, type ConnectorTool } from './catalog'
 import { effectiveMode, type PermissionMode } from './permissions'
 import { brokerCall } from './broker'
 import { customToolsOf } from './custom-tools'
+import { isPaused } from './tool-guard'
 import { SAFE_CONNECTION_COLUMNS, type ConnectionRow } from './vault'
 
 /**
@@ -68,7 +69,7 @@ export async function availableConnectorTools(businessId: string): Promise<Avail
   for (const row of rows.filter(r => r.integration_key.startsWith('mcp_custom_'))) {
     for (const t of customToolsOf(row)) {
       const mode = effectiveMode(t, 'external_unverified', row.config)
-      if (mode !== 'never') out.push({ ...t, mode, service: String(row.config?.label ?? 'Custom connector') })
+      if (mode !== 'never' && !isPaused(row.config, t.name)) out.push({ ...t, mode, service: String(row.config?.label ?? 'Custom connector') })
     }
   }
   return out
@@ -108,7 +109,7 @@ export function rankTools(tools: AvailableTool[], query: string, limit = 5): Ava
   return scored.slice(0, limit).map(x => x.t)
 }
 
-export async function handleConnectorAskTool(name: string, input: unknown, businessId: string, userId: string | null = null): Promise<unknown> {
+export async function handleConnectorAskTool(name: string, input: unknown, businessId: string, userId: string | null = null, personalRead = false): Promise<unknown> {
   const inp = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   // PARITY-14+15 P2 — and refused at execution too (a model that remembers the tool names gets nothing).
   if ((name === 'connector_search' || name === 'connector_call') && !(await capabilityAllowed(businessId, 'connectors'))) {
@@ -127,7 +128,7 @@ export async function handleConnectorAskTool(name: string, input: unknown, busin
   if (name === 'connector_call') {
     const tool = String(inp.tool ?? '')
     const args = (inp.input && typeof inp.input === 'object' && !Array.isArray(inp.input) ? inp.input : {}) as Record<string, unknown>
-    return brokerCall({ businessId, tool, input: args, via: 'ask', userId })
+    return brokerCall({ businessId, tool, input: args, via: 'ask', userId, personalRead })
   }
   return { error: 'unknown connector tool' }
 }

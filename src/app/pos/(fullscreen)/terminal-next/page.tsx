@@ -22,7 +22,7 @@ import { AriaMark, bornBy, LastScanned, LayoutTabs, OrderTypes, PAY_WAYS, QuickK
 import { isMobileDevice, hasCameraSupport } from '@/lib/mobile-detect';
 import { SFX } from '@/lib/pos-utils';
 import { feedKey, takeCode, emptyWedge, type WedgeState, isSameScan, type HeardScan } from '@/lib/pos/wedge-buffer';
-import { readQueue, writeQueue, applySyncResult, syncableSales } from '@/lib/pos-offline';
+import { readQueue, writeQueue, settledQueue, syncableSales } from '@/lib/pos-offline';
 import dynamic from 'next/dynamic';
 import type { FlyToCartHandle } from '@/components/pos/FlyToCart';
 import type { ReceiptTemplate, ReceiptSettings } from '@/components/pos/Receipt';
@@ -96,6 +96,7 @@ import { rememberKind, useFeatureChoices } from '@/lib/pos/feature-choices';
 import { businessType as toBusinessType, readFeatureChoices, tillServesFood } from '@/lib/industry/business-type';
 import TillOffline from '@/components/pos/TillOffline';
 import { RegisterBar, TillHardwareBar } from '@/components/pos/TillBars';
+import { TillStrip } from '@/components/today/StatusStrip';
 import { useTillHardware } from '@/components/pos/useTillHardware';
 import CloseDay, { useCloseDay } from '@/components/pos/close-day/CloseDay';
 import { useCustomerPrices } from '@/components/pos/useCustomerPrices';
@@ -945,7 +946,7 @@ export default function TerminalPage() {
         return r.json()
       }).then((d: { synced?: string[]; failed?: Array<{ ref: string; reason: string }> } | null) => {
         if (!d) return
-        writeQueue(applySyncResult(queue, d.synced ?? [], d.failed ?? []))
+        writeQueue(settledQueue(queue, d.synced ?? [], d.failed ?? []))
       }).catch(() => {})
     }
     window.addEventListener('online', handleOnline)
@@ -1788,7 +1789,7 @@ export default function TerminalPage() {
     setChatMessages(m => [...m, { role: 'user', content: msg, ts: Date.now() }]);
     setChatLoading(true);
     try {
-      const res = await terminalActions.askAria({ message: msg, business_id: businessId });
+      const res = await terminalActions.askAria({ message: msg, business_id: businessId, pos_user_id: posUserId });
       const data = await res.json();
       setChatMessages(m => [...m, { role: 'assistant', content: data.message || '', structured: data, ts: Date.now() }]);
     } catch {
@@ -2485,6 +2486,7 @@ export default function TerminalPage() {
       <TillTypeAsk />
       <TillOffline />
       <UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /><RegisterBar register={registerRef.current} /><TillHardwareBar hw={hw} />
+      <TillStrip businessId={businessId} />
       <POSAriaInsight page="terminal" businessId={businessId} />
       {showCafeSetup && (
         <CafeSetupModal

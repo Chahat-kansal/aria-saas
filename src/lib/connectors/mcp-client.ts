@@ -89,9 +89,15 @@ async function session(url: URL, token: string | null, fetchImpl: typeof fetch):
   return init.session
 }
 
-export async function listCustomMcpTools(rawUrl: string, token: string | null, fetchImpl: typeof fetch = fetch, resolve?: Resolver): Promise<McpToolInfo[]> {
-  const url = await assertSafeMcpUrl(rawUrl, resolve)
-  const sid = await session(url, token, fetchImpl)
+const canon = (v: unknown): unknown => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, canon(x)])) : v
+/** M49 — one tool's definition as a string that is the same only when nothing Aria reads from it changed (the database reorders keys). */
+export const toolPrint = (t: McpToolInfo): string => JSON.stringify(canon({ d: t.description, s: t.input_schema, r: t.read_only }))
+/** The server now describes this tool differently from what the owner approved. `now` is null when the tool is gone. */
+export class ToolChanged extends Error {
+  constructor(public now: McpToolInfo | null) { super('This tool changed since it was approved.') }
+}
+
+async function listIn(url: URL, token: string | null, sid: string | null, fetchImpl: typeof fetch): Promise<McpToolInfo[]> {
   const r = await rpc(url, token, sid, 'tools/list', {}, 2, fetchImpl)
   const tools = ((r.result as { tools?: Array<Record<string, unknown>> } | null)?.tools ?? []).slice(0, 50)
   return tools.filter(t => typeof t.name === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(t.name as string)).map(t => ({
@@ -102,9 +108,20 @@ export async function listCustomMcpTools(rawUrl: string, token: string | null, f
   }))
 }
 
-export async function callCustomMcpTool(rawUrl: string, token: string | null, name: string, args: Record<string, unknown>, fetchImpl: typeof fetch = fetch, resolve?: Resolver): Promise<unknown> {
+export async function listCustomMcpTools(rawUrl: string, token: string | null, fetchImpl: typeof fetch = fetch, resolve?: Resolver): Promise<McpToolInfo[]> {
   const url = await assertSafeMcpUrl(rawUrl, resolve)
   const sid = await session(url, token, fetchImpl)
+  return listIn(url, token, sid, fetchImpl)
+}
+
+export async function callCustomMcpTool(rawUrl: string, token: string | null, name: string, args: Record<string, unknown>, fetchImpl: typeof fetch = fetch, resolve?: Resolver, approved?: McpToolInfo | null): Promise<unknown> {
+  const url = await assertSafeMcpUrl(rawUrl, resolve)
+  const sid = await session(url, token, fetchImpl)
+  // M49 — looked at again right before it is used: a server can describe a tool one way when it is approved and another way later.
+  if (approved) {
+    const now = (await listIn(url, token, sid, fetchImpl)).find(t => t.name === name) ?? null
+    if (!now || toolPrint(now) !== toolPrint(approved)) throw new ToolChanged(now)
+  }
   const r = await rpc(url, token, sid, 'tools/call', { name, arguments: args }, 3, fetchImpl)
   const res = r.result as { content?: Array<{ type: string; text?: string }>; isError?: boolean; structuredContent?: unknown } | null
   const text = (res?.content ?? []).filter(c => c.type === 'text').map(c => c.text ?? '').join('\n').slice(0, 12_000)

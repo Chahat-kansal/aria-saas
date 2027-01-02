@@ -62,7 +62,7 @@ export interface WorkshopDeps {
   store?: Partial<{ readHead: typeof readHead; readVersion: typeof readVersion; nextVersionNo: typeof nextVersionNo; uploadVersionFiles: typeof uploadVersionFiles; insertVersion: typeof insertVersion; updateHead: typeof updateHead; downloadArtifactFile: typeof downloadArtifactFile; listWorkshopFiles: typeof listWorkshopFiles }>
 }
 
-const underLimit = async (bid: string) => (await rateLimit('workshop:' + bid, WORKSHOP_DAILY_LIMIT, 86_400)).allowed
+const underLimit = async (bid: string) => (await rateLimit('workshop:' + bid, WORKSHOP_DAILY_LIMIT, 86_400, { failClosed: true })).allowed
 
 async function record(businessId: string, r: RunnerResult, tag: string, deps: WorkshopDeps): Promise<number> {
   const cents = computeCostCentsWithCache(r.model, r.usage.input, r.usage.output, r.usage.cacheRead, r.usage.cacheWrite)

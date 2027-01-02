@@ -24,7 +24,7 @@ async function _POST(req: Request, { params }: Params) {
 
   // SECURITY-P1 (H-11) — PINs are 4-6 numeric digits with no throttle: unlimited guesses were
   // previously allowed. 5 attempts / 15 min per staff_id (matches staff-portal/verify's rate).
-  const rl = await limit('inv-login:' + body.staff_id, { requests: 5, window: '15 m' })
+  const rl = await limit('inv-login:' + body.staff_id, { requests: 5, window: '15 m', whenDown: 'refuse' })
   if (!rl.ok) {
     return NextResponse.json(
       { error: 'Too many attempts. Please wait before trying again.' },

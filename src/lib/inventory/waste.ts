@@ -89,7 +89,7 @@ export async function logWaste(supabase: SupabaseClient, p: WasteParams): Promis
     cost_cents: costCents, staff_id: p.staffId, ...(p.id ? { id: p.id } : {}),
   }).select('id').maybeSingle(), 'pos_waste_log insert')
   const wasteId = (wrow?.id as string) ?? null
-  if (p.id && !wasteId) throw new Error('The waste was not saved.') // it is sent again, so the stock must not move yet
+  if (!wasteId) throw new Error('The waste was not saved.') // stock must not go down for a loss nobody can see
 
   // 2) THE SINGLE stock mutation — waste is a real loss, so items_on_hand drops (atomic, never negative).
   const newOnHand = outletId ? await adjustOutletStock(supabase, { businessId: p.businessId, outletId, productId: p.productId, delta: -quantity }) : null
@@ -152,9 +152,10 @@ export async function wasteTodaySummary(supabase: SupabaseClient, businessId: st
   // pos_waste_log has no outlet_id column → business-scoped for the day (single-outlet correct; multi-outlet
   // shows the business total for today, which is the honest figure available).
   void outletId
-  const { data } = await supabase.from('pos_waste_log')
+  const { data, error } = await allRows(supabase.from('pos_waste_log')
     .select('id, product_name, quantity, unit, reason, recorded_by, recorded_at, cost_cents')
-    .eq('business_id', businessId).gte('recorded_at', todayStart).order('recorded_at', { ascending: false }).limit(100)
+    .eq('business_id', businessId).gte('recorded_at', todayStart).order('recorded_at', { ascending: false }).order('id'))
+  if (error) throw new Error('today\'s waste could not be read: ' + error.message) // not the same as no waste
   const items = (data ?? []).map(r => ({
     id: r.id as string, product_name: r.product_name as string, quantity: Number(r.quantity) || 0,
     unit: (r.unit as string | null) ?? 'unit', reason: (r.reason as string | null) ?? 'other',
@@ -162,18 +163,20 @@ export async function wasteTodaySummary(supabase: SupabaseClient, businessId: st
     cost_cents: r.cost_cents != null ? Number(r.cost_cents) : null,
   }))
   const total_cost_cents = items.reduce((s, i) => s + (i.cost_cents ?? 0), 0)
-  return { items, total_cost_cents, count: items.length }
+  // The list stops at 100; the total and the counts do not. `uncosted` is waste with no cost on file: it is not in the total, and it is not free.
+  return { items: items.slice(0, 100), total_cost_cents, count: items.length, uncosted: items.filter(i => i.cost_cents == null).length }
 }
 
 /** GroundTruth signals: today's + 7-day waste $, top wasted item, dominant reason — feed the business brain. */
-export async function wasteGroundTruth(supabase: SupabaseClient, businessId: string): Promise<{ waste_today_dollars: number; waste_spikes_open: number; waste_7d_dollars: number; top_waste_item: string | null; dominant_reason: string | null }> {
+export async function wasteGroundTruth(supabase: SupabaseClient, businessId: string): Promise<{ waste_today_dollars: number; waste_spikes_open: number; waste_7d_dollars: number; waste_7d_uncosted: number; top_waste_item: string | null; dominant_reason: string | null }> {
   const todayStart = await venueDayStart(businessId)
   const week7Start = await venueDayStart(businessId, 7)
-  const [{ data: todayRows }, { count: spikes }, { data: weekRows }] = await Promise.all([
+  const [{ data: todayRows, error: dayErr }, { count: spikes }, { data: weekRows, error: weekErr }] = await Promise.all([
     allRows(supabase.from('pos_waste_log').select('cost_cents').eq('business_id', businessId).gte('recorded_at', todayStart).order('id')),
     supabase.from('inventory_review_queue').select('id', { count: 'exact', head: true }).eq('business_id', businessId).eq('flag_type', 'waste_spike').eq('status', 'open'),
     allRows(supabase.from('pos_waste_log').select('product_name, cost_cents, reason').eq('business_id', businessId).gte('recorded_at', week7Start).order('id')),
   ])
+  if (dayErr || weekErr) throw new Error('waste could not be read: ' + (dayErr ?? weekErr)!.message) // $0 wasted would be a made-up figure
   const todayCents = (todayRows ?? []).reduce((s, r) => s + (Number(r.cost_cents) || 0), 0)
   const weekCents = (weekRows ?? []).reduce((s, r) => s + (Number(r.cost_cents) || 0), 0)
 
@@ -196,5 +199,5 @@ export async function wasteGroundTruth(supabase: SupabaseClient, businessId: str
   const sortedReasons = [...byReason.entries()].sort((a, b) => b[1] - a[1])
   const dominantReason = sortedReasons.length > 0 ? sortedReasons[0][0] : null
 
-  return { waste_today_dollars: Math.round(todayCents) / 100, waste_spikes_open: spikes ?? 0, waste_7d_dollars: Math.round(weekCents) / 100, top_waste_item: topWasteItem, dominant_reason: dominantReason }
+  return { waste_today_dollars: Math.round(todayCents) / 100, waste_spikes_open: spikes ?? 0, waste_7d_dollars: Math.round(weekCents) / 100, waste_7d_uncosted: (weekRows ?? []).filter(r => r.cost_cents == null).length, top_waste_item: topWasteItem, dominant_reason: dominantReason }
 }

@@ -8,6 +8,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { z } from 'zod'
 import { validateBody } from '@/lib/api/validate'
+import { requirePaidMedia } from '@/lib/studio/paid-media-gate'
 
 // M21 — what picture to find for a post, as the Social page and the social-suggest job send it.
 // The handler keeps its own 'prompt or search_query required'.
@@ -201,7 +202,9 @@ async function _POST(req: Request) {
     }
 
     // 2. Stability AI — AI-generated (if key set)
-    if (!imageUrl && prompt) {
+    // PAID-MEDIA-LIMITS — the one paid source here. Over the daily limit it is skipped and the free photos below still answer.
+    // A job with no signed-in person is counted on its business.
+    if (!imageUrl && prompt && process.env.STABILITY_AI_KEY && !(await requirePaidMedia('social-image', user?.id ?? business_id ?? 'job'))) {
       const url = await tryStabilityAI(prompt)
       if (url) { imageUrl = url; credit = null; provider = 'stability_ai' }
     }

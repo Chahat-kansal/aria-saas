@@ -28,6 +28,7 @@ const Body = z.object({
     quiet: z.object({ start: hour, end: hour }).partial().optional(),
     brief: z.object({ on: z.boolean(), hour }).partial().optional(),
     nudges: z.object({ on: z.boolean() }).partial().optional(),
+    a_day: z.number().int().min(0).max(20).optional(),
     approve_links: z.object({ on: z.boolean() }).partial().optional(),
     recap: z.object({ on: z.boolean(), weekday: z.number().int().min(0).max(6), hour }).partial().optional(),
   }).passthrough().optional(),
@@ -74,6 +75,7 @@ async function _POST(req: Request, _ctx: unknown, { businessId, userId }: { busi
       quiet: { start: p.quiet?.start ?? cur.quiet.start, end: p.quiet?.end ?? cur.quiet.end },
       brief: { on: p.brief?.on ?? cur.brief.on, hour: p.brief?.hour ?? cur.brief.hour },
       nudges: { on: p.nudges?.on ?? cur.nudges.on },
+      a_day: p.a_day ?? cur.a_day,
       approve_links: { on: p.approve_links?.on ?? cur.approve_links.on },
       recap: { on: p.recap?.on ?? cur.recap.on, weekday: p.recap?.weekday ?? cur.recap.weekday, hour: p.recap?.hour ?? cur.recap.hour },
       // The address inbound email must come FROM: the owner's own sign-in email, read from their session's
@@ -86,7 +88,7 @@ async function _POST(req: Request, _ctx: unknown, { businessId, userId }: { busi
 
   if (b.op === 'verify_start') {
     if (!b.channel || !b.phone) return NextResponse.json({ error: 'channel and phone are required' }, { status: 400 })
-    const rl = await limit('owner:verify:' + businessId, { requests: 3, window: '15 m' })
+    const rl = await limit('owner:verify:' + businessId, { requests: 3, window: '15 m', whenDown: 'refuse' })
     if (!rl.ok) return NextResponse.json({ error: 'Too many codes — wait a few minutes.' }, { status: 429 })
     const r = await startPhoneVerify(businessId, b.channel, b.phone)
     return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 400 })

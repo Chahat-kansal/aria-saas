@@ -1,4 +1,5 @@
 import PhoneTables from '@/components/ui/PhoneTables'
+import HowItWorks from '@/components/help/HowItWorks'
 import UndoBar from '@/components/ui/UndoBar'
 import '@/styles/pos-design-system.css';
 import '@/styles/aria-tokens.css';
@@ -60,6 +61,7 @@ export default async function PosLayout({ children }: { children: React.ReactNod
     <POSThemeProvider>
       <BusinessProvider>
         <POSShell businessId={biz.id} businessName={biz.name ?? 'AriaPOS'}>
+          <HowItWorks />
           {children}
         </POSShell>
         <ShopLook />

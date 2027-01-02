@@ -5,7 +5,8 @@ import { NextResponse } from 'next/server';
 import { verifyCronAuth } from '@/lib/auth/cron';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { crawlSite } from '@/lib/seo/crawler';
-import { analyzePage, computeHealthScore } from '@/lib/seo/audit';
+import { analyzePage, computeHealthScore, crossPageIssues, fixState } from '@/lib/seo/audit';
+import { allRows } from '@/lib/pos/read-all';
 
 // Cap businesses per run so we stay under maxDuration
 const BIZ_CAP = 5;
@@ -15,13 +16,15 @@ export async function GET(req: Request) {
   if (denied) return denied
 
   // Load businesses with a non-empty website, ordered by oldest-audited first
-  const { data: businesses } = await supabaseAdmin
-    .from('businesses')
-    .select('id, website, name')
-    .not('website', 'is', null)
-    .neq('website', '')
-    .eq('is_active', true)
-    .limit(BIZ_CAP);
+  // M209 — "oldest first" was only said: with no order, the same five shops were crawled every time and the sixth never was.
+  const [sites, audits] = await Promise.all([
+    allRows<{ id: string; website: string; name: string | null }>(supabaseAdmin.from('businesses').select('id, website, name').not('website', 'is', null).neq('website', '').eq('is_active', true).order('id')),
+    allRows<{ id: string; business_id: string; started_at: string | null }>(supabaseAdmin.from('seo_audits').select('id, business_id, started_at').order('id')),
+  ]);
+  if (sites.error || audits.error) return NextResponse.json({ ok: false, error: (sites.error ?? audits.error)!.message }, { status: 500 });
+  const last = new Map<string, string>();
+  for (const a of audits.data ?? []) if ((a.started_at ?? '') > (last.get(a.business_id) ?? '')) last.set(a.business_id, a.started_at!);
+  const businesses = (sites.data ?? []).sort((a, b) => (last.get(a.id) ?? '').localeCompare(last.get(b.id) ?? '')).slice(0, BIZ_CAP);
 
   if (!businesses || businesses.length === 0) {
     return NextResponse.json({ ok: true, businesses_processed: 0 });
@@ -79,7 +82,8 @@ export async function GET(req: Request) {
       }
 
       // Collect all issues from all pages
-      const allIssues = pages.flatMap(page => analyzePage(page));
+      const allIssues = [...pages.flatMap(page => analyzePage(page)), ...crossPageIssues(pages)];
+      const read = new Map(pages.map(p => [p.url, p]));
 
       // VERIFY LOOP: check applied issues
       const { data: appliedIssues } = await supabaseAdmin
@@ -90,24 +94,26 @@ export async function GET(req: Request) {
 
       let issuesFixed = 0;
       for (const applied of appliedIssues ?? []) {
-        const stillPresent = allIssues.some(
-          i => i.issue_type === applied.issue_type && i.page_url === applied.page_url
-        );
-        if (!stillPresent) {
-          await supabaseAdmin
+        // M209 — only a page that was read can show a fix. A site that was down, or a page past the crawl's limit, used to verify everything on it.
+        const page = read.get(applied.page_url as string) ?? null;
+        const twice = String(applied.issue_type).startsWith('duplicate_') && !!page && page.isHtml && page.httpStatus > 0 && page.httpStatus < 400;
+        const fixed = twice ? !allIssues.some(i => i.issue_type === applied.issue_type && i.page_url === applied.page_url) : fixState(String(applied.issue_type), page) === 'fixed';
+        if (fixed) {
+          const { error: fixErr } = await supabaseAdmin
             .from('seo_issues')
             .update({ state: 'verified', verified_at: new Date().toISOString() })
             .eq('id', applied.id);
+          if (fixErr) { console.error('[seo-crawl] not saved:', fixErr.message); continue; }
           issuesFixed++;
         }
       }
 
-      // Skip issues already applied or verified for same type+url
+      // Skip what the owner says they have fixed and we have not checked yet. M209 — one that was verified and has come back is a new problem, and is said again.
       const { data: existingIssues } = await supabaseAdmin
         .from('seo_issues')
         .select('issue_type, page_url')
         .eq('business_id', biz.id)
-        .in('state', ['applied', 'verified']);
+        .eq('state', 'applied');
 
       const skipSet = new Set(
         (existingIssues ?? []).map(i => i.issue_type + '|' + i.page_url)

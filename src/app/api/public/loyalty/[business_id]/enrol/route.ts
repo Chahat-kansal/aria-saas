@@ -14,7 +14,7 @@ export async function POST(req: Request, { params }: Params) {
   const { business_id } = 'then' in params ? await params : params
 
   // SEC-H1: per-IP throttle on the public self-enrolment endpoint (signup-spam guard).
-  const rl = await rateLimit(`enrol:${clientIp(req)}`, 10, 60)
+  const rl = await rateLimit(`enrol:${clientIp(req)}`, 10, 60, { failClosed: false })
   if (!rl.allowed) return tooManyRequests(rl.retryAfter)
 
   const db = createClient(
@@ -53,7 +53,7 @@ export async function POST(req: Request, { params }: Params) {
   if (!normPhone) return NextResponse.json({ error: 'Please enter a valid Australian mobile number.' }, { status: 400 })
 
   // SEC: per-phone throttle so the same number can't be repeatedly enrolled from different IPs.
-  const phoneRl = await rateLimit(`enrol:phone:${normPhone}`, 5, 3600)
+  const phoneRl = await rateLimit(`enrol:phone:${normPhone}`, 5, 3600, { failClosed: false })
   if (!phoneRl.allowed) return tooManyRequests(phoneRl.retryAfter)
 
   // TCA7-ENROL-ORACLE-FIX — a 409 here used to distinguish "this phone is already a member" from

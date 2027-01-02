@@ -1,4 +1,5 @@
 import type { ActionType } from '@/lib/aria/ask/action-planner'
+import { canUndoAction } from '@/lib/undo/can-undo'
 
 /**
  * M11 PHASE 3 — THE REGISTRY OF THINGS ARIA CAN ACTUALLY DO.
@@ -86,9 +87,9 @@ export interface Capability {
 }
 
 const W = (
-  id: ActionType, label: string, gate: StepGate, reversible: boolean, gate_reason?: GateReason,
+  id: ActionType, label: string, gate: StepGate, gate_reason?: GateReason,
   requires?: Array<string | string[]>,
-): Capability => ({ id, label, kind: 'write', gate, reversible, executor: 'src/lib/aria/ask/action-executor.ts#executeAction', ...(gate_reason ? { gate_reason } : {}), ...(requires ? { requires } : {}) })
+): Capability => ({ id, label, kind: 'write', gate, /* M89: one list */ reversible: canUndoAction(id), executor: 'src/lib/aria/ask/action-executor.ts#executeAction', ...(gate_reason ? { gate_reason } : {}), ...(requires ? { requires } : {}) })
 
 const R = (id: ReadCapabilityId, label: string, executor: string): Capability =>
   ({ id, label, kind: 'read', gate: 'auto', reversible: true, executor })
@@ -108,39 +109,39 @@ export const CAPABILITIES: Record<CapabilityId, Capability> = {
   // Both record a before_state, so `rollbackAction` can put them back.
   // Both carry `requires`, because both are the ones a plan runner may execute unattended.
   // adjust_stock with no product named takes the first ten products (measured, see `requires`).
-  adjust_stock: W('adjust_stock', 'Correct the stock count on one product', 'auto', true, undefined,
+  adjust_stock: W('adjust_stock', 'Correct the stock count on one product', 'auto', undefined,
     [['product_id', 'product_name'], 'adjust_type', 'quantity']),
   // set_low_stock_threshold with no category or brand targets every active product up to 500 (the
   // executor's mass backstop stops it above 20), and an absent threshold would write NaN.
-  set_low_stock_threshold: W('set_low_stock_threshold', 'Set the level at which a product counts as low', 'auto', true, undefined,
+  set_low_stock_threshold: W('set_low_stock_threshold', 'Set the level at which a product counts as low', 'auto', undefined,
     [['category', 'brand'], 'threshold']),
 
   // ── A WRITE THE OWNER MUST SAY YES TO SPECIFICALLY ────────────────────────────────────────────
   // `mark_products` is in the executor's own DESTRUCTIVE_ACTION_TYPES set and is gated there by a
   // privileged role. It touches what customers can buy, so approving "the plan" is not enough.
-  mark_products: W('mark_products', 'Turn products on or off in the menu', 'approve', true, 'destructive'),
+  mark_products: W('mark_products', 'Turn products on or off in the menu', 'approve', 'destructive'),
 
   // ── MONEY, SENDING, AUTHORISATION — PROPOSE ONLY ──────────────────────────────────────────────
   // Every one of these changes what somebody is charged, what is committed to a supplier, who works
   // when, or what may act on the owner's behalf. A plan may put them in front of the owner. It may
   // not carry them out.
-  bulk_price_update: W('bulk_price_update', 'Change prices across products', 'propose_only', true, 'money'),
-  apply_category_discount: W('apply_category_discount', 'Discount a whole category', 'propose_only', true, 'money'),
-  create_promotion: W('create_promotion', 'Create a promotion customers can use', 'propose_only', true, 'money'),
-  update_promotion: W('update_promotion', 'Change a promotion that is already running', 'propose_only', true, 'money'),
-  create_invoice: W('create_invoice', 'Raise an invoice', 'propose_only', false, 'money'),
-  approve_po_draft: W('approve_po_draft', 'Commit a purchase order to a supplier', 'propose_only', false, 'money'),
+  bulk_price_update: W('bulk_price_update', 'Change prices across products', 'propose_only', 'money'),
+  apply_category_discount: W('apply_category_discount', 'Discount a whole category', 'propose_only', 'money'),
+  create_promotion: W('create_promotion', 'Create a promotion customers can use', 'propose_only', 'money'),
+  update_promotion: W('update_promotion', 'Change a promotion that is already running', 'propose_only', 'money'),
+  create_invoice: W('create_invoice', 'Raise an invoice', 'propose_only', 'money'),
+  approve_po_draft: W('approve_po_draft', 'Commit a purchase order to a supplier', 'propose_only', 'money'),
   // Who works when is the roster, and publishing one tells people to turn up. TS-1 phase 4 reached
   // the same conclusion from the other direction: a roster change is proposed, never executed.
-  create_roster: W('create_roster', 'Draft a roster for a week', 'propose_only', true, 'authorisation'),
+  create_roster: W('create_roster', 'Draft a roster for a week', 'propose_only', 'authorisation'),
   // An agent acts on the owner's behalf afterwards. Creating one is granting authority.
-  create_agent: W('create_agent', 'Create an agent that acts on your behalf', 'propose_only', false, 'authorisation'),
+  create_agent: W('create_agent', 'Create an agent that acts on your behalf', 'propose_only', 'authorisation'),
   // GAPS-1 — an email or text to somebody. A plan may name it; only the Send tap on its own card sends it.
-  send_message: W('send_message', 'Send an email or a text to one person', 'propose_only', false, 'sending'),
+  send_message: W('send_message', 'Send an email or a text to one person', 'propose_only', 'sending'),
   // PARITY-3 P1 — a docket photo's stock receipt (it also changes what a supplier is recorded as
   // charging) and a shelf photo's count. Both are proposals the owner applies himself.
-  receive_delivery: W('receive_delivery', 'Receive a delivery and update supplier costs from a docket photo', 'propose_only', false, 'money'),
-  stock_count: W('stock_count', 'Record a shelf count from a photo', 'propose_only', false, 'money'),
+  receive_delivery: W('receive_delivery', 'Receive a delivery and update supplier costs from a docket photo', 'propose_only', 'money'),
+  stock_count: W('stock_count', 'Record a shelf count from a photo', 'propose_only', 'money'),
 }
 
 /** Every capability id, for prompts and for exhaustiveness tests. */

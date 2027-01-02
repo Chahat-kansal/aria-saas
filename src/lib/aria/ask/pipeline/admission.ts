@@ -68,7 +68,7 @@ export function admitBadRequest(message: string, attachmentCount: number): TurnR
  *
  * ⚠️ These run AFTER the save-plan lane. See the header.
  */
-export async function admitSpend(bid: string): Promise<TurnResult | null> {
+export async function admitSpend(bid: string, message = ''): Promise<TurnResult | null> {
   /**
    * ASK-LATENCY-1 item 1 — THE THREE READS START TOGETHER; THE VERDICTS ARE STILL READ IN ORDER.
    *
@@ -98,8 +98,11 @@ export async function admitSpend(bid: string): Promise<TurnResult | null> {
   // route.ts:402-412 — Cost guard — check daily spend before allowing chat
   const spendCheck = await spendP
   if (!spendCheck.allowed) {
+    // M248 — the records still answer. No model is called.
+    const { answerFromRecords, withLimitNote } = await import('@/lib/aria/limit-answer')
+    const answer = message ? await answerFromRecords(bid, message) : null
     return makeTurnResult('cost_guard_blocked', {
-      response: spendCheck.owner_limit ? String(spendCheck.reason).replace('Settings › AI usage', '[Settings › AI usage](/dashboard/settings/ai-usage)') : `⚠️ ${spendCheck.reason}\n\nUpgrade your plan or wait for daily reset.`,
+      response: answer ? withLimitNote(answer, String(spendCheck.reason).replace('Settings › AI usage', '[Settings › AI usage](/dashboard/settings/ai-usage)')) : spendCheck.owner_limit ? String(spendCheck.reason).replace('Settings › AI usage', '[Settings › AI usage](/dashboard/settings/ai-usage)') : `⚠️ ${spendCheck.reason}\n\nUpgrade your plan or wait for daily reset.`,
       blocked_by_cost_guard: true,
       current_spend: spendCheck.current_spend_cents,
       daily_limit: spendCheck.daily_limit_cents,
@@ -122,6 +125,13 @@ export async function admitSpend(bid: string): Promise<TurnResult | null> {
   // route.ts:430-440 — Daily cost ceiling
   const costCheck = await ceilingP
   if (!costCheck.ok) {
+    // M248 — an answer from the records is an answer, so it goes back as one; with none, the refusal is what it was.
+    const { answerFromRecords, withLimitNote } = await import('@/lib/aria/limit-answer')
+    const answer = message ? await answerFromRecords(bid, message) : null
+    if (answer) return makeTurnResult('cost_guard_blocked', {
+      response: withLimitNote(answer, 'It starts again tomorrow.'), blocked_by_cost_guard: true,
+      current_spend: Math.round(costCheck.spent * 100), daily_limit: Math.round(costCheck.ceiling * 100),
+    })
     return makeTurnResult('cost_ceiling', {
       error: 'budget_exceeded',
       message: `Aria has used $${costCheck.spent.toFixed(2)} of the daily AI budget. Contact support if you need more.`,

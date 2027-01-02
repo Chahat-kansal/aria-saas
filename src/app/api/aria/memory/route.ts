@@ -1,6 +1,7 @@
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+import { managerBid } from '@/lib/access/manager-bid'
 import { NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -8,6 +9,8 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric, validateQuery } from '@/lib/api/validate'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { freshness, related, toCheck, type FadingMemory } from '@/lib/aria/memory/fade'
+import { originsOf } from '@/lib/aria/rule-origin'
 import { embeddingColumns } from '@/lib/aria/memory/semantic'
 import { classifySensitivity } from '@/lib/aria/memory/write-gate'
 
@@ -22,19 +25,13 @@ const AddMemoryBody = z.object({
   importance: zNumeric.nullish(),
 }).passthrough()
 
-async function getBid(supabase: ReturnType<typeof createServerSupabaseClient>, userId: string) {
-  const { data: active } = await supabaseAdmin.from('user_active_business').select('business_id').eq('user_id', userId).maybeSingle()
-  if (active?.business_id) return active.business_id as string
-  const { data } = await supabase.from('businesses').select('id').eq('user_id', userId).eq('is_active', true).limit(1).maybeSingle()
-  return data?.id ?? null
-}
 
 async function _GET(_req: Request) {
   const supabase = createServerSupabaseClient()
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const bid = await getBid(supabase, user.id)
+  const bid = await managerBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
   // PARITY-FEAT-1 P4 — additive fields: sensitivity, owner_edited_at, goal_id, source_conversation_id,
@@ -71,7 +68,12 @@ async function _GET(_req: Request) {
   if (mErr) console.error('[memory/get] read failed:', mErr.message)
   if (pErr) console.error('[memory/get] paused read failed:', pErr.message)
 
-  return NextResponse.json({ memories: memories ?? [], paused: pErr ? null : (paused ?? []), ...(mErr ? { read_error: true } : {}) })
+  // M35 — the few worth asking about, and which memories are about the same thing. Worked out here; nothing is stored or removed.
+  const list = (memories ?? []) as Array<FadingMemory & { id: string }>, now = Date.now()
+  // S1-2 — where each house rule came from. Extra: the list is complete without it.
+  const rules = ((memories ?? []) as Array<{ id: string; kind?: string }>).filter(m => m.kind === 'house_rule').map(m => m.id)
+  const origins = rules.length ? await originsOf(bid, rules, user.id).catch((e: Error) => { console.error('[memory/get]', e.message); return {} }) : {}
+  return NextResponse.json({ origins, check: toCheck(list, now).map(m => m.id), related: related(list.slice(0, 400)), quiet: list.filter(m => freshness(m, now) <= 0.5).map(m => m.id), memories: memories ?? [], paused: pErr ? null : (paused ?? []), ...(mErr ? { read_error: true } : {}) })
 }
 
 async function _DELETE(req: Request) {
@@ -112,7 +114,7 @@ async function _POST(req: Request) {
   const { data: { user }, error: authErr } = await supabase.auth.getUser()
   if (authErr || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const bid = await getBid(supabase, user.id)
+  const bid = await managerBid(user.id)
   if (!bid) return NextResponse.json({ error: 'No active business' }, { status: 400 })
 
   const parsed = await validateBody(req, AddMemoryBody)
@@ -167,6 +169,8 @@ const EditBody = z.object({
   kind: z.string().optional(),
   topic: z.string().nullable().optional(),
   paused: z.boolean().optional(),
+  /** M35 — the owner says it still holds: its age starts again. */
+  still_true: z.literal(true).optional(),
   sensitivity: z.enum(['normal', 'sensitive']).optional(),
 }).passthrough()
 const EDIT_KINDS = ['preference', 'fact', 'tried', 'decision', 'concern', 'goal', 'pattern', 'house_rule']
@@ -207,6 +211,7 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: Business
   }
   if (b.topic !== undefined) { patch.topic = b.topic ? b.topic.slice(0, 60) : null; patch.owner_edited_at = new Date().toISOString() }
   if (b.sensitivity) { patch.sensitivity = b.sensitivity; patch.owner_edited_at = new Date().toISOString() }
+  if (b.still_true) patch.owner_edited_at = new Date().toISOString()
   if (typeof b.paused === 'boolean') {
     if (!b.paused && row.superseded_by) return NextResponse.json({ error: 'That memory was replaced by a newer one; it can’t be resumed.' }, { status: 409 })
     patch.is_active = !b.paused

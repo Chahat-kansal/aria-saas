@@ -1,4 +1,5 @@
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
+import { latestDailyScoredAt } from '@/lib/inventory/daily-scores'
 import { must, noted } from '@/lib/db/saved'
 import { isStockTracked, type StockFlags } from '@/lib/products/availability'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -369,11 +370,12 @@ export async function generateCycleCountList(sb: SupabaseClient, businessId: str
   if (!outletId) return []
 
   // latest abc_tier per product
-  const { data: scores } = await allRows(sb.from('product_performance_scores')
-    .select('product_id, abc_tier, scored_at').eq('business_id', businessId).not('abc_tier', 'is', null)
-    .order('scored_at', { ascending: false }).order('id'))
+  // STOCK-PROOF — the newest nightly set only. It holds every product that ever sold, and this used to read all sets ever saved to find it.
+  const scoredAt = await latestDailyScoredAt(sb, businessId)
+  const { data: scores } = scoredAt ? await allRows(sb.from('product_performance_scores')
+    .select('product_id, abc_tier, scored_at').eq('business_id', businessId).eq('scored_at', scoredAt).order('id')) : { data: [] }
   const abc = new Map<string, 'A' | 'B' | 'C'>()
-  for (const s of scores ?? []) { const pid = s.product_id as string; if (!abc.has(pid)) abc.set(pid, (s.abc_tier as 'A' | 'B' | 'C')) }
+  for (const s of scores ?? []) { const pid = s.product_id as string; if (!abc.has(pid)) abc.set(pid, s.abc_tier === 'dead' ? 'C' : (s.abc_tier as 'A' | 'B' | 'C')) /* what does not sell is counted monthly, like a C */ }
 
   // in-stock products at this outlet (expected qty)
   // INV-BASELINE-1 PHASE 4 — reads the CACHE, in the query it was already making.

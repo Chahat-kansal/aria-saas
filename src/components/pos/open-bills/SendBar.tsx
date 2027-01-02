@@ -1,5 +1,6 @@
 'use client'
 /** POS-2 — the order's own strip: where it goes, send it now or hold it, and what is still on its way. */
+import { NEWER_SAID } from '@/lib/offline-version'
 import type { OpenBills, Target } from './useOpenBills'
 import { alreadyPaid, billOf, coursesOf, type HoldRule, type OrderLine } from '@/lib/pos/bill-cart'
 import TipPicker, { type Tips } from '@/components/pos/TipPicker'
@@ -35,7 +36,7 @@ export default function SendBar({ bills: b, cart, table, total, training, onSend
   return (
     <div data-added="pos-2" style={{ flexShrink: 0 }}>
       {b.notice && <div role="status" style={{ ...strip, background: b.notice.bad ? '#5A3B0C' : '#2D5240', color: '#fff', display: 'flex', alignItems: 'center' }}><span style={{ flex: 1, color: '#fff' }}>{b.notice.text}</span><button type="button" style={{ ...btn, color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }} onClick={() => b.setNotice(null)}>OK</button></div>}
-      {late.length > 0 && <div role="alert" style={{ ...strip, background: '#5A3B0C', color: '#fff', display: 'flex', alignItems: 'center' }}><span style={{ flex: 1, color: '#fff' }}>{late.length === 1 ? `${late[0].label}: the order has not reached the kitchen.` : `${late.length} orders have not reached the kitchen.`} Kept here and sent when the till is online. Tell the kitchen now.</span><button type="button" style={{ ...btn, color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }} onClick={b.retry}>Try now</button></div>}
+      {late.length > 0 && <div role="alert" style={{ ...strip, background: '#5A3B0C', color: '#fff', display: 'flex', alignItems: 'center' }}><span style={{ flex: 1, color: '#fff' }}>{late.length === 1 ? `${late[0].label}: the order has not reached the kitchen.` : `${late.length} orders have not reached the kitchen.`} {late.find(w => w.reason === NEWER_SAID)?.reason ?? 'Kept here and sent when the till is online.'} Tell the kitchen now.</span><button type="button" style={{ ...btn, color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }} onClick={b.retry}>Try now</button></div>}
       {stuck.map(w => <div key={w.ref} role="alert" style={{ ...strip, background: '#5B1F1A', color: '#fff' }}><span style={{ color: '#fff' }}>{w.label}: not sent. {w.reason}</span><div style={{ display: 'flex', gap: 8 }}>
         <button type="button" disabled={cart.length > 0} style={{ ...btn, flex: 1, color: '#fff', borderColor: 'rgba(255,255,255,0.5)', opacity: cart.length ? 0.5 : 1 }} onClick={() => { const o = b.takeBack(w.ref); if (o) onTakeBack(o.cart as OrderLine[]) }}>Put back on the till</button>
         <button type="button" style={{ ...btn, flex: 1, color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }} onClick={b.retry}>Try again</button></div></div>)}

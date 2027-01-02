@@ -28931,6 +28931,22 @@ export type Database = {
         }
         Returns: undefined
       }
+      sales_speed: {
+        Args: { p_business: string; p_days?: number }
+        Returns: {
+          added: string
+          base_half: number
+          first_sale: string
+          last_sale: string
+          product_id: string
+          product_name: string
+          revenue: number
+          this_half: number
+          units: number
+          win_end: string
+          win_start: string
+        }[]
+      }
       set_numeric: {
         Args: {
           p_column: string

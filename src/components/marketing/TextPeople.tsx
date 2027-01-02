@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { saveFetch } from '@/lib/api/save-fetch'
 
-interface Look { count: number; left_out?: Partial<Record<'no_consent' | 'opted_out' | 'no_mobile' | 'same_number' | 'asked_lately', number>>; texts?: number; cost_cents?: number; rate_cents?: number; connected?: boolean; sample?: string | null; carry_on?: boolean; error?: string }
-interface Step { ok?: boolean; error?: string; sent?: number; failed?: number; left?: number; more?: boolean; stopped?: boolean; after?: string | null; campaign_id?: string; needs_count?: boolean }
+interface Look { count: number; left_out?: Partial<Record<'no_consent' | 'opted_out' | 'no_mobile' | 'same_number' | 'asked_lately' | 'no_balance', number>>; texts?: number; cost_cents?: number; rate_cents?: number; connected?: boolean; sample?: string | null; carry_on?: boolean; error?: string }
+interface Step { ok?: boolean; error?: string; sent?: number; failed?: number; left?: number; more?: boolean; stopped?: boolean; stopped_by_you?: boolean; after?: string | null; campaign_id?: string; needs_count?: boolean }
 export interface TextJob { url: string; body?: Record<string, unknown>; title: string; carryOn?: boolean; /** 'Sat, 3 Jan, 9:00 am': say yes now, sent then. */ later?: string }
 
 const people = (n: number) => `${n.toLocaleString('en-AU')} ${n === 1 ? 'person' : 'people'}`
-const WHY: Array<[keyof NonNullable<Look['left_out']>, string]> = [['no_consent', 'have not agreed to texts'], ['opted_out', 'opted out'], ['no_mobile', 'have no mobile number'], ['same_number', 'share a number with someone on the list'], ['asked_lately', 'were asked or answered in the last 90 days']]
+const WHY: Array<[keyof NonNullable<Look['left_out']>, string]> = [['no_consent', 'have not agreed to texts'], ['opted_out', 'opted out'], ['no_mobile', 'have no mobile number'], ['no_balance', 'have nothing left to spend'], ['same_number', 'share a number with someone on the list'], ['asked_lately', 'were asked or answered in the last 90 days']]
 const btn: React.CSSProperties = { minHeight: 46, padding: '0 20px', borderRadius: 10, fontSize: 15, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }
 
 export function TextPeople({ job, onClose }: { job: TextJob; onClose: (sent: number) => void }) {
@@ -40,7 +40,7 @@ export function TextPeople({ job, onClose }: { job: TextJob; onClose: (sent: num
       }
       if (job.later && r.ok) { setSending(false); setPlanned(true); return }
       sent += r.sent ?? 0; failed += r.failed ?? 0; left = r.left ?? 0; setSo(sent + failed)
-      if (r.stopped) { setNote('It stopped because your SMS account refused to send. Check its credit and login, then carry on. Nobody is texted twice.'); break }
+      if (r.stopped) { setNote(r.stopped_by_you ? 'You pressed Stop everything, so it stopped here. Nobody else was texted. Carry on when you are ready. Nobody is texted twice.' : 'It stopped because your SMS account refused to send. Check its credit and login, then carry on. Nobody is texted twice.'); break }
       if (!r.more || stop.current) break
       if (!(r.sent || r.failed)) { setNote('It stopped making progress. Try again in a few minutes.'); break }
       next = { carry_on: true, confirm_count: left, after: r.after, campaign_id: r.campaign_id }

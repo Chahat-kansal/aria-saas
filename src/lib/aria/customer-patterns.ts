@@ -1,3 +1,5 @@
+import { wallClockReader } from '@/lib/date-au'
+import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { getOrRefreshSignalPattern } from '@/lib/aria/owner-patterns'
 
@@ -49,13 +51,12 @@ async function fetchAllPaged<T>(build: (from: number, to: number) => PromiseLike
   return out
 }
 
-function aestHour(iso: string): number { return new Date(new Date(iso).getTime() + 10 * 3600000).getUTCHours() }
-function aestDow(iso: string): number { return new Date(new Date(iso).getTime() + 10 * 3600000).getUTCDay() }
 function hourLabel(h: number): string { return (h % 12 || 12) + (h < 12 ? 'am' : 'pm') }
 function daypart(h: number): string { return h < 6 ? 'overnight' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening' }
 const r2 = (n: number) => Math.round(n * 100) / 100
 
 export async function computeCustomerPatterns(businessId: string): Promise<CustomerPattern> {
+  const clock = wallClockReader(await resolveBusinessTimezone(businessId)) // M138 (TZ-2-LIB-FIX) — the shop's own clock, not UTC + 10
   const now = new Date().toISOString()
   const since = new Date(Date.now() - WINDOW_DAYS * 86400000).toISOString()
 
@@ -92,10 +93,10 @@ export async function computeCustomerPatterns(businessId: string): Promise<Custo
   let revenue = 0
   for (const s of sales) {
     if (!s.created_at) continue
-    const h = aestHour(s.created_at)
+    const h = clock(s.created_at).getUTCHours()
     hourCounts[h]++
     dpCounts[daypart(h)] = (dpCounts[daypart(h)] ?? 0) + 1
-    dowCounts[aestDow(s.created_at)]++
+    dowCounts[clock(s.created_at).getUTCDay()]++
     revenue += Number(s.total_amount ?? 0)
   }
   const peak_visit_hours = hourCounts.map((count, h) => ({ hour: hourLabel(h), count })).filter(x => x.count > 0).sort((a, b) => b.count - a.count).slice(0, 3).map(x => x.hour)

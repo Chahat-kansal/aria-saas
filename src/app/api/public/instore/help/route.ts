@@ -38,7 +38,7 @@ async function _POST(req: Request) {
   // Rate-limit: no per-device identity exists at the kiosk (no auth, no cookie beyond the shared
   // kiosk session) — per-business+IP is the closest available proxy for "per device".
   const ip = (req.headers.get('x-forwarded-for') ?? req.headers.get('x-real-ip') ?? 'unknown').split(',')[0].trim()
-  const rl = await limit('instore-help:' + business_id + ':' + ip, { requests: 1, window: '5 m' })
+  const rl = await limit('instore-help:' + business_id + ':' + ip, { requests: 1, window: '5 m', whenDown: 'refuse' })
   if (!rl.ok) {
     return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: { 'Retry-After': String(rl.retryAfter) } })
   }

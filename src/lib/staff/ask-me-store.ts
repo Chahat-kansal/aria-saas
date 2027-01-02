@@ -18,7 +18,7 @@ export const MODEL_ASKS_A_DAY = 15
 /** Only when the rules cannot place it. It sorts; it never answers. Any failure is simply "not understood". */
 async function sortIt(me: PortalIdentity, q: string): Promise<Asked | null> {
   try {
-    if (!(await limit(`staff-ask:${me.staff_member_id}`, { requests: MODEL_ASKS_A_DAY, window: '1 d' })).ok) return null
+    if (!(await limit(`staff-ask:${me.staff_member_id}`, { requests: MODEL_ASKS_A_DAY, window: '1 d', whenDown: 'refuse' })).ok) return null
     const r = await callModel({ businessId: me.business_id, agentKey: 'intent_classifier', role: 'chat', model: 'haiku', systemPrompt: PICK_PROMPT, userPrompt: q, maxTokens: 60, temperature: 0, requestSummary: 'staff_ask_me' })
     return r.ok ? picked(r.raw) : null
   } catch (e) { console.error('[ask-me] not sorted:', (e as Error).message); return null }

@@ -40,7 +40,7 @@ export async function POST(req: Request) {
 
   if (!from) return twiml('Thanks for your response!')
 
-  const rl = await limit(`nps-response:${from}`, { requests: 5, window: '1 h' })
+  const rl = await limit(`nps-response:${from}`, { requests: 5, window: '1 h', whenDown: 'refuse' })
   if (!rl.ok) return new Response('Too Many Requests', { status: 429 })
 
   const score = parseInt(body)

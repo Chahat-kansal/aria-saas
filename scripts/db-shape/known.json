@@ -91,6 +91,12 @@
    "fault": "pos_users filter CHECK role=admin",
    "since": "2026-12-24",
    "why": "A sign-in rule: admin cannot exist in this table, so listing it lets nobody in. Left as it was."
+  },
+  {
+   "file": "src/lib/pos/create-sale.ts",
+   "fault": "write_sale_together rpc FUNCTION missing",
+   "since": "2027-01-02",
+   "why": "M57: docs/aria/ddl-pack/34_sale_atomic.sql is a draft. Called only when ARIA_SALE_ATOMIC=on, which is set after it is applied. Take this line out then."
   }
  ]
 }

@@ -52,7 +52,7 @@ export async function howTo(me: PortalIdentity, q: string, modelAsks: number): P
   const pages = (found.length ? found.map(f => f.s) : sources).slice(0, found.length ? 6 : 12)
   let r: { page: Source; lines: string[] } | null = null, asked = false
   try {
-    if ((await limit(`staff-ask:${me.staff_member_id}`, { requests: modelAsks, window: '1 d' })).ok) {
+    if ((await limit(`staff-ask:${me.staff_member_id}`, { requests: modelAsks, window: '1 d', whenDown: 'refuse' })).ok) {
       const a = await callModel({ businessId: me.business_id, agentKey: 'intent_classifier', role: 'chat', model: 'haiku', systemPrompt: POINT_PROMPT, userPrompt: pointAt(q, pages), maxTokens: 120, temperature: 0, requestSummary: 'staff_how_to' })
       asked = a.ok; r = a.ok ? pointed(a.raw, pages) : null
     }
@@ -65,7 +65,7 @@ export async function howTo(me: PortalIdentity, q: string, modelAsks: number): P
 
 /** To every manager in the app, and onto the owner's Handbook page. In the app only: no text, no email. */
 export async function askManager(me: PortalIdentity, q: string, now = new Date()): Promise<string | null> {
-  if (!(await limit(`staff-ask-manager:${me.staff_member_id}`, { requests: 10, window: '1 d' })).ok) return 'That is ten questions today. Ask your manager in person.'
+  if (!(await limit(`staff-ask-manager:${me.staff_member_id}`, { requests: 10, window: '1 d', whenDown: 'refuse' })).ok) return 'That is ten questions today. Ask your manager in person.'
   const name = me.preferred_name || me.first_name, item: Asked = { id: randomUUID(), q, staff_id: me.staff_member_id, name, at: now.toISOString(), done_at: null }
   const { result: fresh } = await mutateDoc<{ items: Asked[] }, boolean>(me.business_id, 'staff_questions', normaliseAsked, d => (d.items.some(x => !x.done_at && x.staff_id === item.staff_id && x.q.toLowerCase() === q.toLowerCase()) ? { doc: d, result: false } : { doc: { items: [item, ...d.items].slice(0, MOST_ASKED) }, result: true }))
   if (!fresh) return null   // asked already, and still waiting
