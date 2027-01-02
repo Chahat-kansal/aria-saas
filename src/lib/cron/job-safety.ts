@@ -76,6 +76,7 @@ export const JOB_SAFETY: Record<string, JobSafety> = {
   'memory-extract': once('pays a model to read conversations and adds what it learned'),
   'causal-analysis': once('pays a model and adds a memory row'),
   'pattern-memory': once('adds a memory row and retires the old one in a second step'),
+  'memory-consolidate': once('raises a memory that led to something, and would raise it twice'),
   'outcome-check': once('pays a model and raises new decisions'),
   'aria-brain': once('pays a model and can push a message to the owner'),
   'parcel-insights': once('pays a model for each parcel'),

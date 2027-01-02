@@ -119,7 +119,7 @@ function known(l) {
   // M62: the till gives an opening its id and a close its moment, so the server knows them again. The rest of both must be as it was.
   if (/^fetch (POST|PATCH) \/api\/pos\/sessions /.test(l) && /"(opened|closed)_at":/.test(l)) { setAside++; l = l.replace(/,"id":"[^"]+","opened_at":"[^"]+"|,"closed_at":"[^"]+"/, ''); }
   if (/^(un)?store aria_pos_register_op:/.test(l) || /^fetch GET \/api\/pos\/sessions\?back=1 /.test(l)) { setAside++; return null; }
-  if (/^(un)?store aria_pos_(unsaved_sale|open_bills|bill_order):/.test(l) || /^fetch GET \/api\/pos\/((open-bills|tables) |keep-back\?till=1)/.test(l) || /^fetch POST \/api\/pos\/promotions\/applicable /.test(l) || /^fetch GET \/api\/pos\/basket-analysis /.test(l)) { /* the promotions question is asked in every shop now (POS-1) */ setAside++; return null; }
+  if (/^(un)?store aria_pos_(unsaved_sale|open_bills|bill_order):/.test(l) || /^fetch GET \/api\/pos\/((open-bills|tables) |keep-back\?till=1)/.test(l) || /^fetch POST \/api\/pos\/promotions\/applicable /.test(l) || /^fetch GET \/api\/pos\/basket-analysis /.test(l) || /^fetch GET \/api\/today\/strip\?/.test(l)) { /* M28: the one line at the top reads once, eight seconds in. */ /* the promotions question is asked in every shop now (POS-1) */ setAside++; return null; }
   let t = l.replace(/ data-(product-id|pos|tab)="[^"]*"/g, '');
   for (const [a, b] of REWORDED) t = t.replaceAll(a, b);
   t = framesOnly(t);

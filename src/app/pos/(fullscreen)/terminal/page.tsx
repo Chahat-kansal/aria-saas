@@ -86,6 +86,7 @@ import { rememberKind, useFeatureChoices } from '@/lib/pos/feature-choices';
 import { businessType as toBusinessType, readFeatureChoices, tillServesFood } from '@/lib/industry/business-type';
 import TillOffline from '@/components/pos/TillOffline';
 import { RegisterBar, TillHardwareBar } from '@/components/pos/TillBars';
+import { TillStrip } from '@/components/today/StatusStrip';
 import { useTillHardware } from '@/components/pos/useTillHardware';
 import CloseDay, { useCloseDay } from '@/components/pos/close-day/CloseDay';
 import { useCustomerPrices } from '@/components/pos/useCustomerPrices';
@@ -2397,6 +2398,7 @@ export default function TerminalPage() {
       <TillTypeAsk />
       <TillOffline />
       <UnsavedSalesBar sales={unsavedRef.current} businessId={businessId} /><RegisterBar register={registerRef.current} /><TillHardwareBar hw={hw} />
+      <TillStrip businessId={businessId} />
       <POSAriaInsight page="terminal" businessId={businessId} />
       {showCafeSetup && (
         <CafeSetupModal

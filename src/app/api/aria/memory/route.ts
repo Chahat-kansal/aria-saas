@@ -9,6 +9,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { z } from 'zod'
 import { validateBody, zNumeric, validateQuery } from '@/lib/api/validate'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
+import { freshness, related, toCheck, type FadingMemory } from '@/lib/aria/memory/fade'
 import { embeddingColumns } from '@/lib/aria/memory/semantic'
 import { classifySensitivity } from '@/lib/aria/memory/write-gate'
 
@@ -66,7 +67,9 @@ async function _GET(_req: Request) {
   if (mErr) console.error('[memory/get] read failed:', mErr.message)
   if (pErr) console.error('[memory/get] paused read failed:', pErr.message)
 
-  return NextResponse.json({ memories: memories ?? [], paused: pErr ? null : (paused ?? []), ...(mErr ? { read_error: true } : {}) })
+  // M35 — the few worth asking about, and which memories are about the same thing. Worked out here; nothing is stored or removed.
+  const list = (memories ?? []) as Array<FadingMemory & { id: string }>, now = Date.now()
+  return NextResponse.json({ check: toCheck(list, now).map(m => m.id), related: related(list.slice(0, 400)), quiet: list.filter(m => freshness(m, now) <= 0.5).map(m => m.id), memories: memories ?? [], paused: pErr ? null : (paused ?? []), ...(mErr ? { read_error: true } : {}) })
 }
 
 async function _DELETE(req: Request) {
@@ -162,6 +165,8 @@ const EditBody = z.object({
   kind: z.string().optional(),
   topic: z.string().nullable().optional(),
   paused: z.boolean().optional(),
+  /** M35 — the owner says it still holds: its age starts again. */
+  still_true: z.literal(true).optional(),
   sensitivity: z.enum(['normal', 'sensitive']).optional(),
 }).passthrough()
 const EDIT_KINDS = ['preference', 'fact', 'tried', 'decision', 'concern', 'goal', 'pattern', 'house_rule']
@@ -202,6 +207,7 @@ async function _PATCH(req: Request, _ctx: unknown, { businessId: bid }: Business
   }
   if (b.topic !== undefined) { patch.topic = b.topic ? b.topic.slice(0, 60) : null; patch.owner_edited_at = new Date().toISOString() }
   if (b.sensitivity) { patch.sensitivity = b.sensitivity; patch.owner_edited_at = new Date().toISOString() }
+  if (b.still_true) patch.owner_edited_at = new Date().toISOString()
   if (typeof b.paused === 'boolean') {
     if (!b.paused && row.superseded_by) return NextResponse.json({ error: 'That memory was replaced by a newer one; it can’t be resumed.' }, { status: 409 })
     patch.is_active = !b.paused

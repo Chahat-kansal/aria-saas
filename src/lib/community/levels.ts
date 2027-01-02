@@ -33,12 +33,15 @@ const HARDCODED_THRESHOLDS: LevelThreshold[] = [
 
 /** Fetch this business's level thresholds, sorted by level. Returns the hardcoded fallback (a copy —
  * callers may read but must not mutate) when the business has zero community_level_config rows. */
-export async function getLevelThresholds(supabase: SupabaseClient, businessId: string): Promise<LevelThreshold[]> {
-  const { data } = await supabase
+export async function getLevelThresholds(supabase: SupabaseClient, businessId: string, o: { orUsual?: boolean } = {}): Promise<LevelThreshold[]> {
+  const { data, error } = await supabase
     .from('community_level_config')
     .select('level, name, min_points, perk_reward_rule_id')
     .eq('business_id', businessId)
     .order('level', { ascending: true })
+  // M196 — a failed read is not "no levels of its own": awards would be given on the wrong steps and can never be taken back. Pages that only
+  // show a level catch this; the award job stops.
+  if (error) { if (o.orUsual) { console.error('[levels] not read, usual steps shown:', error.message); return HARDCODED_THRESHOLDS } throw new Error('levels not read: ' + error.message) }
   if (!data?.length) return HARDCODED_THRESHOLDS
   return data.map(r => ({ level: r.level as number, name: r.name as string, min: r.min_points as number, perkRewardRuleId: (r.perk_reward_rule_id as string | null) ?? null }))
 }

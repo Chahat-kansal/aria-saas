@@ -1,5 +1,6 @@
 'use client'
 import { AskAboutLink } from '@/components/aria/AskAboutLink'
+import { CustomerLabels } from '@/components/customers/CustomerLabels'
 import { RecordStrip } from '@/components/aria/RecordStrip'
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
@@ -247,6 +248,9 @@ export default function CustomerProfilePage() {
               <button onClick={addTag} className="px-3 py-1 text-xs rounded" style={{ background: '#2D5240', color: '#9AD0B2' }}>Add</button>
             </div>
           </div>
+
+          {/* M148 — labels that stop by themselves (lib/team/labels.ts). */}
+          <CustomerLabels customerId={String(id)} />
 
           {/* Notes */}
           <div className="rounded-xl p-4 space-y-2" style={{ background: 'var(--bg-elevated, #1A2620)', border: '1px solid var(--divider, rgba(232,237,231,0.06))' }}>

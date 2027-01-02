@@ -1,6 +1,8 @@
 import { CONNECTORS, missingEnv, type ConnectorDef, type ToolAccess } from './catalog'
 import { effectiveMode, MODE_LABEL, type PermissionMode } from './permissions'
 import { customToolsOf } from './custom-tools'
+import { toolPrint, type McpToolInfo } from './mcp-client'
+import { changedOf, toolCap } from './tool-guard'
 import type { ConnectionRow } from './vault'
 
 /**
@@ -12,7 +14,9 @@ import type { ConnectionRow } from './vault'
 
 export type CardState = 'connected' | 'not_connected' | 'needs_setup' | 'partner_only' | 'expired' | 'error'
 
-export interface CardTool { name: string; label: string; access: ToolAccess; mode: PermissionMode; mode_label: string; can_always: boolean; description: string }
+export interface CardTool { name: string; label: string; access: ToolAccess; mode: PermissionMode; mode_label: string; can_always: boolean; description: string; daily_cap: number | null; changed: { seen_at: string; now: ToolLook | null; before: ToolLook; print: string } | null }
+/** M49 — a tool's definition in words: what the server says it does, what it is given, and whether it only reads. */
+export interface ToolLook { description: string; given: string[]; reads_only: boolean }
 
 export interface ConnectorCard {
   key: string
@@ -33,12 +37,16 @@ export interface ConnectorCard {
   tools: CardTool[]
 }
 
+const look = (t: McpToolInfo): ToolLook => ({ description: t.description, given: Object.keys((t.input_schema as { properties?: Record<string, unknown> } | null)?.properties ?? {}).slice(0, 30), reads_only: t.read_only })
+
 function toolsFor(def: ConnectorDef, row: ConnectionRow | undefined): CardTool[] {
   const list = def.connect.kind === 'custom_mcp' && row ? customToolsOf(row) : def.tools
   const trust = def.trust
+  const changed = def.connect.kind === 'custom_mcp' ? changedOf(row?.config) : {}, kept = (row?.config?.tools as McpToolInfo[] | undefined) ?? []
   return list.map(t => {
     const mode = effectiveMode(t, trust, row?.config)
-    return { name: t.name, label: t.label, access: t.access, mode, mode_label: MODE_LABEL[mode], can_always: t.access === 'read', description: t.description }
+    return { name: t.name, label: t.label, access: t.access, mode, mode_label: MODE_LABEL[mode], can_always: t.access === 'read', description: t.description, daily_cap: toolCap(row?.config, t.name),
+      changed: changed[t.label] ? { seen_at: changed[t.label].seen_at, now: changed[t.label].now && look(changed[t.label].now!), before: look(kept.find(k => k.name === t.label)!), print: changed[t.label].now ? toolPrint(changed[t.label].now!) : '' } : null }
   })
 }
 

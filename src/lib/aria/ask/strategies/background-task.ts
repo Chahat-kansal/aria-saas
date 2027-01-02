@@ -35,7 +35,11 @@ export const backgroundTaskStrategy: StrategyFn = async ({ input, understanding,
   const roleAsk = parseRoleRequest(message)
   if (roleAsk) {
     const { hireRole } = await import('@/lib/aria/agents/hire')
-    const hired = await hireRole(bid, roleAsk.role, roleAsk.schedule, message)
+    // M45 — hiring is the owner's, or a manager's they linked. Anyone else who can open Ask is told so.
+    const { resolveMembership } = await import('@/lib/access/membership')
+    const hired = userId && !(await resolveMembership(userId, bid))
+      ? { ok: false, when: '', reply: 'Only the owner or a manager can hire an agent. Nothing was set up.' }
+      : await hireRole(bid, roleAsk.role, roleAsk.schedule, message)
     const convId = await upsertConversation(bid, userId, conversationId, message, hired.reply, 'background_task', ...provenanceTail(grounding, input.branchIntent)).catch(() => conversationId)
     return makeTurnResult('background_task', {
       response: hired.reply,

@@ -30,7 +30,7 @@ async function _POST(req: Request) {
   if (action === 'open') {
     const b = await openBill(c.businessId, id); if (!b) return gone()
     if (b.state !== 'waiting' || !b.lines.length) return NextResponse.json({ error: b.state === 'reading' ? 'Aria is still reading this one. Try again in a minute.' : b.why_unread ?? 'Aria could not read this file.' }, { status: 409 })
-    return NextResponse.json({ extracted_lines: b.lines, supplier_name: b.supplier, invoice_date: b.date, invoice_total_aud: b.total, line_count: b.lines.length, bill_check: b.check, flags: b.flags, email_bill_id: b.id, from: b.from })
+    return NextResponse.json({ extracted_lines: b.lines, supplier_name: b.supplier, invoice_date: b.date, invoice_total_aud: b.total, line_count: b.lines.length, bill_check: b.check, flags: b.flags, email_bill_id: b.id, ...(b.scan_id ? { scan_id: b.scan_id } : {}), from: b.from })
   }
   return (await settleBill(c.businessId, id, action)) ? NextResponse.json({ ok: true }) : gone()
 }

@@ -63,7 +63,21 @@ describe('the reads behind Made today', () => {
   it('no balance, no cash days and nothing safe to spend; with one, bills and super come off', async () => {
     const none = await loadPhoneMoney(B, now); expect(none.cash_days.days).toBeNull(); expect(none.safe.amount).toBeNull(); expect(none.parts.bills_due).toBe(80); expect(none.bills[0].late).toBe(true)
     h.t.bank_accounts = [{ id: 'k', business_id: B, is_active: true, balance: 1000, account_type: 'transaction', last_synced_at: null }, { id: 'c', business_id: B, is_active: true, balance: 400, account_type: 'credit-card' }]
-    expect((await loadPhoneMoney(B, now)).safe.amount).toBe(770)
+    // M94 — was 770: the GST on this quarter's sales (10 + 5 + 20, less 5 on the refund) is the tax office's, so it comes off too.
+    const m = await loadPhoneMoney(B, now); expect(m.safe.amount).toBe(740); expect(m.parts.gst?.quarters).toEqual([{ label: 'Q2 FY2027', amount: 30, due: '28/02/2027' }])
+    let sum = 0; for (const l of m.working.lines) sum += l.amount ?? 0
+    expect(sum).toBe(740) // the lines shown are the sum
+  })
+  it('M94: last quarter’s GST stays set aside until its BAS is marked as sent', async () => {
+    h.t.bank_accounts = [{ id: 'k', business_id: B, is_active: true, balance: 1000, account_type: 'transaction', last_synced_at: null }]
+    const jan = new Date('2027-01-05T04:00:00Z'), gst = async () => (await loadPhoneMoney(B, jan)).parts.gst!
+    expect((await gst()).quarters.map(q => [q.label, q.amount])).toEqual([['Q2 FY2027', 30], ['Q3 FY2027', 0]])
+    h.t.bas_drafts = [{ id: 'd', business_id: B, period_start: '2026-10-01', status: 'lodged' }]; expect((await gst()).quarters.map(q => q.label)).toEqual(['Q3 FY2027'])
+    h.t.businesses = [{ id: B, gst_registered: false }]; expect((await gst()).not_registered).toBe(true)
+  })
+  it('M94: a sale with no GST recorded is named, and the figure becomes a ceiling', async () => {
+    h.t.pos_sales.push(sale('n', 44, '2026-12-18T05:00:00Z', { tax_amount: null })); h.t.bank_accounts = [{ id: 'k', business_id: B, is_active: true, balance: 1000, account_type: 'transaction', last_synced_at: null }]
+    const m = await loadPhoneMoney(B, now); expect(m.safe.at_most).toBe(true); expect(m.safe.says).toContain('1 sale has no GST recorded'); expect(m.working.missing[0]).toBe('GST on 1 sale with none recorded')
   })
   it('the phone’s Sales tile is the shop’s own day: its zone, and its late closing', async () => {
     const t = async (at: string) => { const s = await salesToday(B, new Date(at)); return [s.day, s.revenue] }
@@ -89,4 +103,24 @@ describe('the reads behind Made today', () => {
     for (const f of ['components/dashboard/RetailDashboard.tsx', 'app/dashboard/cash-flow/page.tsx']) expect(readFileSync('src/' + f, 'utf8')).toContain('<MadeTodayCard')
     expect(readFileSync('src/app/api/money/today/route.ts', 'utf8')).toContain("from '@/lib/money/load'")
   })
+})
+
+describe('M110 the lender pack', () => {
+  const jan = new Date('2027-01-05T04:00:00Z')
+  it('whole months only, this month left out', async () => {
+    const { wholeMonths } = await import('./lender-pack'); expect(wholeMonths('2027-01-05', 2)).toEqual([{ month: '2026-11', label: 'November 2026', from: '2026-11-01', to: '2026-11-30' }, { month: '2026-12', label: 'December 2026', from: '2026-12-01', to: '2026-12-31' }])
+  })
+  it('adds up from the records, and names what is not there', async () => {
+    const { loadLenderPack } = await import('./lender-pack')
+    h.t.supplier_invoices = [{ id: 'x', business_id: B, supplier_name: 'Milk Co', total: 110, gst_amount: 10, invoice_date: '2026-12-05', due_date: '2026-12-20', status: 'pending' }, { id: 'w', business_id: B, supplier_name: 'Void Co', total: 900, gst_amount: 1, invoice_date: '2026-12-05', status: 'void' }, { id: 'z', business_id: B, supplier_name: 'Egg Co', total: 30, gst_amount: null, invoice_date: '2026-12-06', due_date: null, status: 'pending' }]
+    h.t.business_expenses = [{ id: 'e', business_id: B, label: 'Rent', amount: 3100 }, { id: 'f', business_id: B, label: 'Milk Co', amount: 110, expense_date: '2026-12-05', supplier_invoice_id: 'x' }, { id: 'g', business_id: B, label: 'Plumber', amount: 300, expense_date: '2026-12-02' }]
+    const p = await loadLenderPack(B, 3, jan), dec = p.months[2]
+    expect(p.months.map(m => m.label)).toEqual(['October 2026', 'November 2026', 'December 2026'])
+    expect(dec).toMatchObject({ sales: 385, refunds: 55, gst: 30, net: 300, transactions: 3, bills: 140, expenses: 300, wages: null })
+    expect(p.quarters).toEqual([{ label: 'Q2 FY2027', gst_on_sales: 30, gst_unknown: 0, gst_on_bills: 10, bills_no_gst: 1, bas: 'Not marked as lodged in Aria', whole: true }])
+    expect(p.bills).toMatchObject({ total: 140, late: 110, no_date: 1 }); expect(p.cash).toBeNull()
+    const gaps = p.gaps.join(' '); for (const g of ['October 2026, November 2026', 'No approved pay runs', 'bank balance is not known', '1 supplier bill has no GST', 'No ABN']) expect(gaps).toContain(g)
+  })
+  it('a failed read makes no pack at all', async () => { const { loadLenderPack } = await import('./lender-pack'); h.fail = 'payroll_runs'; await expect(loadLenderPack(B, 3, jan)).rejects.toThrow('payroll_runs read failed') })
+  it('only the owner may make it', () => { expect(readFileSync('src/app/api/money/lender-pack/route.ts', 'utf8')).toContain('requireOwner(await resolveMembership') })
 })

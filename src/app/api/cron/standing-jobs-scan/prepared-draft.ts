@@ -1,6 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { runAgent } from '@/lib/agents/orchestrator'
-import { recordEvent } from '@/lib/moat/recordEvent'
+import { LIMIT_NOTE, recordRun, runWithinLimit } from '@/lib/aria/agents/spend'
 import { notifyOwner } from '@/lib/push/notifyOwner'
 import { runKey } from '@/lib/aria/proactive/run-key'
 
@@ -15,7 +15,7 @@ import { runKey } from '@/lib/aria/proactive/run-key'
  *   anything else  → the existing deliverable runner (process-user-task) writes the draft as a document in
  *                    Jobs. Routing rosters / review replies to their own generators is BRAIN-9 (K3), not here.
  */
-export async function runPreparedDraft(job: { id: string; business_id: string; title: string; task_prompt: string; draft: string }): Promise<void> {
+export async function runPreparedDraft(job: { id: string; business_id: string; title: string; task_prompt: string; draft: string; spec?: Record<string, unknown> }): Promise<void> {
   if (job.draft !== 'supplier_order') {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? ''
     await fetch(appUrl + '/api/aria/process-user-task', {
@@ -33,8 +33,14 @@ export async function runPreparedDraft(job: { id: string; business_id: string; t
   }).eq('id', job.id)
   if (runErr) console.error('[prepared-draft] running update failed:', runErr.message)
 
+  const agent = { id: job.id, business_id: job.business_id, spec: job.spec ?? null }
+  let cost: number | null = 0
   try {
-    const result = await runAgent('reorder', job.business_id, supabaseAdmin)
+    const ran = await runWithinLimit(agent, () => runAgent('reorder', job.business_id, supabaseAdmin))
+    if ('held' in ran) throw new Error(ran.held)
+    cost = ran.cost_cents
+    if ('error' in ran) throw ran.error
+    const result = ran.value
     const { count, error: cErr } = await supabaseAdmin.from('purchase_order_drafts').select('id', { count: 'exact', head: true })
       .eq('business_id', job.business_id).eq('status', 'pending_approval').gte('created_at', started.toISOString())
     if (cErr) console.error('[prepared-draft] draft count failed:', cErr.message)
@@ -51,7 +57,7 @@ export async function runPreparedDraft(job: { id: string; business_id: string; t
       steps: [{ label: 'Checking stock against sales', state: 'done' }, { label: note, state: 'done' }],
     }).eq('id', job.id)
     if (doneErr) console.error('[prepared-draft] done update failed:', doneErr.message)
-    await recordEvent({ business_id: job.business_id, entity_type: 'job', entity_id: job.id, event_type: failed ? 'job_failed' : 'job_completed', actor: 'cron' })
+    await recordRun(agent, !failed, { cost_cents: cost, note })
     if (!failed && drafts !== 0) {
       const { data: b, error: bErr } = await supabaseAdmin.from('businesses').select('slug').eq('id', job.business_id).maybeSingle()
       if (bErr) console.error('[prepared-draft] business slug read failed:', bErr.message)
@@ -65,6 +71,6 @@ export async function runPreparedDraft(job: { id: string; business_id: string; t
     const at = new Date().toISOString()
     const { error: fErr } = await supabaseAdmin.from('aria_user_tasks').update({ status: 'failed', error_message: msg.slice(0, 500), completed_at: at, updated_at: at }).eq('id', job.id)
     if (fErr) console.error('[prepared-draft] failure could not be recorded:', fErr.message)
-    await recordEvent({ business_id: job.business_id, entity_type: 'job', entity_id: job.id, event_type: 'job_failed', actor: 'cron' })
+    await recordRun(agent, false, { cost_cents: cost, note: msg, stopped_by_limit: msg === LIMIT_NOTE })
   }
 }
