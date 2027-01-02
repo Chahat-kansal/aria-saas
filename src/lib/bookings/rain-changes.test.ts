@@ -15,6 +15,7 @@ beforeEach(() => {
   h.week = { published: false, shifts: three.map(s => ({ id: s.id, staff_member_id: s.staff_member_id, staff_name: s.name, start_time: s.start, end_time: s.end })) }
   h.db = schemaDb({ agent_settings: [], pos_purchase_orders: [{ id: 'o1', business_id: B, order_number: 'PO-1', status: 'draft', expected_date: D, subtotal: 90, tax_amount: 9, total: 99 }, { id: 'o2', business_id: B, order_number: 'PO-2', status: 'sent', expected_date: D }],
     pos_purchase_order_items: [{ id: L, order_id: 'o1', product_id: 'p', product_name: 'Iced tea', quantity_ordered: 30, unit_cost: 3, line_total: 90 }, { id: 'x', order_id: 'o2', product_id: 'p', product_name: 'Iced tea', quantity_ordered: 30, unit_cost: 3, line_total: 90 }],
+    pos_purchase_order_lines: [],
     pos_sale_items: fridays.map(d => ({ product_id: 'p', product_name: 'Iced tea', quantity: sell[d], unit_price: 1, line_total: 1, pos_sales: { business_id: B, status: 'completed', created_at: d + 'T02:00:00Z' } })) })
 })
 it('only the rainy day’s four come off an order of thirty, and a sent order is not in it', async () => {
@@ -29,3 +30,20 @@ it('a draft roster is changed and put back; a published one is a question to ask
   h.week.published = true; const q = (await shiftPlan(B, D, 1080, 1200, -30, TZ, 'Sip'))!; expect(q.message).toContain('finish at 6:00 pm instead of 8:00 pm'); expect(await changeShift(B, D, q, TZ, by)).toMatchObject({ ok: false })
 })
 it('the rainy hours only', () => expect(hoursOnly([{ date: 'd', by_hour: { 17: 5, 18: 7, 19: 9, 20: 11 } }], 1080, 1200)).toEqual([{ date: 'd', revenue: 16 }]))
+
+// Orders made on the order page keep their lines elsewhere, by the case or by the item.
+const page = (o: Record<string, unknown>) => { h.db.tables.pos_purchase_order_items = []; h.db.tables.pos_purchase_order_lines = [{ id: L, business_id: B, order_id: 'o1', product_id: 'p', product_name: 'Iced tea', unit: 'item', quantity_cases: null, quantity_items: 30, quantity: 30, unit_cost: 3, confirmed_price: 3, last_purchase_price: null, total_cost: 90, line_total: 90, ...o }]; return h.db.tables.pos_purchase_order_lines[0] }
+it('an order-page line by the item: four come off, its cost and the order follow, and it goes back', async () => {
+  const l = page({}), [c] = await orderPlan(B, D, fridays, rain, TZ); expect(c).toMatchObject({ from: 30, to: 26 }); const r = await changeOrder(B, D, c); expect(l).toMatchObject({ quantity_items: 26, quantity: 26, total_cost: 78, line_total: 78, unit_cost: 3 }); expect(h.db.tables.pos_purchase_orders[0]).toMatchObject({ subtotal: 78, total: 87 })
+  if (r.ok) expect(await undoRain(B, r.id, TZ, by)).toEqual({ ok: true }); expect(l).toMatchObject({ quantity: 30, line_total: 90 }); expect(h.db.tables.pos_purchase_orders[0]).toMatchObject({ subtotal: 90, total: 99 })
+})
+it('by the case: only a whole case comes off, loose ones stay, and one case is always left', async () => {
+  const l = page({ unit: 'case', quantity_cases: 9, quantity_items: 1, quantity: 28, confirmed_price: 9, line_total: 84, total_cost: 84 }); h.db.tables.pos_purchase_orders[0].subtotal = 84
+  const [c] = await orderPlan(B, D, fridays, rain, TZ); expect(c).toMatchObject({ from: 28, to: 25 }); const r = await changeOrder(B, D, c); expect(l).toMatchObject({ quantity_cases: 8, quantity_items: 1, quantity: 25, line_total: 75 }); if (r.ok) await undoRain(B, r.id, TZ, by); expect(l).toMatchObject({ quantity_cases: 9, quantity: 28, line_total: 84 })
+  page({ unit: 'case', quantity_cases: 1, quantity_items: 0, quantity: 3 }); expect(await orderPlan(B, D, fridays, rain, TZ)).toEqual([])
+  page({ unit: 'case', quantity_cases: 2, quantity_items: 0, quantity: 48 }); expect(await orderPlan(B, D, fridays, rain, TZ)).toEqual([])
+})
+it('a case of unknown size, a changed line and another shop are left alone', async () => {
+  page({ unit: 'case', quantity_cases: 2, quantity_items: 0, quantity: null }); expect(await orderPlan(B, D, fridays, rain, TZ)).toEqual([])
+  const l = page({}), [c] = await orderPlan(B, D, fridays, rain, TZ); l.quantity = 12; expect(await changeOrder(B, D, c)).toMatchObject({ ok: false }); l.quantity = 30; l.business_id = 'other'; expect(await changeOrder(B, D, c)).toMatchObject({ ok: false }); expect(l.quantity_items).toBe(30)
+})

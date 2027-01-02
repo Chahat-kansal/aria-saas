@@ -1,3 +1,4 @@
+import { meteoUrl } from '@/lib/weather-address'
 import { offerBlocked } from '@/lib/promotions/promo-check-load'
 import { allRows } from '@/lib/pos/read-all'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -107,10 +108,10 @@ export class WasteEliminationAgent extends BaseAgent {
       let weatherKnown = false
       if (biz?.lat && biz?.lng) {
         try {
-          const wRes = await fetch(
+          const wRes = await fetch(meteoUrl(
             'https://api.open-meteo.com/v1/forecast?latitude=' + biz.lat + '&longitude=' + biz.lng +
             '&daily=weathercode,temperature_2m_max&timezone=Australia%2FSydney&forecast_days=2'
-          )
+          ))
           if (wRes.ok) {
             weatherKnown = true
             const wd = await wRes.json() as { daily?: { weathercode?: number[]; temperature_2m_max?: number[] } }

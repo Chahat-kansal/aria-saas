@@ -1,3 +1,4 @@
+import { meteoUrl } from '@/lib/weather-address'
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { venueDayStart } from './venue-day'
@@ -37,7 +38,7 @@ async function bizCoords(sb: SupabaseClient, businessId: string): Promise<{ lat:
   return { lat: Number.isFinite(lat) ? lat : -37.8136, lng: Number.isFinite(lng) ? lng : 144.9631 } // Melbourne default
 }
 async function openMeteo(url: string): Promise<{ daily?: Record<string, unknown[]> } | null> {
-  try { const r = await fetch(url, { signal: AbortSignal.timeout(5000) }); if (!r.ok) return null; return await r.json() } catch { return null }
+  try { const r = await fetch(meteoUrl(url), { signal: AbortSignal.timeout(5000) }); if (!r.ok) return null; return await r.json() } catch { return null }
 }
 
 /** Tomorrow's forecast rain chance × the business's OWN 30-day rain↔revenue correlation. Grounded or honest-thin. */

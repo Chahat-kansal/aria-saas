@@ -49,3 +49,8 @@ export async function refreshSharing(now = new Date()): Promise<{ shops: number;
   }
   return { shops, failed }
 }
+/** The shops that said yes. Anything that puts shops' figures together asks here first. */
+export async function shopsSharing(): Promise<Set<string>> {
+  const rows = await allRows(supabaseAdmin.from('agent_settings').select('business_id, config').eq('agent_type', 'peer_sharing').order('business_id')); if (rows.error) throw new Error('shops read failed: ' + rows.error.message)
+  return new Set(((rows.data ?? []) as Array<{ business_id: string; config: unknown }>).filter(r => normaliseSharing(r.config).on).map(r => r.business_id))
+}
