@@ -15,12 +15,15 @@ import { recordEvent } from '@/lib/moat/recordEvent'
 import { offersFrom, WEEKS, type Offer } from './standing-offer'
 
 const DOC = 'standing_offers' as const
+const REST_DAYS = 7
 interface Answers { answered: Array<{ key: string; yes: boolean; at: string }> }
 const normalise = (raw: unknown): Answers => ({ answered: Array.isArray((raw as Answers | null)?.answered) ? (raw as Answers).answered : [] })
 
 /** The one offer to show, or none. A part that cannot be read offers nothing from it; the others still can. `manager` never sees what the owner asked in chat. */
 export async function nextOffer(businessId: string, who: 'owner' | 'manager', now = new Date()): Promise<Offer | null> {
   const answered = normalise((await loadDoc(businessId, DOC)).config).answered
+  // A no is not met with the next offer. The next one waits a week.
+  if (answered.some(a => now.getTime() - Date.parse(a.at) < REST_DAYS * 86_400_000)) return null
   const tz = await resolveBusinessTimezone(businessId), today = businessToday(tz, now), from = addDaysYmd(today, -WEEKS * 7), since = toAESTStart(from, tz), dayOf = (iso: string) => toAESTWallClock(iso, tz).toISOString().slice(0, 10)
   const part = async <T>(what: string, none: T, f: () => Promise<T>): Promise<T> => { try { return await f() } catch (e) { console.error('[standing-offer]', what, 'not read:', (e as Error).message); return none } }
   const days = (what: string, q: PromiseLike<{ data: unknown; error: { message: string } | null }>, col: string) => part(what, [] as string[], async () => { const r = await q; if (r.error) throw new Error(r.error.message); return ((r.data ?? []) as Array<Record<string, string | null> & { generated_by_agent?: unknown }>).flatMap(x => (x[col] && x.source !== 'agent' && x.generated_by_agent !== true ? [dayOf(x[col]!)] : [])) })

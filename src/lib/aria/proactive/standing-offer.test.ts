@@ -37,6 +37,12 @@ describe('offered once', () => {
     expect((await answerOffer('a', 'owner', 'stock:order', false, NOW)).ok).toBe(true)
     expect(await nextOffer('a', 'owner', NOW)).toBeNull(); expect(h.db.tables.aria_user_tasks).toHaveLength(0)
   })
+  it('after an answer the next offer waits a week, and the one refused does not come back', async () => {
+    h.db.tables.pos_rosters = TUE.map((d, i) => ({ id: 'r' + i, business_id: 'a', generated_by_agent: false, created_at: d + 'T02:00:00Z' }))
+    const first = (await nextOffer('a', 'owner', NOW))!.key; await answerOffer('a', 'owner', first, false, NOW)
+    expect(await nextOffer('a', 'owner', new Date(NOW.getTime() + 86_400_000))).toBeNull()
+    const next = await nextOffer('a', 'owner', new Date(NOW.getTime() + 8 * 86_400_000)); expect(next).not.toBeNull(); expect(next!.key).not.toBe(first)
+  })
   it('a yes sets up the one that exists already, and is not asked again', async () => {
     expect((await answerOffer('a', 'owner', 'stock:order', true, NOW)).ok).toBe(true)
     expect(h.db.tables.aria_user_tasks[0]).toMatchObject({ schedule: 'tue_07:00', task_prompt: '/order', enabled: true }); expect(await nextOffer('a', 'owner', NOW)).toBeNull()

@@ -8,7 +8,7 @@ Fifteen rows, no database change. One new kind of model call: reading a photo of
 | M11P2 | A second card for the same price, order line or roster week says what the first one did and asks. Settling two order amounts takes that item off the other order. |
 | V20 | `/dashboard/approvals/after`: every yes of the last 90 days, the till's figure for the 14 days before and after, or "cannot tell" and why. |
 | V14, MB15 | A food cost goal. Every goal is checked on Monday against the usual week before it began. At most one change a week for the whole shop, as a card in Approvals. |
-| MB4, G5 | Something the owner asks or does every week is offered once as a standing check. A no is kept for good. |
+| MB4, G5 | Something the owner asks or does every week is offered once as a standing check. A no is kept for good, and the next offer waits a week. |
 | M11P4 | Jobs started together read as one report: what is missing, two figures for one thing, and a day's takings against the till. |
 | V13 | An agent wakes within five minutes of a bill, a review, low stock or a missed clock-in. |
 | S8a | A correction can become the rule. Every memory says where it came from. |
@@ -19,6 +19,7 @@ Fifteen rows, no database change. One new kind of model call: reading a photo of
 | M154 | Listed below. |
 
 ## Found and fixed on the way
+- Looking at the screens showed that a no was met at once with the next offer. Now it waits a week.
 - The Agents pages on the till sent a yes and never read the answer, so a refused order looked approved. They now show it.
 - An agent's card could be approved twice, which made the same order twice.
 - Two looks for the same event could have started an agent twice. What was seen is now kept only if nobody else got there first.
