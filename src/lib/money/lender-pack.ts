@@ -67,7 +67,9 @@ export async function loadLenderPack(businessId: string, count = 12, now = new D
   }
   let total = 0, late = 0
   for (const b of owed) { total += b.amount; if (b.late) late += b.amount }
-  const empty = out.filter(m => !m.transactions), noPay = out.filter(m => m.wages === null), noGst = quarters.reduce((n, q) => n + q.bills_no_gst, 0), monthly = fixedCosts(expenses), undated = owed.filter(b => !b.due).length, b = biz[0]
+  const empty = out.filter(m => !m.transactions), noPay = out.filter(m => m.wages === null), monthly = fixedCosts(expenses), undated = owed.filter(b => !b.due).length, b = biz[0]
+  let noGst = 0
+  for (const q of quarters) noGst += q.bills_no_gst
   const gaps = [
     empty.length ? `No sales recorded in ${empty.map(m => m.label).join(', ')}. Sales made outside Aria are not in this pack.` : 'Sales made outside Aria, if there were any, are not in this pack.',
     totals.gst_unknown ? `${many(totals.gst_unknown, 'sale has', 'sales have')} no GST recorded, so GST is at least the figure shown.` : '',

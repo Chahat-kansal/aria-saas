@@ -26,7 +26,7 @@ describe('M214 what past price changes did', () => {
     const w = moveWords(m, 6.66, 7.33); expect(w).toMatch(/3 past price changes.*10% less: between 20% less and [56]% less/); expect(moveWords(m, 6.66, 10)).toContain('bigger change than any')
   })
   it('a weekend special and a discounted line are not price changes', () => {
-    expect(run(shop([[28, 5, 20], [3, 4, 30], [28, 5, 20]])).moves).toHaveLength(0)
+    expect(run(shop([[28, 5, 20], [3, 4, 30], [28, 5, 20]]))).toMatchObject({ moves: [], not_measured: 0 })
     expect(run(shop([[56, 5, 2]], (date, n) => (n > 27 ? [{ date, quantity: 9, unit_price: 3, odd: true }] : []))).moves).toHaveLength(0)
   })
   it('too little time, or too few sold, is not measured and is counted', () => {

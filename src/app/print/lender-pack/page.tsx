@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { csvCell } from '@/lib/customers/csv-columns'
+import { runRead } from '@/lib/query/client'
 import { formatAuDate } from '@/lib/date-au'
 import { dollars } from '@/lib/money/made'
 import type { LenderPack } from '@/lib/money/lender-pack'
@@ -20,16 +21,14 @@ function Pack() {
   const load = useCallback(async () => {
     setD(null); setError(null)
     try {
-      const r = await fetch(`/api/money/lender-pack?business_id=${encodeURIComponent(id)}&months=${months}`), j = await r.json().catch(() => null) as LenderPack & { reason?: string; error?: string } | null
-      if (!r.ok || !j) throw new Error(r.status === 403 ? 'Only the business owner can make this pack.' : 'The pack could not be made just now. None of it is shown, so nothing is missing without you knowing.')
-      setD(j)
-    } catch (e) { setError((e as Error).message) }
+      setD(await runRead<LenderPack>(`/api/money/lender-pack?business_id=${encodeURIComponent(id)}&months=${months}`, { what: 'the pack', timeoutMs: 120_000 }))
+    } catch (e) { setError((e as { status?: number }).status === 403 ? 'Only the business owner can make this pack.' : 'The pack could not be made just now. None of it is shown, so nothing is missing without you knowing.') }
   }, [id, months])
   useEffect(() => { void load() }, [load])
   const save = () => { if (!d) return; const u = URL.createObjectURL(new Blob([monthsCsv(d)], { type: 'text/csv;charset=utf-8' })), a = document.createElement('a'); a.href = u; a.download = `lender-pack-${d.from}-to-${d.to}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000) }
   return (
     <div style={{ background: '#fff', color: '#000', minHeight: '100vh', fontFamily: 'Arial, sans-serif', fontSize: 14, padding: '24px 16px', boxSizing: 'border-box' }}>
-      <style>{'@page{size:A4 portrait;margin:14mm}@media print{.no-print{display:none!important}.lp{overflow:visible!important}}.lp{overflow-x:auto}.lp table{border-collapse:collapse;width:100%;font-size:12px}.lp th,.lp td{border-bottom:1px solid #ccc;padding:6px 8px 6px 0;text-align:left;vertical-align:top}.lp tr{break-inside:avoid}.lp-s{margin-top:26px}.lp-s h2{font-size:17px;margin:0 0 8px;break-after:avoid}'}</style>
+      <style>{'@page{size:A4 portrait;margin:14mm}@media print{.no-print{display:none!important}.lp{overflow:visible!important}}.lp{overflow-x:auto}.lp table{border-collapse:collapse;width:100%;font-size:12px}.lp th,.lp td{border-bottom:1px solid #ccc;padding:6px 8px 6px 0;text-align:left;vertical-align:top}.lp tr{break-inside:avoid}.lp td:first-child{white-space:nowrap}.lp-s{margin-top:26px}.lp-s h2{font-size:17px;margin:0 0 8px;break-after:avoid}'}</style>
       <div style={{ maxWidth: 820, margin: '0 auto' }}>
         <div className="no-print" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 22 }}>
           <select aria-label="How many months" value={months} onChange={e => setMonths(Number(e.target.value))} style={button}><option value={6}>Last 6 months</option><option value={12}>Last 12 months</option><option value={24}>Last 24 months</option></select>

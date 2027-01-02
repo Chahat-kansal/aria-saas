@@ -1,6 +1,6 @@
 'use client'
 /** M122 — bills already confirmed on the Receipt scan page: what was on them, and whether a price moved since the bill before. */
-import { useEffect, useState } from 'react'
+import { useRead } from '@/lib/query/use-read'
 import { formatAuDate } from '@/lib/date-au'
 import type { KeptBill } from '@/lib/inventory/kept-bills'
 
@@ -9,12 +9,7 @@ const DID = { stock: 'Stock added', new: 'Added as a new item', left: 'Left out'
 const dim = 'var(--text-secondary, rgba(255,255,255,0.55))', line = '1px solid rgba(255,255,255,0.07)'
 
 export function KeptBills({ businessId }: { businessId: string }) {
-  const [bills, setBills] = useState<KeptBill[] | null>(null), [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let live = true
-    fetch('/api/aria/receipt-scan/kept?business_id=' + encodeURIComponent(businessId)).then(async r => { if (!r.ok) throw new Error(); const d = await r.json() as { bills: KeptBill[] }; if (live) setBills(d.bills) }).catch(() => { if (live) setFailed(true) })
-    return () => { live = false }
-  }, [businessId])
+  const r = useRead<{ bills: KeptBill[] }>('/api/aria/receipt-scan/kept?business_id=' + encodeURIComponent(businessId), { what: 'your confirmed bills', quiet: true }), bills = r.data?.bills, failed = !!r.error && !bills
   if (failed) return <p style={{ marginTop: 24, fontSize: 14, color: dim }}>Your confirmed bills could not be read just now.</p>
   if (!bills?.length) return null
   return (

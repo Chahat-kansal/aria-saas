@@ -1,23 +1,19 @@
 'use client'
 /** M214 — under a price change: what the shop's own past price changes did to the amount sold. */
-import { useEffect, useState } from 'react'
+import { useRead } from '@/lib/query/use-read'
 import { formatAuDate } from '@/lib/date-au'
 import { moveWords, type PriceMoves } from '@/lib/pricing/price-moves'
 
 const signed = (n: number) => (n > 0 ? '+' : '') + n.toFixed(0) + '%'
 export function PastPrices({ businessId, productId, now, to }: { businessId: string; productId: string; now: number | null; to: number | null }) {
-  const [d, setD] = useState<PriceMoves | 'failed' | 'hidden' | null>(null)
-  useEffect(() => {
-    let live = true; setD(null)
-    fetch(`/api/pos/price-moves?business_id=${encodeURIComponent(businessId)}&product_id=${encodeURIComponent(productId)}`).then(async r => { const j = r.ok ? await r.json() as PriceMoves : r.status === 403 ? 'hidden' as const : 'failed' as const; if (live) setD(j) }).catch(() => { if (live) setD('failed') })
-    return () => { live = false }
-  }, [businessId, productId])
-  if (d === 'hidden') return null
+  const r = useRead<PriceMoves>(`/api/pos/price-moves?business_id=${encodeURIComponent(businessId)}&product_id=${encodeURIComponent(productId)}`, { what: 'past price changes', quiet: true })
+  // Somebody who may not see sales is told so by the server's own words.
+  const d = r.data ?? (r.error ? 'failed' as const : null)
   const soft = { fontSize: 13, color: 'var(--text-secondary)', margin: 0, lineHeight: 1.5 } as const
   return (
     <div style={{ borderTop: '1px solid var(--divider)', marginTop: 4, marginBottom: 12, paddingTop: 12 }} aria-live="polite">
       <p style={{ fontSize: 14, fontWeight: 700, margin: '0 0 4px' }}>What past price changes did</p>
-      {d === null ? <p style={soft}>Reading your sales…</p> : d === 'failed' ? <p style={soft}>Your past sales could not be read just now.</p> : <>
+      {d === null ? <p style={soft}>Reading your sales…</p> : d === 'failed' ? <p style={soft}>{r.error}</p> : <>
         <p style={soft}>{moveWords(d, now, to)}</p>
         {d.moves.map(m => (
           <div key={m.on} style={{ borderTop: '1px solid var(--divider)', marginTop: 8, paddingTop: 8, fontSize: 13, lineHeight: 1.5, fontVariantNumeric: 'tabular-nums' }}>

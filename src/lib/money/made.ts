@@ -166,8 +166,9 @@ export function safeToSpend(cash: Cash | null, p: SafeParts): Safe {
 export interface SpendLine { label: string; amount: number | null; source: string }
 export function spendWorking(cash: (Cash & { accounts?: number }) | null, p: SafeParts): { lines: SpendLine[]; missing: string[] } {
   const g = p.gst, missing: string[] = []
-  if (!cash) missing.push('Your bank balance. Connect your bank, or type it in.')
+  if (!cash) missing.push('Your bank balance')
   if (!g) missing.push('GST on your sales')
+  if (g?.not_registered) missing.push('GST, because you are set as not registered for it')
   if (g?.sales_unknown) missing.push(`GST on ${many(g.sales_unknown, 'sale', 'sales')} with none recorded`)
   if (p.bills_no_date) missing.push(many(p.bills_no_date, 'unpaid bill', 'unpaid bills') + ' with no due date')
   if (p.super_unknown.length) missing.push(`Pay and super for ${some(p.super_unknown)}: no pay rate`)
