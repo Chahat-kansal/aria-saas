@@ -223,24 +223,15 @@ async function runProvision(
       .select('id', { count: 'exact', head: true })
       .eq('business_id', bizId)
     if (!count || count === 0) {
-      // V16 — hours the owner confirmed from their own website come before the usual ones.
+      // Only hours the owner confirmed from their own website (V16) are saved. Every other new shop used to be given 9 to 6: customers were shown
+      // hours nobody had set, and the setup guide's "Set your trading hours" was ticked. With none, pages say nothing and the guide asks.
       const own = validateHoursPayload(stepData.site_hours)
-      // 0=Sun,1=Mon,...,6=Sat — seed Mon–Sat 9am–6pm, Sun 10am–5pm
-      const hourRows = own.ok ? own.rows : [
-        { day_of_week: 1, open_time: '09:00', close_time: '18:00', is_closed: false },
-        { day_of_week: 2, open_time: '09:00', close_time: '18:00', is_closed: false },
-        { day_of_week: 3, open_time: '09:00', close_time: '18:00', is_closed: false },
-        { day_of_week: 4, open_time: '09:00', close_time: '18:00', is_closed: false },
-        { day_of_week: 5, open_time: '09:00', close_time: '18:00', is_closed: false },
-        { day_of_week: 6, open_time: '09:00', close_time: '17:00', is_closed: false },
-        { day_of_week: 0, open_time: '10:00', close_time: '17:00', is_closed: false },
-      ]
-      // FIX-ROUND-5 P1 sibling sweep — this insert's error was discarded, so a failed seed still
-      // marked the step 'done' (RULE 7). Now it fails the step, which the catch below records.
+      if (own.ok) {
       const { error: hoursErr } = await supabaseAdmin.from('business_hours').insert(
-        hourRows.map(r => ({ ...r, business_id: bizId }))
+        own.rows.map(r => ({ ...r, business_id: bizId }))
       )
       if (hoursErr) throw new Error(hoursErr.message)
+      }
     }
     steps[1].status = 'done'
   } catch (e) {

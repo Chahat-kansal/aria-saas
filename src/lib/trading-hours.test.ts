@@ -86,7 +86,9 @@ describe('what the editor writes, the readers parse (closed day vs quiet day)', 
   it('the editor is the same storage onboarding seeds: business_hours, day_of_week 0=Sun, HH:MM', () => {
     const prov = readFileSync(join(process.cwd(), 'src/app/api/onboarding/provision/route.ts'), 'utf8')
     expect(prov).toContain(".from('business_hours')")
-    expect(prov).toMatch(/day_of_week: 0, open_time: '10:00'/)
+    // 2 Jan 2027: it used to seed 9 to 6 for every shop, which customers were then shown. Only hours the owner confirmed are saved now.
+    expect(prov).not.toMatch(/open_time: '\d/)
+    expect(prov).toContain('if (own.ok) {')
     // the onboarding seed no longer discards its insert error (RULE 7) — a failed seed fails the step
     expect(prov).toContain('if (hoursErr) throw new Error(hoursErr.message)')
     const route = readFileSync(join(process.cwd(), 'src/app/api/settings/trading-hours/route.ts'), 'utf8')
