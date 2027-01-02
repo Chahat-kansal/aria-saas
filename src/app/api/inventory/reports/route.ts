@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin'
 import { withBusinessContext, type BusinessContext } from '@/lib/api/with-error-capture'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
 import { generateReport, REPORT_LIBRARY, visibleReportLibrary, type ReportType, type Period } from '@/lib/inventory/reports'
+import { CROSS_LIBRARY } from '@/lib/reports/library'
 import { renderReportHtml, generateReportPdf } from '@/lib/inventory/report-pdf'
 import { z } from 'zod'
 import { validateOptionalBody, zNumeric } from '@/lib/api/validate'
@@ -21,7 +22,8 @@ const ReportScheduleBody = z.object({
 // inventory report onto the EXISTING scheduled_pdf_reports rail (page_path encodes type+period; the
 // send-scheduled-reports cron renders the inventory PDF + emails it). DELETE = remove a schedule.
 
-const TYPES = new Set(REPORT_LIBRARY.map(r => r.type))
+const LISTED = [...REPORT_LIBRARY, ...CROSS_LIBRARY] // M269 — the two that join areas can be opened, printed and emailed like the others
+const TYPES = new Set(LISTED.map(r => r.type))
 
 function computeNextSend(frequency: string, dayOfWeek: number | null, hourAest: number): string {
   const now = new Date()
@@ -69,7 +71,7 @@ async function _POST(req: Request, _context: unknown, { userId, businessId: bid 
   const frequency = period === 'weekly' ? 'weekly' : 'daily'
   const dayOfWeek = frequency === 'weekly' ? (body.day_of_week ?? 1) : null // default Monday
   const hourAest = Number(body.send_hour_aest ?? 8)
-  const title = REPORT_LIBRARY.find(r => r.type === type)?.title ?? type
+  const title = LISTED.find(r => r.type === type)?.title ?? type
 
   const { data, error } = await supabaseAdmin.from('scheduled_pdf_reports').insert({
     business_id: bid, created_by: userId,

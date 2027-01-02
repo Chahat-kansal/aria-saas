@@ -4,6 +4,7 @@ import { LineChart, Line, ResponsiveContainer } from 'recharts';
 import ReportHeader from '@/components/reports/ReportHeader';
 import ReportTable, { Column } from '@/components/reports/ReportTable';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
+import { useSharedRange } from '@/components/reports/use-shared-range';
 import DateRangePicker, { DateRange, rangeYmd } from '@/components/reports/DateRangePicker'; // FIX-ROUND-6 P2: rangeYmd = the picked calendar day (was toISOString, the previous day on an AU device)
 import ExportButtons from '@/components/reports/ExportButtons';
 import { fmtAUD, fmtCount, ChartTheme } from '@/lib/recharts-theme';
@@ -16,10 +17,12 @@ interface CashierRow extends Record<string, unknown> {
 }
 
 export default function CashierReportPage() {
-  const [range, setRange] = useState<DateRange>({ from: new Date(Date.now() - 29 * 86400000), to: new Date(), preset: 'This Month' });
+  const [range, setRange] = useSharedRange({ from: new Date(Date.now() - 29 * 86400000), to: new Date(), preset: 'This Month' });
   const [rows, setRows] = useState<CashierRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [insight, setInsight] = useState<string[] | null>(null);
+  /** ROLE-WALL — a refusal or a failed read used to show as an empty table, which says nobody sold anything. */
+  const [failed, setFailed] = useState<string | null>(null);
 
   // MS-WATCH — a shared till is signed in with the owner's login, so who entered their PIN counts as well. The server checks the login.
   const [notForThem, setNotForThem] = useState(true);
@@ -30,14 +33,14 @@ export default function CashierReportPage() {
     const from = rangeYmd(range.from);
     const to = rangeYmd(range.to);
     fetch(`/api/pos/reports/cashier?from=${from}&to=${to}`)
-      .then(r => r.json())
+      .then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error ?? ''); setFailed(null); return d; })
       .then(d => {
         setRows(d.rows ?? []);
         setInsight(d.insight?.bullets ?? null);
         setLoading(false);
         track('report_viewed', { type: 'cashier' });
       })
-      .catch(() => setLoading(false));
+      .catch((e: Error) => { setRows([]); setInsight(null); setFailed(e.message || 'The report could not be read just now.'); setLoading(false); });
   }, [range]);
 
   useEffect(() => { load(); }, [load]);
@@ -71,7 +74,7 @@ export default function CashierReportPage() {
       />
       <div style={{ padding: '0 24px 24px' }}>
         <AriaInsightCard bullets={insight ?? undefined} loading={loading} />
-        <ReportTable ask={{ report: 'cashier report, ' + rangeYmd(range.from) + ' to ' + rangeYmd(range.to) }} columns={columns} rows={rows} loading={loading} totalsRow={totals} emptyIcon="👤" emptyMessage="No cashier data for this period." />
+        <ReportTable ask={{ report: 'cashier report, ' + rangeYmd(range.from) + ' to ' + rangeYmd(range.to) }} columns={columns} rows={rows} loading={loading} totalsRow={totals} emptyIcon="👤" emptyMessage={failed ?? 'No cashier data for this period.'} />
 
         <div style={{ marginTop: 28 }}><TillWeeks hidden={notForThem} /></div>
 

@@ -69,7 +69,7 @@ async function _POST(req: Request, _context: unknown, { businessId: bid }: Busin
       else failed++
     }
     const needsSupplier = suggestions.groups.filter(g => !g.supplier_id).reduce((n, g) => n + g.items.length, 0)
-    return NextResponse.json({ ok: true, drafts, drafts_failed: failed, items_needing_supplier: needsSupplier, below_count: suggestions.below_count })
+    return NextResponse.json({ ok: true, drafts, drafts_failed: failed, items_needing_supplier: needsSupplier, below_count: suggestions.below_count, count_first: suggestions.count_first })
   }
 
   if (body.action === 'override' && body.product_id) {

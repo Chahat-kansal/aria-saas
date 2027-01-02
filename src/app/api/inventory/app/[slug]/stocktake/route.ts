@@ -8,7 +8,8 @@ import { withErrorCapture } from '@/lib/api/with-error-capture'
 import { resolveBusinessId } from '@/lib/aria/resolve-business'
 import { getActingStaff } from '@/lib/inventory/staff-session'
 import { resolveOutletId } from '@/lib/inventory/outlet-stock'
-import { openStocktake, getStocktake, countStocktakeLine, submitStocktake, generateCycleCountList, countPattern, type CountType } from '@/lib/inventory/stocktake'
+import { countBaseline } from '@/lib/inventory/count-baseline'
+import { openCount, openStocktake, getStocktake, countStocktakeLine, submitStocktake, generateCycleCountList, countPattern, type CountType } from '@/lib/inventory/stocktake'
 import { z } from 'zod'
 import { validateOptionalBody, zId, zNumeric } from '@/lib/api/validate'
 
@@ -26,6 +27,8 @@ const StocktakeBody = z.object({
 
 type Params = { params: Promise<{ slug: string }> }
 const TYPES = new Set<CountType>(['full', 'cycle', 'perpetual'])
+
+const cycleAll = (bid: string, outletId: string | null) => generateCycleCountList(supabaseAdmin, bid, outletId, 5000)
 
 async function _GET(req: Request, { params }: Params) {
   const { slug } = await params
@@ -46,6 +49,19 @@ async function _GET(req: Request, { params }: Params) {
   if (patternFor) {
     const pattern = await countPattern(supabaseAdmin, bid, patternFor, outletId)
     return NextResponse.json({ pattern })
+  }
+  // M127 / INV-STOCK-BASELINE — what is still to count in a full count, never-counted things first. Names only: the count is blind.
+  if (sp.get('left') === '1') {
+    try {
+      const [base, open] = await Promise.all([countBaseline(supabaseAdmin, bid, outletId), outletId ? openCount(supabaseAdmin, bid, outletId) : null])
+      const done = new Set(open ? ((await getStocktake(supabaseAdmin, bid, open.id))?.lines ?? []).filter(l => l.counted_qty != null).map(l => l.product_id) : [])
+      const never = new Set(base.never.map(p => p.id)), all = await cycleAll(bid, outletId)
+      const left = [...base.never.map(p => ({ id: p.id, name: p.name, never_counted: true })), ...all.filter(p => !never.has(p.product_id)).map(p => ({ id: p.product_id, name: p.name, never_counted: false }))].filter(p => !done.has(p.id))
+      return NextResponse.json({ open, total: base.total, counted_ever: base.counted, left: left.slice(0, 500), left_total: left.length })
+    } catch (e) {
+      console.error('[inventory/app/stocktake] left:', (e as Error).message)
+      return NextResponse.json({ error: 'What is left to count could not be read.' }, { status: 500 })
+    }
   }
   const sessionId = sp.get('session_id')
   if (sessionId) {

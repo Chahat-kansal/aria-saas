@@ -136,3 +136,16 @@ describe('KIND-1 — where the facts reach', () => {
     expect(skillEnabledForIndustry('Inventory expert', 'tradie')).toBe(true)
   })
 })
+
+describe('C-D5 — the cost to open with', () => {
+  it('every kind has one: a short question for a chip, no figure in it, and the same thing as a fact for Aria', async () => {
+    const { COST_FIRST, costQuestion, kindBrief } = await import('./business-kind'), { MAX_CHIP_CHARS } = await import('./ask/chip-text')
+    for (const [kind, c] of Object.entries(COST_FIRST)) { expect(c.ask.length, kind).toBeLessThanOrEqual(MAX_CHIP_CHARS); expect(c.ask + c.start, kind).not.toMatch(/[\d$%]/); expect(kindBrief({ industry: kind }), kind).toContain(c.start) }
+    expect(costQuestion({ industry: 'liquor' })).toBe('How much cash is sitting in slow stock?'); expect(costQuestion({ industry: null })).toBeNull(); expect(kindBrief({ industry: null })).not.toContain('the place to start')
+  })
+  it('it leads, after something still open, and takes the place of the general one', async () => {
+    const { withCost, FALLBACK_SUGGESTIONS } = await import('./ask/suggestions')
+    expect(withCost(FALLBACK_SUGGESTIONS, 'Cost?', null)).toEqual(['Cost?', ...FALLBACK_SUGGESTIONS.slice(1)]); expect(withCost(['How did "x" go?', 'a', 'b', 'c'], 'Cost?', 'How did "x" go?')).toEqual(['How did "x" go?', 'Cost?', 'a', 'b'])
+    expect(withCost(['a'], null, null)).toEqual(['a'])
+  })
+})

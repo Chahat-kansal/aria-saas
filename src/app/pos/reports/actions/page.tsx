@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import ReportHeader from '@/components/reports/ReportHeader';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
+import { useSharedRange } from '@/components/reports/use-shared-range';
 import DateRangePicker, { DateRange, rangeYmd } from '@/components/reports/DateRangePicker'; // FIX-ROUND-6 P2: rangeYmd = the picked calendar day (was toISOString, the previous day on an AU device)
 import ExportButtons from '@/components/reports/ExportButtons';
 import { track } from '@/lib/analytics';
@@ -23,7 +24,7 @@ const ACTION_COLORS: Record<string, string> = {
 const iS: React.CSSProperties = { background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: 8, padding: '5px 10px', fontSize: 12, color: 'var(--text-primary)', outline: 'none', fontFamily: 'inherit' };
 
 export default function ActionsReportPage() {
-  const [range, setRange] = useState<DateRange>({ from: new Date(Date.now() - 6 * 86400000), to: new Date(), preset: 'This Week' });
+  const [range, setRange] = useSharedRange({ from: new Date(Date.now() - 6 * 86400000), to: new Date(), preset: 'This Week' });
   const [actionType, setActionType] = useState('');
   const [rows, setRows] = useState<ActionRow[]>([]);
   const [total, setTotal] = useState(0);

@@ -1,3 +1,4 @@
+import PoweredBy from '@/components/brand/PoweredBy'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { ReadOnlyProvider } from '@/contexts/ReadOnlyContext'
 import { getRevenueForWindow } from '@/lib/aria/revenue-snapshot'
@@ -110,7 +111,7 @@ export default async function SharedPage({ params }: { params: { token: string }
         )}
 
         <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 20, fontSize: 12, color: 'rgba(255,255,255,0.7)', textAlign: 'center' }}>
-          This is a read-only view shared by {bizName}. Data refreshes daily. · Powered by Aria OS
+          This is a read-only view shared by {bizName}. Data refreshes daily.<PoweredBy of={data.biz?.id as string | undefined} before=" · " words="Powered by Aria OS" />
         </div>
       </div>
     </div>

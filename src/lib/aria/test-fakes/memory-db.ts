@@ -47,6 +47,7 @@ export function memoryDb(tables: Record<string, Row[]>, unique: Record<string, s
       update: (p: Row) => { op = 'update'; payload = p; return q },
       delete: () => { op = 'delete'; return q },
       eq: (c: string, v: unknown) => { tests.push(r => r[c] === v); return q },
+      match: (o: Row) => { tests.push(r => Object.entries(o).every(([c, v]) => r[c] === v)); return q },
       neq: (c: string, v: unknown) => { tests.push(r => r[c] !== v); return q },
       in: (c: string, v: unknown[]) => { tests.push(r => v.includes(r[c])); return q },
       is: (c: string, v: unknown) => { tests.push(r => (r[c] ?? null) === v); return q },

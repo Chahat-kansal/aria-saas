@@ -20,7 +20,7 @@ import { agentWord } from '@/lib/aria/agent-words'
 export const DOC = 'disagreements' as const
 type Queue = 'agent' | 'decision' | 'draft' | 'fact'
 export interface Claim { ref: string; source: string; says: string; value: number | null; at: string; why: string | null }
-export interface Disagreement { key: string; about: string; measure: 'order' | 'price' | 'advice' | 'takings'; claims: Claim[] }
+export interface Disagreement { /** The item, outlet or day they are about. */ subject: string; key: string; about: string; measure: 'order' | 'price' | 'advice' | 'takings'; claims: Claim[] }
 interface Settled { key: string; kept: string; at: string }
 interface Doc { settled: Settled[] }
 const normalise = (raw: unknown): Doc => ({ settled: Array.isArray((raw as Doc | null)?.settled) ? (raw as Doc).settled.slice(0, 200) : [] })
@@ -50,7 +50,7 @@ export function findDisagreements(claims: RawClaim[], settled: readonly Settled[
     const keep = list.filter(c => list.some(o => o !== c && (c.measure === 'advice' ? opposed(c.says, o.says) : differ(c.measure, c, o))))
     if (keep.length < 2) continue
     const key = keep.map(c => c.ref).sort().join('+')
-    if (!done.has(key)) out.push({ key, about: keep[0].about, measure: keep[0].measure, claims: keep.map(({ ref, source, says, value, at, why }) => ({ ref, source, says, value, at, why })) })
+    if (!done.has(key)) out.push({ subject: keep[0].subject, key, about: keep[0].about, measure: keep[0].measure, claims: keep.map(({ ref, source, says, value, at, why }) => ({ ref, source, says, value, at, why })) })
   }
   return out.sort((a, b) => b.claims[0].at.localeCompare(a.claims[0].at))
 }
@@ -111,6 +111,35 @@ async function takings(bid: string, now: Date): Promise<RawClaim[]> {
   return [c('fact:till:' + day, 'Your till', till.revenue, now.toISOString(), 'Every completed sale that day, added up just now.'), c('fact:brief:' + data.id, 'This morning’s brief', said, String(data.generated_at), 'The figure as it was when the brief was written. A sale rung up offline, or changed later, would not be in it.')]
 }
 
+/** One item off an order that is still waiting. Written only if its state and total are still what was read, so a change the owner is making at that moment is not lost. */
+async function takeOff(bid: string, userId: string, queue: Queue, id: string, productId: string, note: string, at: string): Promise<'done' | 'gone' | 'failed'> {
+  const bad = (e: { message: string } | null) => { if (e) console.error('[disagree] an order line was not taken off:', e.message); return !!e }
+  const without = (lines: unknown) => (Array.isArray(lines) ? lines as Row[] : []).filter(l => String(l.product_id) !== productId)
+  const draft = async (draftId: string): Promise<'done' | 'gone' | 'failed'> => {
+    const { data: r, error } = await supabaseAdmin.from('purchase_order_drafts').select('id, items, status, total_cost_cents').eq('id', draftId).eq('business_id', bid).in('status', ['draft', 'pending_approval']).maybeSingle()
+    if (bad(error)) return 'failed'
+    if (!r) return 'gone'
+    const items = without(r.items); let total = 0
+    for (const i of items) total += (num(i.manual_qty) ?? num(i.suggested_qty) ?? num(i.qty) ?? 0) * (num(i.unit_cost_cents) ?? 0)
+    const q = supabaseAdmin.from('purchase_order_drafts').update(items.length ? { items, total_cost_cents: Math.round(total) } : { status: 'cancelled' }).eq('id', draftId).eq('business_id', bid).eq('status', r.status)
+    const { data: w, error: e } = await (r.total_cost_cents === null ? q.is('total_cost_cents', null) : q.eq('total_cost_cents', r.total_cost_cents)).select('id')
+    return bad(e) ? 'failed' : (w ?? []).length ? 'done' : 'failed'
+  }
+  if (queue === 'draft') return draft(id)
+  if (queue !== 'agent') return 'gone'
+  const { data: a, error } = await supabaseAdmin.from('agent_decisions').select('id, decision_data').eq('id', id).eq('business_id', bid).eq('status', 'pending').maybeSingle()
+  if (bad(error)) return 'failed'
+  if (!a) return 'gone'
+  const data = obj(a.decision_data), lines = without(data.lines); let total = 0
+  for (const l of lines) total += num(l.total) ?? (num(l.qty) ?? 0) * (num(l.unit_cost) ?? 0)
+  const linked = text(data.draft_id)
+  if (linked && await draft(linked) === 'failed') return 'failed'
+  const { data: w, error: e } = await supabaseAdmin.from('agent_decisions')
+    .update(lines.length ? { decision_data: { ...data, lines, total_cost: +total.toFixed(2) } } : { status: 'rejected', reviewed_by: userId, reviewed_at: at, outcome: { message: note } })
+    .eq('id', id).eq('business_id', bid).eq('status', 'pending').select('id')
+  return bad(e) ? 'failed' : (w ?? []).length ? 'done' : 'gone'
+}
+
 export type SettleResult = { ok: true; put_away: number } | { ok: false; status: number; error: string }
 /** The owner's answer. Read again first: a pair that is no longer there is not settled blind. */
 export async function settle(bid: string, userId: string, key: string, keep: string, now = new Date()): Promise<SettleResult> {
@@ -120,8 +149,14 @@ export async function settle(bid: string, userId: string, key: string, keep: str
   let put_away = 0
   for (const c of d.claims) {
     const [queue, id] = [c.ref.split(':')[0] as Queue, c.ref.slice(c.ref.indexOf(':') + 1)]
-    // A whole order is not thrown away because one line of it was different: the owner changes the line when they open it.
-    if (c.ref === keep || queue === 'fact' || d.measure === 'order') continue
+    if (c.ref === keep || queue === 'fact') continue
+    // M11P2 — a whole order is not thrown away because one line of it was different: only that line comes off. An order with nothing left is put away.
+    if (d.measure === 'order') {
+      const r = await takeOff(bid, userId, queue, id, d.subject, note, at)
+      if (r === 'failed') return { ok: false, status: 500, error: 'The other order could not be changed, so nothing was settled. Try again.' }
+      if (r === 'done') put_away++
+      continue
+    }
     const q = queue === 'agent'
       ? supabaseAdmin.from('agent_decisions').update({ status: 'rejected', reviewed_by: userId, reviewed_at: at, outcome: { message: note } }).eq('id', id).eq('business_id', bid).eq('status', 'pending').select('id')
       : supabaseAdmin.from('aria_autopilot_actions').update({ status: 'dismissed', resolved_by: userId, resolved_at: at, outcome_note: note }).eq('id', id).eq('business_id', bid).eq('status', 'pending').select('id')

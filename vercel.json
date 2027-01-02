@@ -160,6 +160,10 @@
     {
       "path": "/api/cron/live-sales",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/wake",
+      "schedule": "2-57/5 * * * *"
     }
   ]
 }

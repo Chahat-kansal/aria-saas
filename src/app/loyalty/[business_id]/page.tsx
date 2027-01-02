@@ -1,4 +1,5 @@
 'use client'
+import PoweredBy from '@/components/brand/PoweredBy'
 import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import { ShopLogo } from '@/components/brand/ShopLogo'
@@ -180,7 +181,7 @@ export default function LoyaltyEnrolPage() {
         )}
       </div>
 
-      <div style={{ textAlign: 'center', marginTop: 18, fontSize: 12, color: INK_SOFT }}>Powered by Aria</div>
+      <div style={{ textAlign: 'center', marginTop: 18, fontSize: 12, color: INK_SOFT }}><PoweredBy of={bid} /></div>
     </div>
   )
 }

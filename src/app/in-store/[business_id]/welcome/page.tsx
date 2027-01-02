@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import PoweredBy from '@/components/brand/PoweredBy'
 import { hasValidKioskSession } from '@/lib/kiosk/cookie'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
@@ -37,7 +38,7 @@ export default async function WelcomePage({ params, searchParams }: { params: { 
             <div style={{ fontSize: 13, color: INK, opacity: 0.7, marginTop: 4 }}>Scan items with your phone, show one code at the till.</div>
           </Link>
         </div>
-        <div style={{ textAlign: 'center', marginTop: 20, fontSize: 12, color: INK_SOFT }}>Powered by Aria</div>
+        <div style={{ textAlign: 'center', marginTop: 20, fontSize: 12, color: INK_SOFT }}><PoweredBy of={biz} /></div>
       </div>
     </div>
   )

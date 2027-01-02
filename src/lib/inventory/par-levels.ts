@@ -1,3 +1,4 @@
+import { GUESS_NOTE } from '@/lib/inventory/count-baseline'
 import { allRows, allRowsFor } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
 import { isStockTracked } from '@/lib/products/availability'
@@ -76,9 +77,23 @@ export interface ParRow {
   /** MS9 PHASE 5 — trust level of days_of_cover: 'ok', 'low' (thin evidence), 'none' (never sold). */
   cover_confidence: 'ok' | 'low' | 'none'
   confidence_note: string | null
+  /** INV-STOCK-BASELINE — false until somebody has counted it. Then on_hand is an assumption: below_reorder stays false and nothing is suggested. */
+  counted: boolean
+  last_counted_at: string | null
+  /** Never counted, and it would be below its reorder point if the record is right: the thing to count first. */
+  count_first: boolean
 }
 
-export interface ParResult { settings: ParSettings; rows: ParRow[]; below_count: number; reviewed_count: number }
+export interface ParResult { settings: ParSettings; rows: ParRow[]; below_count: number; reviewed_count: number; never_counted: number; count_first: number }
+
+const NOTHING = { rows: [], below_count: 0, reviewed_count: 0, never_counted: 0, count_first: 0 }
+const totals = (rows: ParRow[]) => ({ below_count: rows.filter(r => r.below_reorder).length, reviewed_count: rows.filter(r => r.review).length, never_counted: rows.filter(r => !r.counted).length, count_first: rows.filter(r => r.count_first).length })
+
+/** No order is suggested on a stock figure nobody has checked. What would have been suggested becomes "count this first". */
+function trust(r: Omit<ParRow, 'counted' | 'last_counted_at' | 'count_first'>, at: string | null | undefined): ParRow {
+  if (at) return { ...r, counted: true, last_counted_at: at, count_first: false }
+  return { ...r, counted: false, last_counted_at: null, count_first: r.below_reorder, below_reorder: false, suggested_qty: 0, cover_confidence: r.cover_confidence === 'none' ? 'none' : 'low', confidence_note: GUESS_NOTE }
+}
 
 /**
  * MS9 PHASE 4 — the per-product par math, PURE, so "does velocity actually drive the number" is a
@@ -211,12 +226,12 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
 
   // Latest velocity snapshot per product.
   const scoredAt = await latestDailyScoredAt(supabase, businessId)
-  if (!scoredAt) return { settings, rows: [], below_count: 0, reviewed_count: 0 }
+  if (!scoredAt) return { settings, ...NOTHING }
 
   const { data: scores } = await allRows(supabase.from('product_performance_scores')
     .select('product_id, period_hours, units_sold_this_period, units_sold_baseline_same_period, abc_tier')
     .eq('business_id', businessId).eq('scored_at', scoredAt).order('id'))
-  if (!scores?.length) return { settings, rows: [], below_count: 0, reviewed_count: 0 }
+  if (!scores?.length) return { settings, ...NOTHING }
 
   const ids = scores.map(s => s.product_id as string)
   const { data: prods, error: prodsErr } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_products').select('id, name, track_stock, track_inventory, reorder_notes, reorder_point, target_stock, reorder_qty').in('id', some).order('id'))
@@ -232,11 +247,12 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
 
   // Canonical on-hand per outlet.
   const outletId = await resolveOutletId(supabase, businessId)
-  const onHandMap = new Map<string, number>()
+  const onHandMap = new Map<string, number>(), countedAt = new Map<string, string | null>()
   if (outletId) {
-    const { data: inv } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_outlet_inventory').select('product_id, items_on_hand')
+    const { data: inv, error: invErr } = await allRowsFor(ids.slice(0, 10000), some => supabase.from('pos_outlet_inventory').select('product_id, items_on_hand, last_counted_at')
       .eq('business_id', businessId).eq('outlet_id', outletId).in('product_id', some).order('id'))
-    for (const r of inv ?? []) onHandMap.set(r.product_id as string, Number(r.items_on_hand) || 0)
+    if (invErr) throw new Error('par levels: stock could not be read: ' + invErr.message) // not "none left of anything"
+    for (const r of inv ?? []) { onHandMap.set(r.product_id as string, Number(r.items_on_hand) || 0); countedAt.set(r.product_id as string, (r.last_counted_at as string | null) ?? null) }
   }
 
   // MS9 PHASE 4 — never-sold products get NO par, a distinct state from a par of zero.
@@ -259,14 +275,14 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
     const math = set ? ownerPar(auto, { reorder_point: Number(set.reorder_point) || 0, target_stock: Number(set.target_stock) || 0, reorder_qty: Number(set.reorder_qty) || 0 }, onHand, settings) : auto
     const conf = coverConfidence({ noHistory: math.no_history, daysObserved: ev?.daysObserved ?? null, unitsInWindow: ev?.units28d ?? 0 })
 
-    rows.push({
+    rows.push(trust({
       product_id: pid, name: nameMap.get(pid) ?? 'Unknown',
       units_per_day: Math.round(unitsPerDay * 100) / 100, abc_tier: tier,
       reorder_point: math.reorder_point, target_stock: math.target_stock, reorder_qty: math.reorder_qty,
       on_hand: onHand, days_of_cover: math.days_of_cover, below_reorder: math.below_reorder,
       suggested_qty: math.suggested_qty, review: math.review, no_history: math.no_history,
       cover_confidence: conf.level, confidence_note: conf.note,
-    })
+    }, countedAt.get(pid)))
     // A never-sold product's par columns are NOT written — "no par" must stay distinguishable from
     // "par of zero" in the stored data too, and whatever the owner may have typed there survives.
     if (!math.no_history && !set) {
@@ -283,7 +299,7 @@ export async function computePar(supabase: SupabaseClient, businessId: string): 
   }
 
   rows.sort((a, b) => (a.days_of_cover ?? 1e9) - (b.days_of_cover ?? 1e9))
-  return { settings, rows, below_count: rows.filter(r => r.below_reorder).length, reviewed_count: rows.filter(r => r.review).length }
+  return { settings, rows, ...totals(rows) }
 }
 
 /** Owner override of a single product's par (flagged + persisted). */
@@ -296,12 +312,14 @@ export async function setProductPar(supabase: SupabaseClient, businessId: string
 }
 
 /** Lightweight groundTruth: how many products are below their reorder point right now. */
-export async function reorderSummary(supabase: SupabaseClient, businessId: string): Promise<{ below_count: number; review_count: number; top: Array<{ name: string; on_hand: number; reorder_point: number; days_of_cover: number | null; suggested_qty: number }> }> {
+export async function reorderSummary(supabase: SupabaseClient, businessId: string): Promise<{ below_count: number; review_count: number; top: Array<{ name: string; on_hand: number; reorder_point: number; days_of_cover: number | null; suggested_qty: number }>; never_counted: number; count_first: string[]; note: string | null }> {
   const res = await computeParReadonly(supabase, businessId)
   const below = res.rows.filter(r => r.below_reorder)
   return {
     below_count: below.length,
     review_count: res.rows.filter(r => r.review).length,
+    never_counted: res.never_counted, count_first: res.rows.filter(r => r.count_first).slice(0, 8).map(r => r.name),
+    note: res.never_counted ? `${res.never_counted} of ${res.rows.length} products were never counted. Their stock figure is a guess: say so, and advise counting before ordering or calling anything missing.` : null,
     top: below.slice(0, 8).map(r => ({ name: r.name, on_hand: r.on_hand, reorder_point: r.reorder_point, days_of_cover: r.days_of_cover, suggested_qty: r.suggested_qty })),
   }
 }
@@ -320,13 +338,15 @@ export async function computeParReadonly(supabase: SupabaseClient, businessId: s
       velMap.set(s.product_id as string, { upd: ((Number(s.units_sold_this_period) || 0) + (Number(s.units_sold_baseline_same_period) || 0)) / days, tier: (s.abc_tier as string) ?? 'dead' })
     }
   }
-  const { data: prods } = await allRows(supabase.from('pos_products')
+  const { data: prods, error: prodsErr } = await allRows(supabase.from('pos_products')
     .select('id, name, reorder_point, target_stock, reorder_qty, reorder_notes').eq('business_id', businessId).not('track_stock', 'is', false).not('track_inventory', 'is', false).order('id'))
+  if (prodsErr) throw new Error('par levels: products could not be read: ' + prodsErr.message)
   const outletId = await resolveOutletId(supabase, businessId)
-  const onHandMap = new Map<string, number>()
+  const onHandMap = new Map<string, number>(), countedAt = new Map<string, string | null>()
   if (outletId) {
-    const { data: inv } = await allRows(supabase.from('pos_outlet_inventory').select('product_id, items_on_hand').eq('business_id', businessId).eq('outlet_id', outletId).order('id'))
-    for (const r of inv ?? []) onHandMap.set(r.product_id as string, Number(r.items_on_hand) || 0)
+    const { data: inv, error: invErr } = await allRows(supabase.from('pos_outlet_inventory').select('product_id, items_on_hand, last_counted_at').eq('business_id', businessId).eq('outlet_id', outletId).order('id'))
+    if (invErr) throw new Error('par levels: stock could not be read: ' + invErr.message)
+    for (const r of inv ?? []) { onHandMap.set(r.product_id as string, Number(r.items_on_hand) || 0); countedAt.set(r.product_id as string, (r.last_counted_at as string | null) ?? null) }
   }
   const historyMap = await historyStateMap(supabase, businessId)
   const rows: ParRow[] = (prods ?? []).map(p => {
@@ -339,24 +359,24 @@ export async function computeParReadonly(supabase: SupabaseClient, businessId: s
     // hold) are not presented as a par for a product with no sales evidence.
     const ev = historyMap.get(pid)
     if ((ev?.state ?? null) !== 'has_history') {
-      return {
+      return trust({
         product_id: pid, name: (p.name as string) ?? 'Unknown', units_per_day: 0, abc_tier: tier,
         reorder_point: 0, target_stock: 0, reorder_qty: 0, on_hand: onHand,
         days_of_cover: null, below_reorder: false, suggested_qty: 0, review: false, no_history: true,
         cover_confidence: 'none' as const, confidence_note: 'never sold — no forecast possible',
-      }
+      }, countedAt.get(pid))
     }
     const conf = coverConfidence({ noHistory: false, daysObserved: ev?.daysObserved ?? null, unitsInWindow: ev?.units28d ?? 0 })
     const rp = Number(p.reorder_point) || 0, ts = Number(p.target_stock) || 0, rq = Number(p.reorder_qty) || 0
     const review = String(p.reorder_notes ?? '').includes('review') || (tier === 'dead' && p.reorder_notes !== OWNER_PAR && !ranOut(tier, onHand, rp))
     const belowReorder = !review && rp > 0 && onHand <= rp
-    return {
+    return trust({
       product_id: pid, name: (p.name as string) ?? 'Unknown', units_per_day: Math.round(upd * 100) / 100, abc_tier: tier,
       reorder_point: rp, target_stock: ts, reorder_qty: rq, on_hand: onHand,
       days_of_cover: upd > 0 ? Math.round((onHand / upd) * 10) / 10 : null,
       below_reorder: belowReorder, suggested_qty: belowReorder ? Math.max(ts - onHand, settings.default_reorder_qty) : 0, review, no_history: false,
       cover_confidence: conf.level, confidence_note: conf.note,
-    }
+    }, countedAt.get(pid))
   }).sort((a, b) => (a.days_of_cover ?? 1e9) - (b.days_of_cover ?? 1e9))
-  return { settings, rows, below_count: rows.filter(r => r.below_reorder).length, reviewed_count: rows.filter(r => r.review).length }
+  return { settings, rows, ...totals(rows) }
 }

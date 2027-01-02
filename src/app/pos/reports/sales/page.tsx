@@ -6,6 +6,7 @@ import ReportHeader from '@/components/reports/ReportHeader';
 import ReportTable from '@/components/reports/ReportTable';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
 import MetricCard from '@/components/reports/MetricCard';
+import { useSharedRange } from '@/components/reports/use-shared-range';
 import DateRangePicker, { DateRange, rangeYmd } from '@/components/reports/DateRangePicker'; // FIX-ROUND-6 P2: rangeYmd = the picked calendar day (was toISOString, the previous day on an AU device)
 import ExportButtons from '@/components/reports/ExportButtons';
 import { ChartTheme, fmtAUD, fmtCount } from '@/lib/recharts-theme';
@@ -57,7 +58,7 @@ function safeDateTick(val: unknown): string {
 }
 
 export default function SalesDashboardPage() {
-  const [range, setRange] = useState<DateRange>({ from: new Date(Date.now() - 29 * 86400000), to: new Date(), preset: 'This Month' });
+  const [range, setRange] = useSharedRange({ from: new Date(Date.now() - 29 * 86400000), to: new Date(), preset: 'This Month' });
   const [metric, setMetric] = useState<'Revenue' | 'Sale Count'>('Revenue');
   const [period, setPeriod] = useState<'Day' | 'Week' | 'Month' | 'Year'>('Day');
   const [loading, setLoading] = useState(true);

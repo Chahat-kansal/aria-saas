@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ReportHeader from '@/components/reports/ReportHeader';
 import ReportTable, { Column } from '@/components/reports/ReportTable';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
+import { useSharedRange } from '@/components/reports/use-shared-range';
 import DateRangePicker, { DateRange, rangeYmd } from '@/components/reports/DateRangePicker'; // FIX-ROUND-6 P2: rangeYmd = the picked calendar day (was toISOString, the previous day on an AU device)
 import ExportButtons from '@/components/reports/ExportButtons';
 import { fmtAUD } from '@/lib/recharts-theme';
@@ -21,7 +22,7 @@ function centsToAUD(c: number) { return fmtAUD(c / 100); }
 function fmtDateShort(d: string) { return new Date(d).toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }); }
 
 export default function ClosuresReportPage() {
-  const [range, setRange] = useState<DateRange>({ from: new Date(Date.now() - 29 * 86400000), to: new Date(), preset: 'This Month' });
+  const [range, setRange] = useSharedRange({ from: new Date(Date.now() - 29 * 86400000), to: new Date(), preset: 'This Month' });
   const [rows, setRows] = useState<Closure[]>([]);
   const [loading, setLoading] = useState(true);
   const [insight, setInsight] = useState<string[] | null>(null);

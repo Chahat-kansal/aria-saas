@@ -2,6 +2,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
+import { countedOrNone, GUESS_NOTE } from '@/lib/inventory/count-baseline'
 import { resolveCostBatch } from '@/lib/inventory/resolve-cost'
 import { allRowsFor, allRows } from '@/lib/pos/read-all'
 import { NextResponse } from 'next/server';
@@ -21,7 +22,7 @@ const SupplierReorderBody = z.object({
 
 interface Product { id: string; name: string; stock_quantity: number | null; low_stock_threshold: number | null; supplier_id: string | null }
 interface SaleItem { product_id: string; quantity: number | null }
-interface DraftLine { product_id: string; product_name: string; current_stock: number; suggested_qty: number; estimated_cost_cents: number; cost_unknown: boolean; reason: string }
+interface DraftLine { product_id: string; product_name: string; current_stock: number; suggested_qty: number; estimated_cost_cents: number; cost_unknown: boolean; reason: string; never_counted: boolean }
 
 async function _POST(req: Request, _context: unknown, { supabase, businessId: bid }: BusinessContext) {
   const parsed = await validateBody(req, SupplierReorderBody);
@@ -63,6 +64,7 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
   const costs = await resolveCostBatch(supabase, bid, null, prods.map(p => p.id));
   const lead = Number(lead_days ?? 7);
   const cover = lead + 14; // lead + 2 weeks buffer
+  const checked = await countedOrNone(supabaseAdmin, bid, null, prods.map(p => p.id)); // INV-STOCK-BASELINE
   const draft: DraftLine[] = prods.map(p => {
     const sold30 = velocity[p.id] ?? 0;
     const daily = sold30 / 30;
@@ -77,7 +79,8 @@ async function _POST(req: Request, _context: unknown, { supabase, businessId: bi
       suggested_qty: suggested,
       estimated_cost_cents: Math.round(suggested * (costs.get(p.id)?.cost ?? 0) * 100),
       cost_unknown: costs.get(p.id)?.cost == null,
-      reason: daily > 0 ? `${daily.toFixed(1)}/day sold · cover ${cover}d` : 'stock low',
+      never_counted: !checked.has(p.id),
+      reason: (daily > 0 ? `${daily.toFixed(1)}/day sold · cover ${cover}d` : 'stock low') + (checked.has(p.id) ? '' : ` · ${GUESS_NOTE}`),
     };
   }).filter((l): l is DraftLine => l !== null);
 

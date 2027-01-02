@@ -1,3 +1,4 @@
+import { GROSS_STATUSES } from '@/lib/pos/revenue'
 import { noted } from '@/lib/db/saved'
 import { supabaseAdmin } from '@/lib/supabase-admin'
 import { normalisePhone } from '@/lib/clicksend'
@@ -117,8 +118,8 @@ export async function evaluateReferrals(refereeCustomerId: string, businessId: s
 
   // Confirm a real, non-voided purchase exists (defensive — the sale hook already guarantees one).
   const { count: sales } = await supabaseAdmin.from('pos_sales')
-    // revenue-rail: parked — referral points award gate (loyalty money) — should be completed; awarding is not changed unattended. See docs/aria/RUN-FIX-ROUND-6.md P1
-    .select('id', { count: 'exact', head: true }).eq('customer_id', refereeCustomerId).eq('business_id', businessId).neq('status', 'voided')
+    // M76 — a completed sale: a held cart is not a purchase, and pays no points.
+    .select('id', { count: 'exact', head: true }).eq('customer_id', refereeCustomerId).eq('business_id', businessId).in('status', [...GROSS_STATUSES])
   if ((sales ?? 0) < 1) return
 
   // Atomic claim: exactly one pending→rewarded transition pays out (idempotent under concurrent sales).

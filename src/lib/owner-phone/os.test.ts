@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { springStep, project, Speed, curve } from './motion'
 import { appFor, atCard, atIcon, maxLive, readWins, shown, trim, type Win } from './windows'
@@ -161,5 +162,8 @@ describe('safety', () => {
   })
   it('a search cannot carry a wildcard or a second filter', () => {
     expect(searchTerm('oat%')).toBe('oat'); expect(searchTerm('a,last_name.eq.x)')).toBe('a last name eq x'); expect(searchTerm('x')).toBeNull(); expect(searchTerm("O'Brien")).toBe("O'Brien"); expect(searchTerm('__')).toBeNull()
+  })
+  it('a yes on the home screen says what was shown, and opens the card when that is no longer so', () => {
+    const t = readFileSync('src/components/owner-phone/use-phone-data.ts', 'utf8'); expect(t).toContain('shown: d.print'); expect(t).toMatch(/409 && \(j\.changed \|\| j\.already\)\) \{ void load\(\); return 'ask'/)
   })
 })

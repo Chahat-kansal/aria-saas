@@ -563,7 +563,7 @@ export default function AskAriaPage() {
                             conversationId={convId}
                             active={i === lastProposalIdx}
                             disabled={streaming}
-                            sendTurn={m => void sendMessage(m, m === '[ARIA_SAVE_PLAN]' ? 'Save it as a plan.' : m === 'confirm' ? 'Yes, go ahead.' : undefined)}
+                            sendTurn={m => void sendMessage(m, m === '[ARIA_SAVE_PLAN]' ? 'Save it as a plan.' : m.split(' #')[0] === 'confirm' ? 'Yes, go ahead.' : undefined)}
                             prefill={setInput}
                           />
                         </div>

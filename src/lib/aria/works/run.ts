@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { stepPrint } from '@/lib/decisions/exact'
 import { executeAction } from '@/lib/aria/ask/action-executor'
 import { isProposeOnly, type PlannedAction, type ActionType } from '@/lib/aria/ask/action-planner'
 import { getRevenueSnapshot, getRevenueForRange, getRevenueComparison } from '@/lib/aria/revenue-snapshot'
@@ -236,7 +237,15 @@ export async function runPlanStep(step: StepRow, businessId: string, userId: str
       return { ...base, result: 'ran', note, data }
     }
 
-    if (!(await claimStep(step.id, businessId))) {
+    const claimed = await claimStep(step.id, businessId)
+    // S5-2 — what is about to be done, read as it is claimed, against the print kept when the owner said yes.
+    const agreed = step.outcome_data?.shown
+    if (claimed && typeof agreed === 'string' && (agreed !== stepPrint(step) || (claimed.action_type !== undefined && agreed !== stepPrint(claimed)))) {
+      const note = 'This step changed after you said yes, so it was not done. Nothing was changed. It now says: "' + (claimed.title ?? step.title ?? '') + '". Ask for it again if that is what you want.'
+      await recordStepOutcome(step.id, businessId, 'failed', note, { changed: true })
+      return { ...base, result: 'failed', note, data: { changed: true } }
+    }
+    if (!claimed) {
       return { ...base, result: 'skipped', note: 'This step had already been started or settled, so it was not done again.', data: { already: true } }
     }
     const res = await executeAction(toPlannedAction(step, cap.id as ActionType), businessId, userId, undefined, step.title ?? undefined, 'owner')
@@ -273,14 +282,14 @@ export async function runPlanStep(step: StepRow, businessId: string, userId: str
  */
 const NOT_HEARD_BACK = 'Aria started this step and did not hear back, so it may or may not have gone through. Check before doing it again.'
 
-async function claimStep(stepId: string, businessId: string): Promise<boolean> {
+async function claimStep(stepId: string, businessId: string): Promise<Partial<StepRow> | null> {
   const { data, error } = await supabaseAdmin
     .from('aria_autopilot_actions')
     .update({ outcome_note: NOT_HEARD_BACK, outcome_data: { started: true }, resolved_at: new Date().toISOString() })
     .eq('id', stepId).eq('business_id', businessId).eq('status', 'pending').is('resolved_at', null)
-    .select('id')
+    .select('id, title, action_type, action_data')
   if (error) throw new Error('the step could not be claimed, so it was not done (' + error.message + ')')
-  return (data ?? []).length === 1
+  return (data ?? []).length === 1 ? data![0] as unknown as Partial<StepRow> : null
 }
 
 /**

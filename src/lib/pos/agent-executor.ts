@@ -1,3 +1,5 @@
+import { mayWrite, releaseWrites, writesOf } from '@/lib/decisions/write-claims'
+import { agentWord } from '@/lib/aria/agent-words'
 import { storedWeekStops } from '@/lib/staff/roster-check-load'
 import { CLOSED, orderClosed } from '@/lib/suppliers/cutoff'
 import { approveLinkedDraft, supplierIdForDb } from '@/lib/agents/reorder-draft'
@@ -11,7 +13,13 @@ export interface ExecuteResult {
   ok: boolean
   message: string
   outcome?: Record<string, unknown>
+  /** M11P2 — not done: something else changed the same thing first. Send `even` back to go ahead. */
+  asks?: { even: string }
 }
+
+/** One order is one thing, whether it is approved as the agent's card or as the draft saved beside it. */
+export const cardRef = (id: string, data: Record<string, unknown>): string => (typeof data.draft_id === 'string' && data.draft_id ? 'draft:' + data.draft_id : 'agent:' + id)
+export const agentCard = (d: { id?: unknown; agent_type?: unknown; created_at?: unknown }, data: Record<string, unknown>) => ({ ref: cardRef(String(d.id), data), who: agentWord(d.agent_type as string), made_at: (d.created_at as string | null) ?? null, writes: writesOf(data) })
 
 async function executeReorder(
   supabase: Supabase,
@@ -142,6 +150,7 @@ async function executeSchedule(
 export async function executeApprovedDecision(
   decisionId: string,
   supabase: Supabase,
+  even?: string | null,
 ): Promise<ExecuteResult> {
   const { data: decision, error } = await supabase
     .from('agent_decisions')
@@ -158,6 +167,11 @@ export async function executeApprovedDecision(
 
   if (orderClosed(decision)) return { ok: false, message: CLOSED } // C-D7
 
+  // The same card pressed twice used to make the same order twice.
+  if (decision.status === 'approved' && decision.executed_at) return { ok: false, message: 'This was already approved and done.' }
+  const card = agentCard(decision, decData), may = await mayWrite(bid, card, decData, even)
+  if (!may.ok) return { ok: false, message: may.says, asks: { even: may.even } }
+
   let result: ExecuteResult
   switch (decision.agent_type as string) {
     case 'reorder':
@@ -172,6 +186,8 @@ export async function executeApprovedDecision(
     default:
       result = { ok: false, message: `Unknown agent type: ${decision.agent_type}` }
   }
+
+  if (!result.ok) await releaseWrites(bid, card.ref)
 
   await supabase
     .from('agent_decisions')

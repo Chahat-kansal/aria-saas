@@ -2,6 +2,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
+import { GROSS_STATUSES } from '@/lib/pos/revenue'
 import { allRows } from '@/lib/pos/read-all'
 import { createServerSupabaseClient } from '@/lib/supabase-server'
 import { supabaseAdmin } from '@/lib/supabase-admin'
@@ -110,8 +111,8 @@ async function _POST(req: Request) {
 
   const { data: recentSales, error: salesErr } = await allRows(supabaseAdmin.from('pos_sales')
     .select('customer_id').eq('business_id', business_id)
-    // revenue-rail: parked — NPS survey SMS audience (customer contact). See docs/aria/RUN-FIX-ROUND-6.md P1
-    .gte('created_at', thirtyDaysAgo).neq('status', 'voided').not('customer_id', 'is', null)
+    // M76 — people who bought: a bill still open or held is not a visit to ask about.
+    .gte('created_at', thirtyDaysAgo).in('status', [...GROSS_STATUSES]).not('customer_id', 'is', null)
     .order('id'))
   if (salesErr) return NextResponse.json({ error: 'The sales could not be read, so nothing was sent' }, { status: 500 })
 

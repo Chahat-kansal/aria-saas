@@ -1,11 +1,12 @@
 'use client'
 import { useState, useEffect } from 'react'
+import PricePhoto from '@/components/pos/PricePhoto'
 
 const C = { bg: 'rgba(5,4,15,1)', card: 'var(--bg-surface)', border: '#D9D9D9', text: 'var(--text-primary)', muted: 'var(--text-secondary)', dim: 'var(--text-tertiary)', violet: '#006AFF', green: '#00B140', red: '#EF4444', amber: '#F59E0B', cyan: '#006AFF' }
 
 interface Competitor { id?: string; competitor_name: string; competitor_address: string | null; distance_m: number | null; google_rating: number | null; website: string | null; }
 interface PriceResult { competitor_name: string; price_cents: number; confidence: string; source_url?: string; }
-interface PriceData { product_name: string; own_price_cents: number; own_margin_pct: number; competitors: PriceResult[]; avg_competitor_price_cents: number; positioning: string; searched_at: string; from_cache: boolean; }
+interface PriceData { product_name: string; own_price_cents: number; own_margin_pct: number | null; competitors: PriceResult[]; avg_competitor_price_cents: number; positioning: string; searched_at: string; from_cache: boolean; }
 interface CacheEntry { id: string; product_name: string; competitor_name: string; competitor_price_cents: number; confidence: string; searched_at: string; }
 
 const RADII = [1000, 2000, 5000, 10000]
@@ -80,6 +81,8 @@ export default function CompetitorPricesPage() {
         <h1 style={{ fontSize: 22, fontWeight: 800, marginBottom: 4 }}>🔍 Competitor Intelligence</h1>
         <p style={{ fontSize: 13, color: C.muted }}>See how your prices compare to nearby businesses</p>
       </div>
+
+      <PricePhoto onSaved={() => bid && loadHistory(bid)} />
 
       {/* Radius selector */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 24, flexWrap: 'wrap' }}>
@@ -172,7 +175,7 @@ export default function CompetitorPricesPage() {
                   <tr style={{ background: 'rgba(139,92,246,0.08)', borderBottom: `1px solid ${C.border}` }}>
                     <td style={{ padding: '8px', fontSize: 12, fontWeight: 700, color: C.violet }}>YOUR PRICE</td>
                     <td style={{ padding: '8px', fontSize: 13, fontWeight: 800, color: C.text, fontFamily: "'JetBrains Mono',monospace" }}>{fmtPrice(priceData.own_price_cents)}</td>
-                    <td style={{ padding: '8px', fontSize: 11, color: C.muted }}>Margin: {priceData.own_margin_pct.toFixed(1)}%</td>
+                    <td style={{ padding: '8px', fontSize: 11, color: C.muted }}>Margin: {priceData.own_margin_pct == null ? 'not known' : priceData.own_margin_pct.toFixed(1) + '%'}</td>
                     <td style={{ padding: '8px', fontSize: 11, color: C.dim }}>—</td>
                   </tr>
                   {priceData.competitors.map((comp, i) => {

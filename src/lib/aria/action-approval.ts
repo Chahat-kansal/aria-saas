@@ -17,6 +17,8 @@
  * Pure: no fetch, no React — the surface does the I/O, this decides its shape.
  */
 
+import { actionPrint, confirmWith } from '@/lib/decisions/exact'
+
 /** The planned action as the route sends it (`action-planner.ts` PlannedAction), read defensively. */
 export interface ProposedAction {
   type: string
@@ -34,12 +36,17 @@ export interface ActionProposal {
   planned: ProposedAction
   /** Price and roster changes: the server stages them for review; the card offers no Approve. */
   proposeOnly: boolean
+  /** S5-2 — this card replaced one that was approved but had changed: what that card said. */
+  was?: ProposedAction
 }
+
+/** The card last approved on this screen, so that an answer saying "it changed" can be set beside what was pressed. Memory of this page only. */
+let pressed: ProposedAction | null = null
 
 /** Read `result.action` from an ask response. Null unless it is a staged, not-yet-run action. */
 export function proposalFrom(action: unknown): ActionProposal | null {
   if (!action || typeof action !== 'object') return null
-  const a = action as { action?: unknown; planned?: unknown; propose_only?: unknown }
+  const a = action as { action?: unknown; planned?: unknown; propose_only?: unknown; changed?: unknown }
   if (a.action !== 'fork' && a.action !== 'preview') return null
   const p = a.planned as Partial<ProposedAction> | undefined
   if (!p || typeof p !== 'object' || typeof p.title !== 'string' || typeof p.type !== 'string') return null
@@ -56,15 +63,20 @@ export function proposalFrom(action: unknown): ActionProposal | null {
       risk: p.risk === 'low' || p.risk === 'medium' || p.risk === 'high' ? p.risk : undefined,
     },
     proposeOnly: a.propose_only === true,
+    ...(a.changed === true && pressed ? { was: pressed } : {}),
   }
 }
 
 export type ActionDecision = 'approve' | 'reject'
 
-export function actionDecisionRequest(decision: ActionDecision, conversationId: string): {
+export function actionDecisionRequest(decision: ActionDecision, conversationId: string, planned?: ProposedAction): {
   url: string
   body: Record<string, unknown>
 } {
+  if (decision === 'approve' && planned) {
+    pressed = planned
+    return { url: '/api/aria/ask', body: { message: confirmWith(actionPrint(planned)), conversation_id: conversationId } }
+  }
   if (decision === 'approve') {
     return { url: '/api/aria/ask', body: { message: 'confirm', conversation_id: conversationId } }
   }

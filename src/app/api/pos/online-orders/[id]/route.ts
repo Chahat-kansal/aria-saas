@@ -13,8 +13,8 @@ import { moneyAfterReject, type RejectMoney } from '@/lib/payments/refund'
 import { isOver } from '@/lib/payments/owed'
 import { fireKdsForOrder } from '@/lib/online-orders/fireKdsForOrder'
 import { earnOnSale } from '@/lib/loyalty/earnOnSale'
-import { resolveOutletId, adjustOutletStock } from '@/lib/inventory/outlet-stock'
-import { recordSaleMovements, type SaleMovementLine } from '@/lib/inventory/record-sale-movement'
+import { resolveOutletId } from '@/lib/inventory/outlet-stock'
+import { moveStockForSale, SALE_MOVEMENT_TYPE } from '@/lib/inventory/record-sale-movement'
 
 type Params = { params: Promise<{ id: string }> | { id: string } }
 
@@ -57,6 +57,7 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
       const { data: sale } = must(await supabase.from('pos_sales').insert({
         business_id: bid, sale_number: String(ord.order_number ?? 'ONL'), payment_method: 'other',
         total_amount: Number(ord.total ?? 0), subtotal: Number(ord.total ?? 0), tax_amount: 0, discount_amount: 0,
+        outlet_id: (ord.outlet_id as string | null) ?? null, // a void puts the stock back in the shop it left
         status: 'completed', notes: 'Online order ' + ord.order_number + ' (' + (ord.fulfillment_type ?? 'pickup') + ')',
       }).select('id').single(), 'the sale for this order')
       if (sale?.id) {
@@ -78,16 +79,8 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
             modifiers: [],
           }))), 'the items on the sale for this order')
           const outletId = await resolveOutletId(supabaseAdmin, bid, (ord.outlet_id as string | null) ?? null)
-          const movementLines: SaleMovementLine[] = []
-          for (const item of rawItems) {
-            const newStock = await adjustOutletStock(supabaseAdmin, {
-              businessId: bid, outletId, productId: item.product_id as string,
-              delta: -Math.abs(Number(item.quantity)),
-            })
-            movementLines.push({ itemId: item.product_id as string, quantitySold: Number(item.quantity), newStock })
-          }
-          await recordSaleMovements(supabaseAdmin, {
-            businessId: bid, saleId: sale.id, saleNumber: ord.order_number, lines: movementLines,
+          await moveStockForSale(supabaseAdmin, {
+            businessId: bid, saleId: sale.id, saleNumber: ord.order_number, items: rawItems, movementType: SALE_MOVEMENT_TYPE,
             outletId, writtenBy: 'pos/online-orders/[id]:accept',
           })
         }
@@ -263,15 +256,7 @@ async function _PATCH(req: Request, { params }: Params, { supabase, businessId: 
               .filter(i => i.product_id && Number(i.quantity) > 0)
             if (rawFallback.length > 0) {
               const fallbackOutletId = await resolveOutletId(supabaseAdmin, earnBid, (fullOrd?.outlet_id as string | null) ?? null)
-              const fallbackLines: SaleMovementLine[] = []
-              for (const item of rawFallback) {
-                const newStock = await adjustOutletStock(supabaseAdmin, {
-                  businessId: earnBid, outletId: fallbackOutletId, productId: item.product_id as string,
-                  delta: -Math.abs(Number(item.quantity)),
-                })
-                fallbackLines.push({ itemId: item.product_id as string, quantitySold: Number(item.quantity), newStock })
-              }
-              await recordSaleMovements(supabaseAdmin, { businessId: earnBid, saleId: earnSaleId, saleNumber: null, lines: fallbackLines, outletId: fallbackOutletId, writtenBy: 'pos/online-orders/[id]:pickup-fallback' })
+              await moveStockForSale(supabaseAdmin, { businessId: earnBid, saleId: earnSaleId, saleNumber: null, items: rawFallback, movementType: SALE_MOVEMENT_TYPE, outletId: fallbackOutletId, writtenBy: 'pos/online-orders/[id]:pickup-fallback' })
             }
           }
         } catch (e) {

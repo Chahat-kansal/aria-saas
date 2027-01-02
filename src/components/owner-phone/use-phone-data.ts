@@ -51,9 +51,11 @@ export function usePhoneData(businessId: string, isOwner: boolean, covered = fal
 
   /** Approve or decline without opening it. 'ask' means it needs the owner's PIN or a closer look, so the full sheet must be opened. */
   const decide = useCallback(async (d: OwnerDecision, action: 'approve' | 'decline'): Promise<'done' | 'ask' | string> => {
-    const r = await saveFetch('/api/owner/decisions', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId, id: d.id, action }) })
-    const j = await r.json().catch(() => ({})) as { error?: string; reward_window_result?: { ok?: boolean; message?: string } }
+    const r = await saveFetch('/api/owner/decisions', { inline: true, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_id: businessId, id: d.id, action, shown: d.print }) })
+    const j = await r.json().catch(() => ({})) as { error?: string; changed?: boolean; already?: boolean; reward_window_result?: { ok?: boolean; message?: string } }
     if (r.status === 428) return 'ask'
+    // it changed since it was drawn here, or something like it was done already: the full card shows what is different and asks again
+    if (r.status === 409 && (j.changed || j.already)) { void load(); return 'ask' }
     if (!r.ok) return j.error ?? 'That did not go through. Nothing was changed.'
     void load()
     return j.reward_window_result?.ok === false ? j.reward_window_result.message ?? 'Approved, but it was not carried out.' : 'done'

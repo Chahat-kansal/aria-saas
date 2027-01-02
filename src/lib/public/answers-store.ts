@@ -1,6 +1,6 @@
 /** M282 / MB8 — the reads behind answers.ts. Server only. */
 import { supabaseAdmin } from '@/lib/supabase-admin'
-import { dayAvailability } from '@/lib/booking/availability'
+import { openTimes } from '@/lib/bookings/open-times'
 import { matchCatalogue, type PublicCatalogueItem } from '@/lib/aria/public-chat-guard'
 import { allRows } from '@/lib/pos/read-all'
 import { businessToday } from '@/lib/date-au'
@@ -29,11 +29,11 @@ export async function proveStock(businessId: string, message: string, catalogue:
   for (const i of about) { i.proof = proof.get(i.id!) ?? null; i.tz = tz ?? null }
 }
 export async function askTable(businessId: string, a: { date: string; time: string | null; party: number; serviceId?: string | null; what?: string }, at = new Date()): Promise<TableAnswer> {
-  const d = await dayAvailability({ businessId, date: a.date, partySize: a.party, serviceId: a.serviceId ?? null, at })
+  const d = await openTimes({ businessId, date: a.date, partySize: a.party, serviceId: a.serviceId ?? null, at })
   return tableAnswer(d.ok ? d : null, a)
 }
 /** For the shop's home page: a few times still free today for two. Empty when there are none, or it could not be read. */
 export async function freeToday(businessId: string, tz: string | null, at = new Date()): Promise<string[]> {
-  const d = await dayAvailability({ businessId, date: businessToday(tz, at), partySize: 2, at })
+  const d = await openTimes({ businessId, date: businessToday(tz, at), partySize: 2, at })
   return d.ok && d.hasTables ? d.times.filter(t => t.available).slice(0, 3).map(t => formatAuTime(t.time)) : []
 }

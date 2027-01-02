@@ -1,4 +1,5 @@
 'use client';
+import { runRead } from '@/lib/query/client';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
@@ -48,8 +49,23 @@ export default function NewStocktakePage() {
       const initCounts: Record<string, CountRow> = {};
       for (const p of prods) initCounts[p.id] = existingCounts?.[p.id] ?? { product: p, counted: '', recount: 0 };
       setCounts(initCounts);
+      void joinOpen(outletId);
       track('stocktake_started', { outlet: outletId, product_count: prods.length });
     }).catch(() => {});
+  }
+
+  // M127 — one full count per shop. If somebody began it on a phone or another till, what they counted is filled in here, and this page finishes the same one.
+  const [joined, setJoined] = useState<{ counted: number; by: string } | null>(null);
+  const [failed, setFailed] = useState('');
+  async function joinOpen(outletId: string) {
+    setJoined(null);
+    const a = await runRead<{ open?: { id: string; counted: number; people: string[] } | null }>('/api/pos/stock-takes/open?outlet_id=' + outletId, { what: 'the open count' }).catch(() => null);
+    if (!a?.open?.counted) return;
+    const d = await runRead<{ items?: Array<{ id: string; counted_qty: number | null }> }>('/api/pos/stock-takes/' + a.open.id, { what: 'the open count' }).catch(() => null);
+    const done = (d?.items ?? []).filter(i => i.counted_qty != null);
+    if (!done.length) return;
+    setCounts(prev => { const next = { ...prev }; for (const i of done) if (next[i.id] && next[i.id].counted === '') next[i.id] = { ...next[i.id], counted: String(i.counted_qty) }; return next; });
+    setJoined({ counted: done.length, by: a.open.people.map(p => (p === 'You' ? 'you' : p)).join(', ') });
   }
 
   const saveSession = useCallback((outlet: Outlet, updatedCounts: Record<string, CountRow>) => {
@@ -104,7 +120,11 @@ export default function NewStocktakePage() {
       counted_qty: parseInt(r.counted) || 0, recount_count: r.recount,
     }));
     const variances = items.filter(i => i.counted_qty !== i.system_qty);
-    await fetch('/api/pos/stock-takes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ outlet_id: selectedOutlet.id, items }) }).catch(() => {});
+    setFailed('');
+    const res = await fetch('/api/pos/stock-takes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ outlet_id: selectedOutlet.id, items }) }).catch(() => null);
+    const saved = await res?.json().catch(() => null) as { success?: boolean; lines_recorded?: number; error?: string } | null;
+    // The answer was never looked at: a count that did not reach the server was thrown away with the copy kept on this device.
+    if (!res?.ok || !saved?.success) { setSaving(false); setFailed((saved?.error ?? 'The count was not saved.') + ' It is still on this device. Try again.'); return; }
     // INV-BASELINE-1 PHASE 3 - the fabricated cents figure is DROPPED, not corrected.
     // This summed |counted - system|, a QUANTITY, under the name total_variance_cents: the exact
     // bug removed from the server in phase 1, duplicated client-side. Analytics inheriting a wrong
@@ -141,6 +161,8 @@ export default function NewStocktakePage() {
       </div>
 
       <div style={{ padding: '28px', maxWidth: 800 }}>
+        {joined && step > 1 && <p role="status" style={{ padding: '10px 14px', borderRadius: 10, border: '1px solid var(--border-default)', background: 'var(--bg-surface)', fontSize: 13, margin: '0 0 16px', lineHeight: 1.5 }}>A count is already open here: {joined.counted} {joined.counted === 1 ? 'product' : 'products'} counted{joined.by ? ' by ' + joined.by : ''}. They are filled in below. Committing finishes that same count on every screen.</p>}
+        {failed && <p role="alert" style={{ padding: '10px 14px', borderRadius: 10, border: '1px solid #EF4444', color: 'var(--text-primary)', fontSize: 13, margin: '0 0 16px' }}>{failed}</p>}
         {/* STEP 1 — Select outlet */}
         {step === 1 && (
           <>

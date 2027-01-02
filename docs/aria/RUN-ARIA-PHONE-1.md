@@ -142,4 +142,9 @@ Gates: every file type-checked (in three parts, `scripts/tsc-in-parts.mjs`: one 
 
 ## Going live (3 Jan 2027)
 
-Chahat said yes. Joined with main (batch nine, SHOP-WALL). Clock off now uses main's own "always" weight for what is never held. Checks on the joined version: every file type-checked, vitest 11,017 green, lint 0 errors, `check:walls` green, touch test 177/177, `BUILD_EXIT=0`. To go back: the production deployment of `6a499452`.
+Chahat said yes. Joined with main (batch nine, SHOP-WALL, ROLE-WALL, BEAT-THEM, OWNER-ONLY). Clock off uses main's own "always" weight for what is never held.
+- **Found while joining:** main's approve route now refuses a yes to something that changed since it was shown, but only for a page that says what it showed. The home screen's one-tap Yes did not. It now sends `shown`, and a 409 opens the full card, where the old and the new stand side by side.
+- Checks on the joined version: every file type-checked (5,658), vitest 11,225 green, rail clean, touch test 177/177. OWNER-ONLY (18 files, none shared with the phone) came in after the touch test, so that test was not run again for it.
+- `check:walls` lists 114 routes, all "as manager" (a working manager in their own shop), none as anyone else. `main` without the phone gives the same 114, so the phone adds none. No `owner/space` or `owner/rest` route is among them.
+- Not checked: a physical phone, a real login, a real push, `check:live`.
+- To go back: the production deployment of `4c23a474`.
