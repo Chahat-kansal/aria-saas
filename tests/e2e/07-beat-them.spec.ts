@@ -37,6 +37,7 @@ test.describe('Table shuffle, rain plan, markdown, shops like yours', () => {
     expect((await book('E2E Six', 6)).status(), 'six are refused while the owner is asked first').toBe(409)
 
     await page.goto('/dashboard/bookings?tab=waitlist')
+    await page.getByText('Somebody wants a time that is full').click()
     await page.getByText('Make room by itself').click()
     await expect(page.getByText('Aria now makes room by itself')).toBeVisible({ timeout: 20_000 })
     expect((await book('E2E Six', 6)).status(), 'six are booked').toBeLessThan(300)
@@ -55,12 +56,15 @@ test.describe('Table shuffle, rain plan, markdown, shops like yours', () => {
     await expect.poll(async () => (await db.from('agent_settings').select('config').eq('business_id', B).eq('agent_type', 'markdown_learning').maybeSingle()).data?.config?.floor_pct, { timeout: 20_000 }).toBe(20)
   })
 
-  test('sharing goes on, and stopping deletes the figures', async ({ authedPage: page }) => {
+  test('a shop with no sales behind it has nothing to share, and stopping deletes what was kept', async ({ authedPage: page }) => {
     const doc = async () => (await db.from('agent_settings').select('config').eq('business_id', B).eq('agent_type', 'peer_sharing').maybeSingle()).data?.config
     await page.goto('/dashboard/compare')
-    await page.getByText('Share and compare').click()
-    await expect(page.getByText('You are in.')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('There is nothing to share yet.')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('button', { name: 'Share and compare' })).toBeDisabled()
+    // The press itself, without the screen's own guard: this shop has no figures, so none can be kept.
+    expect((await page.request.post('/api/aria/similar/peers', { data: { on: true } })).status()).toBe(200)
     expect((await doc())?.on).toBe(true)
+    await page.reload()
     await page.getByText('Stop sharing and delete').click()
     await expect(page.getByText('Share and compare')).toBeVisible({ timeout: 30_000 })
     expect(await doc()).toMatchObject({ on: false, figures: null })
