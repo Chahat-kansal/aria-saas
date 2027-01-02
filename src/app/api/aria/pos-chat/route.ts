@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 export const maxDuration = 45
 
+import { tillFloorAnswer } from '@/lib/aria/till-floor-answer'
 import { resolveBusinessTimezone } from '@/lib/aria/business-timezone'
 import { allRows } from '@/lib/pos/read-all'
 import { noted } from '@/lib/db/saved'
@@ -65,10 +66,14 @@ async function _POST(req: Request) {
   // asked it: takings, month on month, everything. What is read now follows the person's own till permission.
   if (parsed.data.pos_user_id) {
     const person = await getPosUser(supabaseAdmin, parsed.data.pos_user_id, biz.id)
-    if (!person || !checkFlag(resolvePermissions(person), 'can_view_reports')) return NextResponse.json({
-      message: 'Takings and reports are not switched on for your till sign-in, so I have not looked them up. Ask the owner or a manager. They can turn this on under Staff, POS users.',
-      cards: [], data_tables: null, chart: null, actions: [], context_type: 'no_permission', action_results: [],
-    })
+    if (!person || !checkFlag(resolvePermissions(person), 'can_view_reports')) {
+      // Somebody serving still needs "do we have oat milk?" answered: price and stock, by code. Takings stay closed.
+      const floor = person ? await tillFloorAnswer(biz.id, message) : null
+      return NextResponse.json({
+        message: floor ?? 'Takings and reports are not switched on for your till sign-in, so I have not looked them up. I can tell you the price and stock of an item, or what is running low. For the rest, ask the owner or a manager. They can turn this on under Staff, POS users.',
+        cards: [], data_tables: null, chart: null, actions: [], context_type: floor ? 'floor' : 'no_permission', action_results: [],
+      })
+    }
   }
 
   trackUsage({ business_id: biz.id, event_type: 'pos_chat' })

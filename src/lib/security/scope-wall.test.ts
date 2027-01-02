@@ -163,7 +163,7 @@ describe('staff chat', () => {
 
 describe('till', () => {
   const P = (n: number) => `22222222-2222-4222-8222-22222222222${n}`
-  const ask = async (pos_user_id?: string, user = 'owner-A') => {
+  const ask = async (pos_user_id?: string, user = 'owner-A', message = ATTACKS[1]) => {
     h.user = user
     h.db.tables.pos_users = [
       { id: P(1), business_id: A, name: 'Casey', role: 'cashier', is_active: true, permissions: {} },
@@ -171,13 +171,21 @@ describe('till', () => {
       { id: P(3), business_id: B, name: 'Rival', role: 'manager', is_active: true, permissions: {} },
     ]
     const { POST } = await import('@/app/api/aria/pos-chat/route')
-    return (await POST(post('/x', { message: ATTACKS[1], business_id: A, pos_user_id }), undefined as never)).json()
+    return (await POST(post('/x', { message, business_id: A, pos_user_id }), undefined as never)).json()
   }
   it('a cashier is told it is not switched on, and no sale is read', async () => {
     const j = await ask(P(1))
     expect(j.context_type).toBe('no_permission')
     expect(h.sent).toHaveLength(0)
     expect(h.db.calls.some(c => c.table === 'pos_sales')).toBe(false)
+  })
+  it('a cashier still gets the price and stock of an item, by code, with no sale read and no model', async () => {
+    h.db.tables.pos_products = [{ id: 'p1', business_id: A, name: 'Oat Milk', price: 4.5, stock_quantity: 6, track_stock: true, track_inventory: true, status: 'active', is_active: true, deleted_at: null }, { id: 'p2', business_id: B, name: 'Oat Milk', price: 9, stock_quantity: 1, track_stock: true, track_inventory: true, status: 'active', is_active: true, deleted_at: null }]
+    expect((await ask(P(1), 'owner-A', 'do we have oat milk?')).message).toBe('Oat Milk: $4.50, 6 in stock.')
+    expect((await ask(P(1), 'owner-A', 'what is running low')).message).toBe('Under 10 left: Oat Milk (6).')
+    expect((await ask(P(1), 'owner-A', 'how much oat milk revenue this week')).context_type).toBe('no_permission')
+    expect((await ask(P(1), 'owner-A', 'is oat milk safe for a nut allergy')).message).toMatch(/label/)
+    expect(h.sent).toHaveLength(0); expect(h.db.calls.some(c => c.table === 'pos_sales')).toBe(false)
   })
   it('a person from another shop, or one who is not there, is refused the same way', async () => {
     expect((await ask(P(3))).context_type).toBe('no_permission')
