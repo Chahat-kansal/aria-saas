@@ -1,5 +1,6 @@
 'use client';
 import { saveFetch } from '@/lib/api/save-fetch'
+import { isServes } from '@/lib/inventory/recipe-waste'
 import { useState, useEffect } from 'react';
 
 interface Recipe { id: string; name: string; cost_per_serve?: number | null; }
@@ -23,11 +24,10 @@ export default function RecipeWasteModal({ recipe, businessId, onClose }: { reci
 
   async function add() {
     setSaving(true);
-    const waste_cost = recipe.cost_per_serve != null ? qty * Number(recipe.cost_per_serve) : null;
     const saved = (await saveFetch('/api/recipes/waste', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ business_id: businessId, recipe_id: recipe.id, wasted_quantity: qty, unit, reason, waste_cost }),
+      body: JSON.stringify({ business_id: businessId, recipe_id: recipe.id, wasted_quantity: qty, unit, reason }),
     })).ok
     setSaving(false)
     if (!saved) return
@@ -35,8 +35,8 @@ export default function RecipeWasteModal({ recipe, businessId, onClose }: { reci
     load();
   }
 
-  const weekCost = entries.filter(e => Date.now() - new Date(e.logged_at).getTime() < 7 * 86400000)
-    .reduce((s, e) => s + Number(e.waste_cost ?? 0), 0);
+  const week = entries.filter(e => Date.now() - new Date(e.logged_at).getTime() < 7 * 86400000), uncosted = week.filter(e => e.waste_cost == null).length;
+  const weekCost = week.reduce((s, e) => s + Number(e.waste_cost ?? 0), 0);
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-start justify-center z-50 p-4 overflow-y-auto">
@@ -58,6 +58,7 @@ export default function RecipeWasteModal({ recipe, businessId, onClose }: { reci
             {REASONS.map(r => <option key={r} value={r} style={{ background: '#1a1a2e' }}>{r}</option>)}
           </select>
         </div>
+        {!isServes(unit) && <p className="text-xs mb-3" style={{ color: '#9CA3AF' }}>Aria costs waste by the serve, so this is saved without a cost.</p>}
         <button onClick={add} disabled={saving}
           className="w-full py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40 mb-4"
           style={{ background: '#f59e0b' }}>
@@ -65,7 +66,7 @@ export default function RecipeWasteModal({ recipe, businessId, onClose }: { reci
         </button>
         {entries.length > 0 && (
           <div className="rounded-xl p-3" style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)' }}>
-            <p className="text-xs" style={{ color: '#f59e0b' }}>This week: A${weekCost.toFixed(2)} wasted</p>
+            <p className="text-xs" style={{ color: '#f59e0b' }}>This week: A${weekCost.toFixed(2)} wasted{uncosted > 0 && `, and ${uncosted} with no cost known`}</p>
           </div>
         )}
         <div className="mt-3 space-y-1.5 max-h-48 overflow-y-auto">

@@ -31,7 +31,8 @@ describe('MCP use', () => {
     expect(a).toMatchObject({ tool: 'revenue_snapshot', outcome: 'ok', sent: ['date', 'not shown'], ms: expect.any(Number) })
     expect(b).toMatchObject({ tool: 'a tool Aria does not have', outcome: 'bad_args' })
     for (const r of [await keysGet(new Request('http://x')), await callsGet(new Request('http://x'))]) {
-      const text = await r.text(), secret = made.token.split('_')[3] ?? ''
+      const text = await r.text(), secret = made.token.split('_').slice(3).join('_')
+      expect(secret.length).toBeGreaterThan(20) // the secret can hold a '_' of its own: cut there, one run in many looked for a single character
       expect(r.status).toBe(200); expect(text).not.toContain(made.token); expect(text).not.toContain(secret.slice(0, 20)); expect(text).not.toMatch(/sha256/); expect(text).not.toContain('912.5'); expect(text).not.toContain('2027-01-01')
     }
   })

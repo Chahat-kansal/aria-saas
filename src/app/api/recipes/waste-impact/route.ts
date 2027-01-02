@@ -6,6 +6,8 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { withErrorCapture } from '@/lib/api/with-error-capture';
+import { pricesFor } from '@/lib/inventory/recipe-cost-store'
+import { recipeWeek, type SoldLine, type WasteLine } from '@/lib/inventory/recipe-waste'
 import { z } from 'zod'
 import { validateQuery } from '@/lib/api/validate'
 
@@ -29,89 +31,29 @@ async function _GET(req: Request) {
 
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
-  const [wasteRes, recipesRes, salesRes] = await Promise.all([
-    supabaseAdmin
-      .from('recipe_waste_log')
-      .select('recipe_id, waste_cost, wasted_quantity, unit')
-      .eq('business_id', business_id)
-      .gte('logged_at', sevenDaysAgo),
-    supabaseAdmin
-      .from('recipes')
-      .select('id, name, total_cost, menu_price, linked_product_id')
-      .eq('business_id', business_id)
-      .eq('is_active', true)
-      .is('deleted_at', null),
-    allRows(supabaseAdmin
-      .from('pos_sales')
-      .select('id')
-      .eq('business_id', business_id)
-      .gte('created_at', sevenDaysAgo)
-      .eq('status', 'completed').order('id')),
+  const COLS = 'id, name, product_id, linked_product_id, serves, yield_qty, yield_unit, total_cost, cost_cents, menu_price, sell_price_cents, recipe_ingredients(ingredient_name, quantity, cost_per_unit, cost_cents, wastage_pct)';
+  const [wasteRes, recipesRes] = await Promise.all([
+    allRows(supabaseAdmin.from('recipe_waste_log').select('recipe_id, waste_cost').eq('business_id', business_id).gte('logged_at', sevenDaysAgo).order('id')),
+    allRows(supabaseAdmin.from('recipes').select(COLS).eq('business_id', business_id).eq('is_active', true).is('deleted_at', null).order('id')),
   ]);
+  const recipes = (recipesRes.data ?? []) as unknown as Parameters<typeof recipeWeek>[0];
+  const products = [...new Set(recipes.map(r => r.linked_product_id).filter((x): x is string => !!x))];
+  const soldRes = products.length ? await allRowsFor(products, some => supabaseAdmin.from('pos_sale_items')
+    .select('product_id, quantity, returned_quantity, line_total, pos_sales!inner(business_id, status, created_at)')
+    .eq('pos_sales.business_id', business_id).eq('pos_sales.status', 'completed').gte('pos_sales.created_at', sevenDaysAgo)
+    .in('product_id', some).order('id')) : { data: [], error: null };
+  // Unread is not "none": it used to show as no waste and no sales.
+  const failed = wasteRes.error ?? recipesRes.error ?? soldRes.error;
+  if (failed) { console.error('[recipes/waste-impact] unread:', failed.message); return NextResponse.json({ error: 'The figures could not be read just now.' }, { status: 500 }); }
 
-  const wasteLogs = wasteRes.data ?? [];
-  const recipes = recipesRes.data ?? [];
-  const validSaleIds = new Set((salesRes.data ?? []).map((s: { id: string }) => s.id));
-
-  const waste_cost_total = wasteLogs.reduce((sum, w) => sum + (Number(w.waste_cost) || 0), 0);
-
-  const wasteByRecipe: Record<string, number> = {};
-  for (const w of wasteLogs) {
-    if (w.recipe_id) wasteByRecipe[w.recipe_id] = (wasteByRecipe[w.recipe_id] ?? 0) + (Number(w.waste_cost) || 0);
-  }
-
-  const top_waste = recipes
-    .filter(r => (wasteByRecipe[r.id] ?? 0) > 0)
-    .map(r => ({ id: r.id, name: r.name, waste_cost: wasteByRecipe[r.id] }))
-    .sort((a, b) => b.waste_cost - a.waste_cost)
-    .slice(0, 3);
-
-  const linkedProductIds = [...new Set(recipes.map(r => r.linked_product_id).filter(Boolean) as string[])];
-  let revenue_total = 0;
-  const revenueByProduct: Record<string, number> = {};
-
-  if (linkedProductIds.length > 0 && validSaleIds.size > 0) {
-    const { data: saleItems } = await allRowsFor(linkedProductIds, some => supabaseAdmin
-      .from('pos_sale_items')
-      .select('sale_id, product_id, line_total')
-      .in('sale_id', [...validSaleIds])
-      .in('product_id', some).order('id'));
-
-    for (const si of saleItems ?? []) {
-      const lt = Number(si.line_total) || 0;
-      revenueByProduct[si.product_id] = (revenueByProduct[si.product_id] ?? 0) + lt;
-      revenue_total += lt;
-    }
-  }
-
-  const effective_margins = recipes
-    .filter(r => r.linked_product_id && (revenueByProduct[r.linked_product_id] ?? 0) > 0)
-    .map(r => {
-      const revenue = revenueByProduct[r.linked_product_id!] ?? 0;
-      const ingredient_cost = Number(r.total_cost ?? 0);
-      const waste = wasteByRecipe[r.id] ?? 0;
-      const eff_margin = revenue > 0 ? ((revenue - ingredient_cost - waste) / revenue) * 100 : null;
-      const base_margin = r.menu_price && ingredient_cost > 0
-        ? ((Number(r.menu_price) - ingredient_cost) / Number(r.menu_price)) * 100
-        : null;
-      return {
-        id: r.id,
-        name: r.name,
-        revenue,
-        ingredient_cost,
-        waste_cost: waste,
-        eff_margin_pct: eff_margin != null ? Math.round(eff_margin) : null,
-        base_margin_pct: base_margin != null ? Math.round(base_margin) : null,
-      };
-    })
-    .sort((a, b) => (a.eff_margin_pct ?? 999) - (b.eff_margin_pct ?? 999));
-
+  const week = recipeWeek(recipes, (soldRes.data ?? []) as unknown as SoldLine[], (wasteRes.data ?? []) as WasteLine[], await pricesFor(business_id, recipes));
   return NextResponse.json({
     period_days: 7,
-    waste_cost_total,
-    revenue_total,
-    top_waste,
-    effective_margins,
+    waste_cost_total: week.waste_cost_total,
+    waste_uncosted: week.waste_uncosted,
+    revenue_total: week.revenue_total,
+    top_waste: week.recipes.filter(r => r.waste_cost > 0).sort((a, b) => b.waste_cost - a.waste_cost).slice(0, 3).map(r => ({ id: r.id, name: r.name, waste_cost: r.waste_cost })),
+    effective_margins: week.recipes.filter(r => r.revenue > 0).sort((a, b) => (a.eff_margin_pct ?? 999) - (b.eff_margin_pct ?? 999)),
   });
 }
 

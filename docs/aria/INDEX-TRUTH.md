@@ -18,7 +18,7 @@ Read this before starting any row. The index itself says "not started" for many 
 
 **Claim (3 Jan 2027):** OWNER-ONLY (M91), connecting accounts and the prepaid bonus are the owner's, Live 3 Jan 2027. See RUN-OWNER-ONLY.md.
 
-**Claim (3 Jan 2027):** TILL-STALL, the till when the server is slow, being built on branch till-stall.
+**Claim (3 Jan 2027):** TILL-STALL and RECIPE-WEEK, the till when the server is slow and the week's margin on a recipe, being built on branch till-stall.
 
 **Claim (2 Jan 2027):** BEAT-THEM-1, table shuffle, rain plan, markdown that learns, opt-in shops like yours (MOAT-4, and the discount half of MB22), Live 3 Jan 2027 with the founder's yes. Making room by itself waits for database draft 36. See RUN-BEAT-THEM-1.md.
 

@@ -8,14 +8,16 @@ interface Item { id: string; name: string; margin: number; weekly_sales: number;
 interface WasteImpact {
   period_days: number;
   waste_cost_total: number;
+  waste_uncosted?: number;
   revenue_total: number;
   top_waste: Array<{ id: string; name: string; waste_cost: number }>;
   effective_margins: Array<{
     id: string;
     name: string;
     revenue: number;
-    ingredient_cost: number;
+    ingredient_cost: number | null;
     waste_cost: number;
+    waste_uncosted?: number;
     eff_margin_pct: number | null;
     base_margin_pct: number | null;
   }>;
@@ -47,7 +49,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
     async function fetchWasteImpact() {
       setWasteLoading(true);
       const r = await fetch(`/api/recipes/waste-impact?business_id=${businessId}`)
-        .then(r => r.json())
+        .then(r => (r.ok ? r.json() : null))
         .catch(() => null);
       setWasteImpact(r ?? null);
       setWasteLoading(false);
@@ -96,6 +98,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
                 <div className="text-lg font-bold" style={{ color: wasteImpact.waste_cost_total > 0 ? '#ef4444' : '#22C55E' }}>
                   {fmt(wasteImpact.waste_cost_total)}
                 </div>
+                {!!wasteImpact.waste_uncosted && <div className="text-xs mt-1" style={{ color: '#f59e0b' }}>and {wasteImpact.waste_uncosted} with no cost known</div>}
               </div>
               <div className="rounded-xl p-3" style={{ background: 'rgba(29,158,117,0.07)', border: '1px solid rgba(29,158,117,0.18)' }}>
                 <div className="text-xs mb-1" style={{ color: '#9ca3af' }}>Revenue from recipes</div>
@@ -144,6 +147,7 @@ export default function RecipeInsightsTab({ businessId }: { businessId: string }
                         {r.base_margin_pct != null && (
                           <span style={{ color: '#9CA3AF' }}>base {r.base_margin_pct}%</span>
                         )}
+                        {r.eff_margin_pct == null && <span style={{ color: '#f59e0b' }}>{r.ingredient_cost == null ? 'cost not known' : 'waste not costed'}</span>}
                         {r.eff_margin_pct != null && (
                           <span className="font-semibold" style={{ color: MARGIN_COLOR(r.eff_margin_pct) }}>
                             eff. {r.eff_margin_pct}%
