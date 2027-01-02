@@ -2,7 +2,7 @@
 
 Read this before starting any row. The index itself says "not started" for many rows that are live. DONE = built, reachable, tested on paper. PART = what is missing is said. GATED = needs the founder. Verdicts come from code searches and run logs, not from use.
 
-**Claims (1 Jan 2027):** M15 and M16 were each built twice by two chats. To stop that: the chat that starts a row writes it here FIRST, on `main`. Taken by the team-portal chat: M24 (branch m24b), M66, M62, M82-2, M85-2, M87-2, M55, M222, M224, M180, M277, M116 (all on branch ms-1); also built, same push: M107, M108-2, M95, M104e, M108c, M93, M187, MB6, M34, V6, M109, M100, M93d. Live 1 Jan 2027. Being built now in the same chat (ms-today, ms-agents): M28, M94, M110 (lender pack), M122, M214, M56, M45, M46, M49, M51, M35, M133, M137, M138, M148, M194, M195, M196. Built, batch six, live 2 Jan 2027 with the founder's yes (with VERCEL-SPEND-2): M57, M56a, M63, M78, M92 (one customer's data), M82, M88, M89, M53, M30, M87, M90-2, M91-2. Live 2 Jan 2027, batch five (with CALM-1 and BUILD-MEM-4): M80, M77, M112, M99, M188, M90, M140, M217, M267. Live 2 Jan 2027, batch four (with M24 phases 0 to 2 and STALL-1): M96, M95b, M129, M130, M54, M102b, M84-2, M97d, M97f, M97g, M150, M180c, M180e, M169. Live 1 Jan 2027, batch three: M33, M276, M123 (grams and ml wait for database drafts 20 and 33), M103, M198, M199.
+**Claims (1 Jan 2027):** M15 and M16 were each built twice by two chats. To stop that: the chat that starts a row writes it here FIRST, on `main`. Taken by the team-portal chat: M24 (branch m24b), M66, M62, M82-2, M85-2, M87-2, M55, M222, M224, M180, M277, M116 (all on branch ms-1); also built, same push: M107, M108-2, M95, M104e, M108c, M93, M187, MB6, M34, V6, M109, M100, M93d. Live 1 Jan 2027. Built, batch seven, waiting for the founder's yes: M28, M94, M110 (lender pack), M122, M214, M56, M45, M46, M49, M51, M35, M133, M137, M138, M148, M194, M195, M196. Built, batch six, live 2 Jan 2027 with the founder's yes (with VERCEL-SPEND-2): M57, M56a, M63, M78, M92 (one customer's data), M82, M88, M89, M53, M30, M87, M90-2, M91-2. Live 2 Jan 2027, batch five (with CALM-1 and BUILD-MEM-4): M80, M77, M112, M99, M188, M90, M140, M217, M267. Live 2 Jan 2027, batch four (with M24 phases 0 to 2 and STALL-1): M96, M95b, M129, M130, M54, M102b, M84-2, M97d, M97f, M97g, M150, M180c, M180e, M169. Live 1 Jan 2027, batch three: M33, M276, M123 (grams and ml wait for database drafts 20 and 33), M103, M198, M199.
 
 **Claim (2 Jan 2027):** STALL-2, why the sign-in check gets stuck, Live 2 Jan 2027. See RUN-STALL-2.md.
 
@@ -24,7 +24,7 @@ Read this before starting any row. The index itself says "not started" for many 
 | M25 | NEXT-15 | NONE | package.json (next ^14.2.35, react 18.2.0) | The whole upgrade | L | no |
 | M26 | PROMPT-CACHE-1 | DROPPED | src/lib/aria/providers/anthropic.ts (cache_control) | Superseded by caching already in the main provider; only peak warming never built | S | no |
 | M27 | COMMAND-PALETTE | DONE | src/components/aria/AriaCommandBar.tsx; RUN-PARITY-15A.md | - | - | no |
-| M28 | STATUS-STRIP | PART | src/app/api/owner/today/route.ts (phone home only) | Always-on strip on dashboard and till; sales against forecast; next delivery | M | no |
+| M28 | STATUS-STRIP | DONE (batch seven, RUN-MS-TODAY) | src/app/api/owner/today/route.ts (phone home only) | Always-on strip on dashboard and till; sales against forecast; next delivery | M | no |
 | M29 | MODEL-ROUTER | DONE | src/lib/ai/outbound.ts, src/lib/ai/personal.ts, src/lib/aria/jobs.ts | Names, addresses, birthdays and pictures still go to the model (RUN-M29.md) | - | no |
 | M30 | BREAKAGE-PRELOAD | PART | src/lib/loyalty/preload.ts; src/app/api/loyalty/preload | Wallet exists; no owner view of idle balances and no use-it campaign | M | no |
 | M31 | VOICE-COUNTER | GATED | RUN-VOICE-1.md | Key: DEEPGRAM_API_KEY; hands-busy mode is built but hidden without it | S | no |
@@ -53,7 +53,7 @@ Read this before starting any row. The index itself says "not started" for many 
 | M53 | ASK-CHATTER | NONE | no record strip in src; only src/components/aria/AskAboutLink.tsx | History, explanation and outcome strip on each product, customer, supplier and order | L | yes |
 | M54 | ASK-KANBAN-APPROVAL | PART | src/components/aria/ApprovalsList.tsx | One dollar total over a list; no columns with a total each | S | no |
 | M55 | ASK-ANYWHERE | PART | src/components/aria/AskAboutLink.tsx (staff page only) | Link missing on products, customers and suppliers; no select-and-ask on figures | S | no |
-| M56 | ASK-HABIT-TILES | PART | src/app/dashboard/aria/live; src/lib/artifacts/live | Live tiles exist on their own page; not on Home, not pinned from repeated questions | M | no |
+| M56 | ASK-HABIT-TILES | DONE (batch seven, RUN-MS-TODAY) | src/app/dashboard/aria/live; src/lib/artifacts/live | Live tiles exist on their own page; not on Home, not pinned from repeated questions | M | no |
 | M53-2 | TZ-RAIL-1 | PART | src/lib/date-au.ts; src/lib/business-time-rail.test.ts | Resolver done; a late-night venue cannot set when its day ends | M | yes |
 | M54-2 | TZ-RAIL-2 | NONE | only mention is the index | The date-column audit and list of wrong ones | M | yes |
 | M55-2 | LOC-1 | PART | src/app/api/onboarding/submit/route.ts | State, postcode and map position saved; suburb goes into city, and older businesses are not filled | S | no |
@@ -125,7 +125,7 @@ Read this before starting any row. The index itself says "not started" for many 
 | M93f | PAYID-SURFACE | PART | src/app/[slug]/cart/CartClient.tsx shows the shop's PayID | Matching the incoming transfer to its order from the bank feed | M | no |
 | M93g | PAYTO-RAIL | GATED | grep: no PayTo code | Founder: PayTo provider account | L | yes |
 | M93h | TRADING-RECORD | NONE | grep: no trading record | Whole document: verified sales history PDF for landlord or supplier | M | no |
-| M94 | MONEY-BANK-1 | PART | src/app/dashboard/cash-flow/BankTab.tsx; src/app/dashboard/finance/page.tsx | Spendable today; one money in/out feed filtered by source and outlet | L | no |
+| M94 | MONEY-BANK-1 | DONE (batch seven, RUN-MS-TODAY) | src/app/dashboard/cash-flow/BankTab.tsx; src/app/dashboard/finance/page.tsx | Spendable today; one money in/out feed filtered by source and outlet | L | no |
 | M94b | MONEY-ACCOUNTS | PART | src/app/dashboard/cash-flow/BankTab.tsx lists linked bank accounts | Payout routing per account; needs Connect | M | yes |
 | M94c | MONEY-NARRATE | DONE | src/app/dashboard/cash-flow/verdict.ts; api/aria/cash-commentary |  | S | no |
 | M95 | ANNOUNCE-1 | NONE | grep: speech only in kiosk, minute and voice mode | Spoken alert at the till on void, big discount, refund, no-sale drawer | S | no |
@@ -160,7 +160,7 @@ Read this before starting any row. The index itself says "not started" for many 
 | M107 | PRICE-1 | PART | RUN-POS-1 5; src/lib/pos/due-prices.ts; src/app/pos/price-lists | Till never reads price lists, price sets or customer-group prices | M | no |
 | M108-2 | PROMO-1 | PART | src/lib/pos/discount-engine.ts; src/lib/pos/till-promo.ts | Member prices are set in Loyalty but the till ignores them | S | no |
 | M109 | MONEY-2 | PART | src/app/dashboard/invoices/page.tsx; api/invoices/reminder; cron/mark-overdue | Timed chase sequence; each reminder is by hand. Founder: credit-law check | S | no |
-| M110 | MONEY-3 | PART | src/app/dashboard/bas; src/app/pos/reports/bas; src/app/api/pos/xero-sync | Lender pack; MYOB/Xero sending needs their keys | M | no |
+| M110 | MONEY-3 | DONE (batch seven, RUN-MS-TODAY) | src/app/dashboard/bas; src/app/pos/reports/bas; src/app/api/pos/xero-sync | Lender pack; MYOB/Xero sending needs their keys | M | no |
 | M111 | CUST-INVOICE-1 | DONE | src/app/dashboard/invoices; src/app/dashboard/customers/[id]; src/app/dashboard/quote-builder |  | S | no |
 | M112 | INV-COST-2 | PART | RUN-MS9 P1; src/lib/inventory/resolve-cost.ts | Order fixed; allowlisted files still read catalogue cost direct (RUN-MS11: 42) | M | no |
 | M113 | INV-BLIND-COUNT | DONE | RUN-MS7 phase 2 |  | S | no |
@@ -172,7 +172,7 @@ Read this before starting any row. The index itself says "not started" for many 
 | M119 | INV-STAFF-APP | DONE | src/app/inventory/[slug]/page.tsx; src/lib/inventory/scan-engine.ts; public/inventory-sw.js |  | S | no |
 | M120 | INV-EXCEPTIONS | DONE | src/lib/inventory/exception-agent.ts; api/inventory/app/[slug]/review |  | S | no |
 | M121 | INV-REPORTS | DONE | src/lib/inventory/reports.ts; report-pdf.ts; cron/send-scheduled-reports; InventoryReportsPanel |  | S | no |
-| M122 | INVOICE-OCR-1 | PART | RUN-GAPS-1 11; src/lib/inventory/bill-checks.ts; api/aria/receipt-scan/confirm saves stock and cost | Bill lines are not kept as supplier invoice lines; model bench not run | M | yes |
+| M122 | INVOICE-OCR-1 | DONE (batch seven, RUN-MS-TODAY) | RUN-GAPS-1 11; src/lib/inventory/bill-checks.ts; api/aria/receipt-scan/confirm saves stock and cost | Bill lines are not kept as supplier invoice lines; model bench not run | M | yes |
 | M123 | INV-RECIPE-1 | PART | src/lib/pos/create-sale.ts:765 deducts for food venues | Whole-number stock only; units (g, ml) not converted; most items lack recipes | M | yes |
 | M124 | FOODCOST-1 | PART | src/lib/inventory/avt.ts through src/lib/inventory/reports.ts | Built and reachable, but no test found for it | S | no |
 | M125 | INV-WASTE-1 | PART | src/lib/inventory/waste.ts; src/app/pos/waste; staff app waste | Built and reachable, but no test found for it | S | no |
@@ -271,7 +271,7 @@ Read this before starting any row. The index itself says "not started" for many 
 | M211 | PAY-RAIL-1 | GATED | no code | Founder: M210 first | L | yes |
 | M212 | CAPITAL-1 | GATED | src/app/dashboard/financing | Founder: funding partner | L | yes |
 | M213 | BENCH-1 | PART | src/app/dashboard/compare (tax office ranges, RUN-FEAT-186) | Comparison with other Aria shops; needs 30 or more customers | M | yes |
-| M214 | WHATIF-1 | PART | RUN-SIM-1 | No price elasticity from the shop's own history in the tool | M | no |
+| M214 | WHATIF-1 | DONE (batch seven, RUN-MS-TODAY) | RUN-SIM-1 | No price elasticity from the shop's own history in the tool | M | no |
 | M215 | OUTCOME-TRACK-1 | DONE | src/lib/aria/hypothesis/outcome-learning.ts; /saved (RUN-OTHER-AI-45 P1); cron/outcome-check |  | S | no |
 | M216 | SUPPLIER-AGENT-1 | PART | src/lib/agents/supplier-negotiation-agent.ts; dashboard/agents; RUN-FINISH-1 outcomes | Built, but no test covers the agent; contract prices have no entry screen | S | no |
 | M217 | STAFF-AGENT-1 | PART | src/app/staff/portal/ask; src/lib/staff/ask-me.ts | Answers only own shifts and pay; no "how do we do this" from recipes and handbook | M | no |
