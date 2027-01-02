@@ -216,6 +216,11 @@ jobs:
   # ── Pre-existing prod smoke test — unchanged, kept as-is per RULE0 ─────────
   test:
     if: github.event.client_payload.environment == 'production'
+    # 3 Jan 2027: two go-lives 12 minutes apart ran this twice at once against the live site. The small database filled, and pages and sign-in
+    # timed out from 1:54 am. Only the newest version is worth testing, so a new run replaces the one still going.
+    concurrency:
+      group: live-site
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     permissions:
       contents: read

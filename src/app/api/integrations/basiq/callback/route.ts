@@ -9,6 +9,7 @@ import { withErrorCapture } from '@/lib/api/with-error-capture';
 import { listAccounts } from '@/lib/integrations/basiq';
 import { createServerSupabaseClient } from '@/lib/supabase-server';
 import { verifyBusinessAccess } from '@/lib/auth/verify-business-access';
+import { ACCOUNTS_OWNER_ONLY, isShopOwner } from '@/lib/access/membership'
 
 async function syncForBusiness(businessId: string, basiqUserId: string) {
   const accounts = await listAccounts(basiqUserId);
@@ -58,6 +59,7 @@ async function _GET(req: Request) {
 
   const denied = await verifyBusinessAccess(user.id, businessId);   // non-null == DENIED
   if (denied) return NextResponse.redirect(new URL('/dashboard/integrations?bank=forbidden', req.url));
+  if (!(await isShopOwner(user.id, businessId))) return NextResponse.redirect(new URL(ACCOUNTS_OWNER_ONLY, req.url));
 
   // NEVER from the query string.
   const { data: biz } = await supabaseAdmin.from('businesses')
