@@ -5,6 +5,7 @@ export const maxDuration = 120
 import { NextResponse } from 'next/server'
 import { verifyCronAuth } from '@/lib/auth/cron'
 import { supabaseAdmin } from '@/lib/supabase-admin'
+import { sameMemory } from '@/lib/aria/memory/fade'
 
 type Memory = {
   id: string
@@ -12,12 +13,9 @@ type Memory = {
   kind: string
   content: string
   importance: number
-  reference_count: number | null
   created_at: string
-}
-
-function normaliseContent(content: string): string {
-  return content.toLowerCase().replace(/[^\w\s]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80)
+  source_type: string | null
+  owner_edited_at: string | null
 }
 
 // Simple word-overlap score between two strings (0–1)
@@ -42,7 +40,9 @@ export async function GET(req: Request) {
     started_at: new Date().toISOString(),
   })
 
-  let expired = 0, deleted = 0, merged = 0, boosted = 0
+  // expired and deleted stay in the answer, and are always 0 now.
+  const expired = 0, deleted = 0
+  let merged = 0, boosted = 0
   const errors: string[] = []
 
   try {
@@ -59,74 +59,30 @@ export async function GET(req: Request) {
 
     for (const bid of uniqueBizIds) {
       try {
-        const { data: memories } = await supabaseAdmin
+        const { data: memories, error: readErr } = await supabaseAdmin
           .from('aria_business_memory')
-          .select('id, business_id, kind, content, importance, reference_count, created_at')
+          .select('id, business_id, kind, content, importance, created_at, source_type, owner_edited_at')
           .eq('business_id', bid)
           .eq('is_active', true)
           .is('deleted_at', null)
 
+        if (readErr) { errors.push(bid + ': ' + readErr.message.slice(0, 100)); continue }
         if (!memories?.length) continue
         const mems = memories as Memory[]
 
-        // ── Step 1: Expire stale, rarely-referenced, low-importance memories ──
-        const stale = mems.filter(m =>
-          m.created_at < thirtyDaysAgo &&
-          (m.reference_count ?? 0) < 2 &&
-          m.importance < 6
-        )
+        // ── Step 1 (M35): nothing expires here any more ──
+        // This step deleted every memory under importance 6 after 30 days: it asked whether one had been used twice, and nothing ever counted uses.
+        // Age is now a lower weight when Aria recalls (lib/aria/memory/fade.ts), and the owner is asked "Still true?". Only the owner forgets.
 
-        for (const m of stale) {
-          if (m.importance < 3) {
-            // Hard delete trivial memories
-            await supabaseAdmin.from('aria_business_memory')
-              .update({ is_active: false, deleted_at: new Date().toISOString(), deleted_reason: 'consolidation_expired' })
-              .eq('id', m.id)
-            deleted++
-          } else {
-            // Soft expire
-            await supabaseAdmin.from('aria_business_memory')
-              .update({ is_active: false, deleted_at: new Date().toISOString(), deleted_reason: 'consolidation_stale' })
-              .eq('id', m.id)
-            expired++
-          }
-        }
-
-        // Work with remaining active memories for dedup
-        const activeMems = mems.filter(m => m.importance >= 6 || m.created_at >= thirtyDaysAgo || (m.reference_count ?? 0) >= 2)
-
-        // ── Step 2: De-duplicate near-identical content ──
-        // Group by normalised content prefix — keep highest importance, soft-delete others
-        const seen = new Map<string, Memory>()
-        const toMerge: string[] = []
-
-        for (const m of activeMems) {
-          const key = normaliseContent(m.content)
-
-          // Check word overlap against all seen keys
-          let matched = false
-          for (const [seenKey, seenMem] of seen) {
-            if (wordOverlap(key, seenKey) >= 0.85) {
-              // Duplicate found — keep highest importance
-              if (m.importance > seenMem.importance) {
-                toMerge.push(seenMem.id)
-                seen.delete(seenKey)
-                seen.set(key, m)
-              } else {
-                toMerge.push(m.id)
-              }
-              matched = true
-              break
-            }
-          }
-          if (!matched) seen.set(key, m)
-        }
-
-        if (toMerge.length > 0) {
-          await supabaseAdmin.from('aria_business_memory')
-            .update({ is_active: false, deleted_at: new Date().toISOString(), deleted_reason: 'consolidation_duplicate' })
-            .in('id', toMerge)
-          merged += toMerge.length
+        // ── Step 2: two rows that say the same thing become one ──
+        // The other is kept and marked as replaced, not deleted. The owner's own words win, then the more important, then the newer.
+        const kept: Memory[] = []
+        const rank = (m: Memory) => (m.source_type === 'manual' || m.source_type === 'owner_stated' || m.owner_edited_at ? 100 : 0) + m.importance
+        for (const m of [...mems].sort((a, b) => rank(b) - rank(a) || (a.created_at < b.created_at ? 1 : -1))) {
+          const twin = kept.find(k => sameMemory(k, m))
+          if (!twin) { kept.push(m); continue }
+          const { error: twinErr } = await supabaseAdmin.from('aria_business_memory').update({ is_active: false, superseded_by: twin.id }).eq('id', m.id).eq('business_id', bid)
+          if (twinErr) errors.push(bid + ': ' + twinErr.message.slice(0, 100)); else merged++
         }
 
         // ── Step 3: Boost memories tied to acted-on outcomes ──
@@ -143,8 +99,7 @@ export async function GET(req: Request) {
             .map(o => o.recommendation_detail ?? '')
             .filter(Boolean)
 
-          const surviving = [...seen.values()]
-          for (const m of surviving) {
+          for (const m of kept) {
             const shouldBoost = outcomeTexts.some(ot => wordOverlap(m.content, ot) >= 0.5)
             if (shouldBoost && m.importance < 10) {
               await supabaseAdmin.from('aria_business_memory')
