@@ -20,6 +20,7 @@ import { useLook } from '@/lib/ui/look';
 import NextHome from './next/NextHome';
 import { MadeTodayCard } from '@/components/money/MadeTodayCard';
 import { StatusStrip } from '@/components/today/StatusStrip';
+import { HomeTiles } from '@/components/today/HomeTiles';
 
 interface Business { id: string; name: string; owner_name?: string; industry?: string; pos_enabled?: boolean | null; lat?: number | null; lng?: number | null; suburb?: string | null; city?: string | null; business_state?: string | null; timezone?: string | null; }
 interface Product  { id: string; name: string; stock_quantity: number; low_stock_threshold: number; track_stock?: boolean | null; track_inventory?: boolean | null; }
@@ -198,6 +199,8 @@ export function RetailDashboard({ business, greeting, dateLabel }: { business: B
 
       {/* M28 — always on, above everything. */}
       <StatusStrip businessId={business.id} />
+      {/* M56 — the numbers the owner keeps here. */}
+      <HomeTiles businessId={business.id} />
 
       {look === 'next' && <NextHome heading={business.name} hasTill={business.pos_enabled !== false} />}
 
