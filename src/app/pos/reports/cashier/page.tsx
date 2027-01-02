@@ -4,6 +4,7 @@ import { LineChart, Line, ResponsiveContainer } from 'recharts';
 import ReportHeader from '@/components/reports/ReportHeader';
 import ReportTable, { Column } from '@/components/reports/ReportTable';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
+import { useSharedRange } from '@/components/reports/use-shared-range';
 import DateRangePicker, { DateRange, rangeYmd } from '@/components/reports/DateRangePicker'; // FIX-ROUND-6 P2: rangeYmd = the picked calendar day (was toISOString, the previous day on an AU device)
 import ExportButtons from '@/components/reports/ExportButtons';
 import { fmtAUD, fmtCount, ChartTheme } from '@/lib/recharts-theme';
@@ -16,7 +17,7 @@ interface CashierRow extends Record<string, unknown> {
 }
 
 export default function CashierReportPage() {
-  const [range, setRange] = useState<DateRange>({ from: new Date(Date.now() - 29 * 86400000), to: new Date(), preset: 'This Month' });
+  const [range, setRange] = useSharedRange({ from: new Date(Date.now() - 29 * 86400000), to: new Date(), preset: 'This Month' });
   const [rows, setRows] = useState<CashierRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [insight, setInsight] = useState<string[] | null>(null);

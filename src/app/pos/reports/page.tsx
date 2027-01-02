@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import AriaInsightCard from '@/components/reports/AriaInsightCard';
+import ReportLibrary from '@/components/reports/ReportLibrary';
 import { useShopView } from '@/components/pos/shop/use-shop-view';
 import ViewButton from '@/components/pos/shop/ViewButton';
 import Ledger from '@/components/pos/shop/Ledger';
@@ -85,6 +86,11 @@ export default function ReportsIndexPage() {
             <div style={{ fontSize: 12, color: 'var(--violet)', fontWeight: 600, marginTop: 8 }}>View →</div>
           </Link>
         ))}
+      </div>
+
+      <div style={{ marginBottom: 32 }}>
+        <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 12, color: 'var(--text-primary)' }}>All reports</h2>
+        <ReportLibrary />
       </div>
 
       <div>
